@@ -101,6 +101,12 @@ pub struct SwyxDataStore {
     pub show_dialpad: bool,
     #[serde(default = "default_background_on_close")]
     pub sync_gnome_contacts: bool,
+    #[serde(default = "default_window_width")]
+    pub window_width: i32,
+    #[serde(default = "default_window_height")]
+    pub window_height: i32,
+    #[serde(default)]
+    pub window_maximized: bool,
 }
 
 fn default_sip_port() -> u16 {
@@ -117,6 +123,14 @@ fn default_background_on_close() -> bool {
 
 fn default_audio_device() -> String {
     "default".to_string()
+}
+
+fn default_window_width() -> i32 {
+    680
+}
+
+fn default_window_height() -> i32 {
+    530
 }
 
 impl Default for SwyxDataStore {
@@ -147,6 +161,9 @@ impl Default for SwyxDataStore {
             show_hotkeys_sidebar: true,
             show_dialpad: true,
             sync_gnome_contacts: true,
+            window_width: default_window_width(),
+            window_height: default_window_height(),
+            window_maximized: false,
         }
     }
 }
@@ -310,6 +327,9 @@ pub fn build_demo_store() -> SwyxDataStore {
         show_hotkeys_sidebar: true,
         show_dialpad: false,
         sync_gnome_contacts: false,
+        window_width: default_window_width(),
+        window_height: default_window_height(),
+        window_maximized: false,
     }
 }
 
