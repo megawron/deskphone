@@ -5,7 +5,8 @@ use tracing::info;
 
 use crate::provider::network::{check_tcp_port, check_udp_sip};
 use crate::provider::{AccountInfo, PbxProvider, ProbeCheck, ProbeReport};
-use crate::sip::{ActiveCall, SipClient, SipConfig, SipEvent};
+use crate::rtp::SrtpMode;
+use crate::sip::{ActiveCall, SipClient, SipConfig, SipEvent, SipTransportKind};
 
 pub struct GenericSipProvider {
     pub server_host: String,
@@ -13,6 +14,12 @@ pub struct GenericSipProvider {
     pub username: String,
     pub password: String,
     pub realm: Option<String>,
+    pub transport: SipTransportKind,
+    pub srtp: SrtpMode,
+    pub auth_username: Option<String>,
+    pub outbound_proxy: Option<String>,
+    pub stun_server: Option<String>,
+    pub tls_allow_invalid_certs: bool,
     sip_client: Option<Arc<SipClient>>,
     #[allow(dead_code)]
     event_rx: Option<tokio::sync::mpsc::Receiver<SipEvent>>,
@@ -26,6 +33,12 @@ impl GenericSipProvider {
             username: username.to_string(),
             password: password.to_string(),
             realm: None,
+            transport: SipTransportKind::Udp,
+            srtp: SrtpMode::Optional,
+            auth_username: None,
+            outbound_proxy: None,
+            stun_server: None,
+            tls_allow_invalid_certs: false,
             sip_client: None,
             event_rx: None,
         }
@@ -40,12 +53,51 @@ impl GenericSipProvider {
         self.realm = Some(realm.to_string());
         self
     }
+
+    pub fn with_transport(mut self, transport: SipTransportKind) -> Self {
+        self.transport = transport;
+        self
+    }
+
+    pub fn with_srtp(mut self, srtp: SrtpMode) -> Self {
+        self.srtp = srtp;
+        self
+    }
+
+    pub fn with_auth_username(mut self, auth_username: &str) -> Self {
+        let trimmed = auth_username.trim();
+        if !trimmed.is_empty() {
+            self.auth_username = Some(trimmed.to_string());
+        }
+        self
+    }
+
+    pub fn with_outbound_proxy(mut self, proxy: &str) -> Self {
+        let trimmed = proxy.trim();
+        if !trimmed.is_empty() {
+            self.outbound_proxy = Some(trimmed.to_string());
+        }
+        self
+    }
+
+    pub fn with_stun_server(mut self, stun: &str) -> Self {
+        let trimmed = stun.trim();
+        if !trimmed.is_empty() {
+            self.stun_server = Some(trimmed.to_string());
+        }
+        self
+    }
+
+    pub fn with_tls_allow_invalid_certs(mut self, allow: bool) -> Self {
+        self.tls_allow_invalid_certs = allow;
+        self
+    }
 }
 
 #[async_trait]
 impl PbxProvider for GenericSipProvider {
     fn name(&self) -> &'static str {
-        "Generic SIP (FRITZ!Box / Asterisk / FreePBX / FreeSWITCH / sipgate)"
+        "Generic SIP (FRITZ!Box / Sipgate / Telekom / 3CX / FreeSWITCH)"
     }
 
     async fn probe(&self, local_ip: &str) -> Result<ProbeReport> {
@@ -100,8 +152,8 @@ impl PbxProvider for GenericSipProvider {
             .unwrap_or_else(|| self.server_host.clone());
 
         info!(
-            "Connecting to Generic SIP Server {}:{} as user '{}' (realm '{}')",
-            self.server_host, self.sip_port, self.username, realm
+            "Connecting to Standard SIP Server {}:{} via {:?} as user '{}' (realm '{}')",
+            self.server_host, self.sip_port, self.transport, self.username, realm
         );
 
         let cfg = SipConfig {
@@ -113,18 +165,40 @@ impl PbxProvider for GenericSipProvider {
             local_ip: local_ip.to_string(),
             local_port: local_sip_port,
             swyx_compat: false,
+            transport: self.transport,
+            srtp: self.srtp,
+            auth_username: self.auth_username.clone(),
+            outbound_proxy: self.outbound_proxy.clone(),
+            stun_server: self.stun_server.clone(),
+            tls_allow_invalid_certs: self.tls_allow_invalid_certs,
         };
 
         let (client, rx) = SipClient::new(cfg).await?;
         let client_arc = Arc::new(client);
 
-        // Perform SIP digest authentication registration
+        // Perform SIP digest authentication registration & keep alive in background
         client_arc.register(3600).await?;
+        client_arc.start_registration_keeper(3600);
 
         self.sip_client = Some(client_arc);
         self.event_rx = Some(rx);
 
-        info!("Generic SIP registration successful!");
+        info!("Standard SIP registration successful!");
+        Ok(())
+    }
+
+    async fn shutdown(&self) -> Result<()> {
+        if let Some(sip) = self.sip_client.as_ref() {
+            sip.unsubscribe_all_blf().await;
+            let _ = sip.register(0).await;
+        }
+        Ok(())
+    }
+
+    async fn sync_blf_subscriptions(&self, targets: &[String]) -> Result<()> {
+        if let Some(sip) = self.sip_client.as_ref() {
+            sip.sync_blf_targets(targets).await;
+        }
         Ok(())
     }
 
@@ -257,4 +331,3 @@ impl PbxProvider for GenericSipProvider {
         sip.publish_presence(is_open, status_text).await
     }
 }
-

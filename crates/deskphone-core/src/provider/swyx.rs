@@ -12,7 +12,8 @@ use crate::cds::{
 use crate::events::PhonebookEntry;
 use crate::provider::network::{check_tcp_port, check_udp_sip};
 use crate::provider::{AccountInfo, PbxProvider, ProbeCheck, ProbeReport};
-use crate::sip::{ActiveCall, SipClient, SipConfig, SipEvent, SwyxLineContext};
+use crate::rtp::SrtpMode;
+use crate::sip::{ActiveCall, SipClient, SipConfig, SipEvent, SipTransportKind, SwyxLineContext};
 
 /// Proactively refresh Swyx REST JWT access tokens after 45 minutes (server TTL is 60 min).
 const REST_TOKEN_PROACTIVE_REFRESH_SECS: u64 = 2700;
@@ -43,6 +44,9 @@ pub struct SwyxProvider {
     pub rest_port: u16,
     pub sip_port: u16,
     pub use_tls: bool,
+    pub sip_transport: SipTransportKind,
+    pub srtp: SrtpMode,
+    pub stun_server: Option<String>,
     pub username: String,
     pub password: String,
     session: Option<SwyxSession>,
@@ -61,10 +65,31 @@ impl SwyxProvider {
             rest_port: 9100,
             sip_port: 5060,
             use_tls: false,
+            sip_transport: SipTransportKind::Udp,
+            srtp: SrtpMode::Optional,
+            stun_server: None,
             username: username.to_string(),
             password: password.to_string(),
             session: None,
         }
+    }
+
+    pub fn with_sip_transport(mut self, transport: SipTransportKind) -> Self {
+        self.sip_transport = transport;
+        self
+    }
+
+    pub fn with_srtp(mut self, srtp: SrtpMode) -> Self {
+        self.srtp = srtp;
+        self
+    }
+
+    pub fn with_stun_server(mut self, stun: &str) -> Self {
+        let trimmed = stun.trim();
+        if !trimmed.is_empty() {
+            self.stun_server = Some(trimmed.to_string());
+        }
+        self
     }
 
     pub fn with_ports(mut self, cds_port: u16, sip_port: u16, use_tls: bool) -> Self {
@@ -341,6 +366,10 @@ impl PbxProvider for SwyxProvider {
             local_ip: local_ip.to_string(),
             local_port: local_sip_port,
             swyx_compat: true,
+            transport: self.sip_transport,
+            srtp: self.srtp,
+            stun_server: self.stun_server.clone(),
+            ..Default::default()
         };
 
         let (sip_client, event_rx) = SipClient::new(sip_cfg).await?;
@@ -434,7 +463,7 @@ impl PbxProvider for SwyxProvider {
             .ok_or_else(|| anyhow!("SIP client not initialized"))?;
         if !sip.is_registered() {
             return Err(anyhow!(
-                "Nicht an der Telefonanlage registriert (SIP) - bitte Verbindung prüfen"
+                "Not registered with the phone system (SIP) - please check connection"
             ));
         }
         sip.dial_with_call_id(call_id, target_number).await
@@ -687,8 +716,8 @@ impl PbxProvider for SwyxProvider {
             .as_ref()
             .ok_or_else(|| anyhow!("SIP client not available"))?;
 
-        // Swyx-UserID (EmployeeId) des Empfängers auflösen
-        // Format prüfen: z. B. "451;id=swyx-147", "swyx-147" oder einfache Durchwahl "451"
+        // Resolve recipient's Swyx user ID (EmployeeId)
+        // Accepted formats: "451;id=swyx-147", "swyx-147", or plain extension "451"
         let (target_clean, dest_id_hint) = if let Some((num, id_part)) = target.split_once(';') {
             let num_clean: String = num.chars().filter(|c| !c.is_whitespace()).collect();
             let parsed = id_part
@@ -707,7 +736,7 @@ impl PbxProvider for SwyxProvider {
 
         let mut dest_user_id = dest_id_hint;
 
-        // 1. Wenn noch nicht bekannt: REST-API versuchen (sofern verfügbar)
+        // 1. If not yet resolved, query the REST API (when available)
         if dest_user_id.is_none() {
             if let SwyxBackendMode::Rest(rest) = &sess.mode {
                 if let Ok(token) = self.valid_rest_token(sess, rest).await {
@@ -922,7 +951,7 @@ impl PbxProvider for SwyxProvider {
                     Err(e) => Err(e),
                 }
             }
-            SwyxBackendMode::Soap(_) => Err(anyhow!("Avatar-Upload erfordert die Swyx REST API")),
+            SwyxBackendMode::Soap(_) => Err(anyhow!("Avatar upload requires the Swyx REST API")),
         }
     }
 
@@ -964,13 +993,13 @@ impl PbxProvider for SwyxProvider {
                     Err(e) => Err(e),
                 }
             }
-            SwyxBackendMode::Soap(_) => Err(anyhow!("Avatar-Entfernung erfordert die Swyx REST API")),
+            SwyxBackendMode::Soap(_) => Err(anyhow!("Avatar removal requires the Swyx REST API")),
         }
     }
 }
 
-/// Fallback-Helfer: Versucht die Swyx-UserID anhand von Durchwahl oder Rufnummer
-/// aus der lokalen Konfigurationsdatei (~/.config/deskphone/data.json) aufzulösen.
+/// Fallback helper: attempts to resolve a colleague's Swyx user ID from extension or phone number
+/// using the local configuration file (~/.config/deskphone/data.json).
 fn resolve_dest_user_id_from_local_data(target_clean: &str) -> Option<i32> {
     let home = std::env::var("HOME").ok()?;
     let path = std::path::Path::new(&home).join(".config/deskphone/data.json");

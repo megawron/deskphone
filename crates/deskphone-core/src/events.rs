@@ -83,6 +83,12 @@ pub enum SoftphoneEvent {
         enabled: bool,
         target: String,
     },
+    /// Standard SIP BLF (`Event: dialog`, RFC 4235) colleague line state update
+    BlfUpdate {
+        extension: String,
+        status: String,
+        remote_caller: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

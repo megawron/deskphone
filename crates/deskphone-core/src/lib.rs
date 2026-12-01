@@ -14,7 +14,9 @@ pub use provider::asterisk::AsteriskProvider;
 pub use provider::generic_sip::GenericSipProvider;
 pub use provider::swyx::SwyxProvider;
 pub use provider::{AccountInfo, PbxProvider, ProbeCheck, ProbeReport};
+pub use rtp::{SdesCryptoAttribute, SrtpMode, SrtpSuite};
 pub use server::run_websocket_server;
+pub use sip::{BlfState, SipTransportKind};
 
 #[cfg(test)]
 mod tests {
@@ -247,6 +249,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50630,
             swyx_compat: false,
+            ..Default::default()
         };
         let (_client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -288,6 +291,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50632,
             swyx_compat: false,
+            ..Default::default()
         };
         let (client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -362,6 +366,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50634,
             swyx_compat: false,
+            ..Default::default()
         };
         let (client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -463,6 +468,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50638,
             swyx_compat: false,
+            ..Default::default()
         };
         let (_client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -477,7 +483,7 @@ mod tests {
         msg.set_header("Call-ID", call_id);
         msg.set_header("CSeq", "1 MESSAGE");
         msg.set_header("Content-Type", "text/plain; charset=utf-8");
-        msg.body = "Kaffee in der Teekueche? ☕".as_bytes().to_vec();
+        msg.body = "Coffee in the kitchen? ☕".as_bytes().to_vec();
 
         remote_sock.send_to(&msg.serialize(), target_addr).await.unwrap();
 
@@ -503,7 +509,7 @@ mod tests {
 
         if let SipEvent::IncomingMessage { from, content } = ev {
             assert!(from.contains("Alice Swyx") || from.contains("1001"));
-            assert_eq!(content, "Kaffee in der Teekueche? ☕");
+            assert_eq!(content, "Coffee in the kitchen? ☕");
         } else {
             panic!("Expected IncomingMessage event, got {:?}", ev);
         }
@@ -522,6 +528,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50641,
             swyx_compat: false,
+            ..Default::default()
         };
         let (client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -566,10 +573,10 @@ mod tests {
         assert_eq!(old_m, 5);
         assert_eq!(acc.as_deref(), Some("sip:100@swyx.local"));
 
-        let pres_xml = SoapBuilder::build_set_presence(42, 1, "Abwesend", "alice", "tok123");
+        let pres_xml = SoapBuilder::build_set_presence(42, 1, "Away", "alice", "tok123");
         assert!(pres_xml.contains("<SetRichPresenceInfo"));
         assert!(pres_xml.contains("<status>1</status>"));
-        assert!(pres_xml.contains("<statusText>Abwesend</statusText>"));
+        assert!(pres_xml.contains("<statusText>Away</statusText>"));
 
         let fwd_xml = SoapBuilder::build_set_call_forwarding(42, true, "01701234567", "alice", "tok123");
         assert!(fwd_xml.contains("<SetCallForwarding"));
@@ -593,8 +600,8 @@ mod tests {
         assert!(ALLOW_METHODS.contains("MESSAGE"));
         assert!(ALLOW_METHODS.contains("INVITE"));
         assert!(SUPPORTED_FEATURES.contains("replaces"));
-        // Session-Timer und 100rel (PRACK) sind nicht implementiert und dürfen daher
-        // nicht beworben werden, sonst bricht die PBX Rufe mangels PRACK/Refresh ab.
+        // Session timers and 100rel (PRACK) are not implemented and must not be
+        // advertised, otherwise the PBX drops calls when PRACK/refresh is missing.
         assert!(!SUPPORTED_FEATURES.contains("timer"));
         assert!(!SUPPORTED_FEATURES.contains("100rel"));
 
@@ -607,6 +614,7 @@ mod tests {
             local_ip: "10.0.0.50".into(),
             local_port: 50600,
             swyx_compat: true,
+            ..Default::default()
         };
         let ua = cfg.user_agent();
         assert!(ua.contains("(CtiMaster=No)"), "User-Agent must set CtiMaster=No so SwyxServer delivers incoming INVITEs: {ua}");
@@ -633,6 +641,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50648,
             swyx_compat: false,
+            ..Default::default()
         };
         let res = SipClient::new(config).await;
         assert!(res.is_ok(), "SipClient::new must resolve DNS hostnames like 'localhost', got {:?}", res.err());
@@ -697,6 +706,7 @@ mod tests {
             local_ip: "127.0.0.1".into(),
             local_port: 50646,
             swyx_compat: true,
+            ..Default::default()
         };
         let (client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
         client.set_swyx_context(crate::sip::SwyxLineContext {

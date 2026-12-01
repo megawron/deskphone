@@ -5,6 +5,7 @@ use crate::cds::{CallJournalEntry, RichPresence};
 use crate::sip::ActiveCall;
 
 pub mod asterisk;
+pub mod dns;
 pub mod generic_sip;
 pub mod network;
 pub mod swyx;
@@ -82,6 +83,11 @@ pub trait PbxProvider: Send + Sync {
 
     /// Removes the SIP registration (REGISTER Expires: 0) before shutting down
     async fn shutdown(&self) -> Result<()> {
+        Ok(())
+    }
+
+    /// Synchronizes RFC 4235 SIP BLF (`Event: dialog`) subscriptions for monitored extensions
+    async fn sync_blf_subscriptions(&self, _targets: &[String]) -> Result<()> {
         Ok(())
     }
 

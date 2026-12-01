@@ -153,6 +153,17 @@ impl SoftphoneEngine {
                                 account,
                             });
                         }
+                        crate::sip::SipEvent::BlfStateChanged {
+                            target,
+                            state,
+                            remote_caller,
+                        } => {
+                            let _ = event_tx.send(SoftphoneEvent::BlfUpdate {
+                                extension: target,
+                                status: state.as_str().to_string(),
+                                remote_caller,
+                            });
+                        }
                     }
                 }
             });
@@ -263,7 +274,7 @@ impl SoftphoneEngine {
         if let Some(call) = active {
             prov.hangup(&call).await?;
         } else if prov.cancel_dial(call_id).await.unwrap_or(false) {
-            // Ausgehender Ruf klingelt noch -> CANCEL; der Dial-Task meldet CallEnded
+            // Outgoing call is still ringing -> CANCEL sent; the dial task will emit CallEnded
             info!("Outgoing call {} cancelled by user", call_id);
             return Ok(());
         } else {
@@ -340,7 +351,7 @@ impl SoftphoneEngine {
 
         let prov = self.provider.read().await;
         if let Err(e) = prov.transfer(&mut call, target).await {
-            // Gespräch bleibt bestehen, wenn die Übergabe scheitert
+            // Keep the call active if transfer fails
             self.active_calls.lock().await.insert(call_id.to_string(), call);
             return Err(e);
         }
@@ -431,6 +442,11 @@ impl SoftphoneEngine {
         });
 
         Ok(())
+    }
+
+    /// Synchronizes RFC 4235 SIP BLF (`Event: dialog`) subscriptions for monitored extensions
+    pub async fn sync_blf_subscriptions(&self, targets: &[String]) -> Result<()> {
+        self.provider.read().await.sync_blf_subscriptions(targets).await
     }
 
     /// Queries the account info
@@ -561,8 +577,11 @@ fn parse_caller_info(from: &str) -> (String, Option<String>) {
         None
     };
 
-    let caller_number = if let Some(sip_idx) = from.find("sip:") {
-        let after_sip = &from[sip_idx + 4..];
+    let caller_number = if let Some(after_sip) = from
+        .find("sips:")
+        .map(|idx| &from[idx + 5..])
+        .or_else(|| from.find("sip:").map(|idx| &from[idx + 4..]))
+    {
         let end_idx = after_sip
             .find(|c| c == '@' || c == '>' || c == ';' || c == ':')
             .unwrap_or(after_sip.len());
