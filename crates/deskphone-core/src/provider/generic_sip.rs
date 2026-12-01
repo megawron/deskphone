@@ -180,6 +180,11 @@ impl PbxProvider for GenericSipProvider {
         client_arc.register(3600).await?;
         client_arc.start_registration_keeper(3600);
 
+        let mwi_client = client_arc.clone();
+        tokio::spawn(async move {
+            let _ = mwi_client.subscribe_voicemail().await;
+        });
+
         self.sip_client = Some(client_arc);
         self.event_rx = Some(rx);
 
@@ -190,6 +195,7 @@ impl PbxProvider for GenericSipProvider {
     async fn shutdown(&self) -> Result<()> {
         if let Some(sip) = self.sip_client.as_ref() {
             sip.unsubscribe_all_blf().await;
+            sip.unsubscribe_voicemail().await;
             let _ = sip.register(0).await;
         }
         Ok(())

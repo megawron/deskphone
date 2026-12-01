@@ -555,14 +555,24 @@ struct OutgoingInvite {
     cancel_requested: bool,
 }
 
-/// State of an active RFC 4235 SIP BLF (`Event: dialog`) subscription for one extension
+/// State of an active RFC 6665 SIP event subscription dialog (BLF or MWI)
 #[derive(Clone)]
-struct BlfSubscription {
+struct SubscriptionState {
     call_id: String,
     local_tag: String,
     remote_tag: Option<String>,
     expires: u32,
     last_refresh: Instant,
+}
+
+enum SubscribeOutcome {
+    Subscribed {
+        state: SubscriptionState,
+        granted_expires: u32,
+    },
+    Unsubscribed,
+    EventUnsupported(u16),
+    Rejected(u16),
 }
 
 pub struct SipClient {
@@ -584,9 +594,13 @@ pub struct SipClient {
     swyx_sub_remote_tag: Arc<std::sync::RwLock<Option<String>>>,
     swyx_context: Arc<std::sync::RwLock<Option<SwyxLineContext>>>,
     /// Active RFC 4235 BLF (`Event: dialog`) subscriptions keyed by normalized extension
-    blf_subscriptions: Arc<Mutex<HashMap<String, BlfSubscription>>>,
+    blf_subscriptions: Arc<Mutex<HashMap<String, SubscriptionState>>>,
     /// Flips `false` if the server replies 405/489/501 to `SUBSCRIBE Event: dialog`
     blf_supported: Arc<AtomicBool>,
+    /// Active RFC 3842 MWI (`Event: message-summary`) subscription state
+    mwi_subscription: Arc<Mutex<Option<SubscriptionState>>>,
+    /// Flips `false` if the server replies 405/489/501 to `SUBSCRIBE Event: message-summary`
+    mwi_supported: Arc<AtomicBool>,
     event_tx: mpsc::Sender<SipEvent>,
     pending_transactions: Arc<Mutex<HashMap<String, mpsc::Sender<SipMessage>>>>,
     active_dialogs: Arc<Mutex<HashMap<String, IncomingDialogInfo>>>,
@@ -1568,6 +1582,8 @@ impl SipClient {
             swyx_context,
             blf_subscriptions: Arc::new(Mutex::new(HashMap::new())),
             blf_supported: Arc::new(AtomicBool::new(true)),
+            mwi_subscription: Arc::new(Mutex::new(None)),
+            mwi_supported: Arc::new(AtomicBool::new(true)),
             event_tx,
             pending_transactions,
             active_dialogs,
@@ -1942,13 +1958,118 @@ impl SipClient {
         res
     }
 
+    async fn perform_subscribe(
+        &self,
+        event_name: &str,
+        accept_header: &str,
+        target_uri: &str,
+        call_id: String,
+        local_tag: String,
+        existing_remote_tag: Option<String>,
+        mut expires: u32,
+    ) -> Result<SubscribeOutcome> {
+        let from = format!("<{}>;tag={}", self.config.local_aor(), local_tag);
+        let to = match existing_remote_tag {
+            Some(ref rt) => format!("<{}>;tag={}", target_uri, rt),
+            None => format!("<{}>", target_uri),
+        };
+        let user_agent = self.config.user_agent();
+
+        let mut rx = self.register_transaction(&call_id).await;
+        let mut auth: Option<(String, String)> = None;
+
+        let res: Result<SubscribeOutcome> = async {
+            for attempt in 0..4 {
+                let cseq = self.next_cseq();
+                let mut sub = SipMessage::new_request("SUBSCRIBE", target_uri);
+                sub.set_header("Via", &self.via_header(&new_branch()));
+                sub.set_header("Max-Forwards", "70");
+                sub.set_header("Contact", &self.contact_header());
+                sub.set_header("From", &from);
+                sub.set_header("To", &to);
+                sub.set_header("Call-ID", &call_id);
+                sub.set_header("CSeq", &format!("{} SUBSCRIBE", cseq));
+                sub.set_header("Expires", &expires.to_string());
+                sub.set_header("Event", event_name);
+                sub.set_header("Accept", accept_header);
+                sub.set_header("Allow", ALLOW_METHODS);
+                sub.set_header("User-Agent", &user_agent);
+                if let Some((ref n, ref v)) = auth {
+                    sub.set_header(n, v);
+                }
+
+                let resp = self
+                    .send_and_wait_final(&sub, &mut rx, "SUBSCRIBE", cseq, Duration::from_secs(5))
+                    .await?;
+                let code = resp.status_code().unwrap_or(0);
+                match code {
+                    200..=299 => {
+                        if expires == 0 {
+                            return Ok(SubscribeOutcome::Unsubscribed);
+                        }
+                        let granted_expires = resp
+                            .get_header("Expires")
+                            .and_then(|v| v.trim().parse::<u32>().ok())
+                            .filter(|&v| v > 0)
+                            .unwrap_or(expires);
+                        let remote_tag = resp.to_tag().or(existing_remote_tag.clone());
+                        return Ok(SubscribeOutcome::Subscribed {
+                            state: SubscriptionState {
+                                call_id: call_id.clone(),
+                                local_tag: local_tag.clone(),
+                                remote_tag,
+                                expires: granted_expires,
+                                last_refresh: Instant::now(),
+                            },
+                            granted_expires,
+                        });
+                    }
+                    401 | 407 if attempt < 2 => {
+                        let ch = resp
+                            .get_header("WWW-Authenticate")
+                            .or_else(|| resp.get_header("Proxy-Authenticate"))
+                            .ok_or_else(|| {
+                                anyhow!("Missing authenticate header in {} SUBSCRIBE", event_name)
+                            })?;
+                        auth = Some(
+                            DigestAuth::authorize(
+                                ch,
+                                code == 407,
+                                self.config.auth_user(),
+                                &self.config.password,
+                                "SUBSCRIBE",
+                                target_uri,
+                            )
+                            .ok_or_else(|| {
+                                anyhow!("Failed to parse challenge in {} SUBSCRIBE", event_name)
+                            })?,
+                        );
+                    }
+                    423 => {
+                        expires = resp
+                            .get_header("Min-Expires")
+                            .and_then(|v| v.trim().parse::<u32>().ok())
+                            .unwrap_or(600);
+                    }
+                    405 | 489 | 501 => return Ok(SubscribeOutcome::EventUnsupported(code)),
+                    _ => return Ok(SubscribeOutcome::Rejected(code)),
+                }
+            }
+            Ok(SubscribeOutcome::Rejected(0))
+        }
+        .await;
+
+        self.unregister_transaction(&call_id).await;
+        res
+    }
+
     /// Subscribes (or unsubscribes when `expires == 0`) to a colleague extension's RFC 4235
     /// Busy Lamp Field (`Event: dialog`, `Accept: application/dialog-info+xml`).
     ///
     /// Returns `Ok(true)` if the server accepted the subscription, or `Ok(false)` if the
     /// server/extension does not support BLF (automatically disabling further BLF requests
     /// on 405/489/501 so non-BLF servers like FRITZ!Box or Sipgate are never spammed).
-    pub async fn subscribe_blf(&self, target_extension: &str, mut expires: u32) -> Result<bool> {
+    pub async fn subscribe_blf(&self, target_extension: &str, expires: u32) -> Result<bool> {
         let target: String = target_extension
             .trim()
             .chars()
@@ -1977,116 +2098,57 @@ impl SipClient {
         } else {
             format!("sip:{}@{}", escape_user(&target), realm_host)
         };
-        let from = format!("<{}>;tag={}", self.config.local_aor(), local_tag);
-        let to = match existing_remote_tag {
-            Some(ref rt) => format!("<{}>;tag={}", target_uri, rt),
-            None => format!("<{}>", target_uri),
-        };
-        let user_agent = self.config.user_agent();
 
-        let mut rx = self.register_transaction(&call_id).await;
-        let mut auth: Option<(String, String)> = None;
-
-        let res: Result<bool> = async {
-            for attempt in 0..4 {
-                let cseq = self.next_cseq();
-                let mut sub = SipMessage::new_request("SUBSCRIBE", &target_uri);
-                sub.set_header("Via", &self.via_header(&new_branch()));
-                sub.set_header("Max-Forwards", "70");
-                sub.set_header("Contact", &self.contact_header());
-                sub.set_header("From", &from);
-                sub.set_header("To", &to);
-                sub.set_header("Call-ID", &call_id);
-                sub.set_header("CSeq", &format!("{} SUBSCRIBE", cseq));
-                sub.set_header("Expires", &expires.to_string());
-                sub.set_header("Event", "dialog");
-                sub.set_header("Accept", "application/dialog-info+xml");
-                sub.set_header("Allow", ALLOW_METHODS);
-                sub.set_header("User-Agent", &user_agent);
-                if let Some((ref n, ref v)) = auth {
-                    sub.set_header(n, v);
-                }
-
-                let resp = self
-                    .send_and_wait_final(&sub, &mut rx, "SUBSCRIBE", cseq, Duration::from_secs(5))
-                    .await?;
-                let code = resp.status_code().unwrap_or(0);
-                match code {
-                    200..=299 => {
-                        if expires == 0 {
-                            self.blf_subscriptions.lock().await.remove(&target);
-                            debug!("BLF unsubscribed for {}", target);
-                        } else {
-                            let granted = resp
-                                .get_header("Expires")
-                                .and_then(|v| v.trim().parse::<u32>().ok())
-                                .filter(|&v| v > 0)
-                                .unwrap_or(expires);
-                            let remote_tag = resp.to_tag().or(existing_remote_tag.clone());
-                            self.blf_subscriptions.lock().await.insert(
-                                target.clone(),
-                                BlfSubscription {
-                                    call_id: call_id.clone(),
-                                    local_tag: local_tag.clone(),
-                                    remote_tag,
-                                    expires: granted,
-                                    last_refresh: Instant::now(),
-                                },
-                            );
-                            info!("SIP BLF (Event: dialog) subscribed for {} ({}s)", target, granted);
-                        }
-                        return Ok(true);
-                    }
-                    401 | 407 if attempt < 2 => {
-                        let ch = resp
-                            .get_header("WWW-Authenticate")
-                            .or_else(|| resp.get_header("Proxy-Authenticate"))
-                            .ok_or_else(|| anyhow!("Missing authenticate header in BLF SUBSCRIBE"))?;
-                        auth = Some(
-                            DigestAuth::authorize(
-                                ch,
-                                code == 407,
-                                self.config.auth_user(),
-                                &self.config.password,
-                                "SUBSCRIBE",
-                                &target_uri,
-                            )
-                            .ok_or_else(|| anyhow!("Failed to parse challenge in BLF SUBSCRIBE"))?,
-                        );
-                    }
-                    423 => {
-                        let min = resp
-                            .get_header("Min-Expires")
-                            .and_then(|v| v.trim().parse::<u32>().ok())
-                            .unwrap_or(600);
-                        expires = min;
-                    }
-                    405 | 489 | 501 => {
-                        info!(
-                            "SIP server does not support RFC 4235 BLF (SIP {}) — disabling BLF subscriptions",
-                            code
-                        );
-                        self.blf_supported.store(false, Ordering::SeqCst);
-                        self.blf_subscriptions.lock().await.remove(&target);
-                        return Ok(false);
-                    }
-                    403 | 404 | 480 | 481 | 603 => {
-                        debug!("BLF target {} not subscribable (SIP {})", target, code);
-                        self.blf_subscriptions.lock().await.remove(&target);
-                        return Ok(false);
-                    }
-                    _ => {
-                        debug!("BLF SUBSCRIBE for {} returned SIP {}", target, code);
-                        return Ok(false);
-                    }
-                }
+        match self
+            .perform_subscribe(
+                "dialog",
+                "application/dialog-info+xml",
+                &target_uri,
+                call_id,
+                local_tag,
+                existing_remote_tag,
+                expires,
+            )
+            .await?
+        {
+            SubscribeOutcome::Subscribed {
+                state,
+                granted_expires,
+            } => {
+                self.blf_subscriptions
+                    .lock()
+                    .await
+                    .insert(target.clone(), state);
+                info!(
+                    "SIP BLF (Event: dialog) subscribed for {} ({}s)",
+                    target, granted_expires
+                );
+                Ok(true)
             }
-            Ok(false)
+            SubscribeOutcome::Unsubscribed => {
+                self.blf_subscriptions.lock().await.remove(&target);
+                debug!("BLF unsubscribed for {}", target);
+                Ok(true)
+            }
+            SubscribeOutcome::EventUnsupported(code) => {
+                info!(
+                    "SIP server does not support RFC 4235 BLF (SIP {}) — disabling BLF subscriptions",
+                    code
+                );
+                self.blf_supported.store(false, Ordering::SeqCst);
+                self.blf_subscriptions.lock().await.remove(&target);
+                Ok(false)
+            }
+            SubscribeOutcome::Rejected(code) => {
+                if matches!(code, 403 | 404 | 480 | 481 | 603) {
+                    debug!("BLF target {} not subscribable (SIP {})", target, code);
+                    self.blf_subscriptions.lock().await.remove(&target);
+                } else {
+                    debug!("BLF SUBSCRIBE for {} returned SIP {}", target, code);
+                }
+                Ok(false)
+            }
         }
-        .await;
-
-        self.unregister_transaction(&call_id).await;
-        res
     }
 
     /// Synchronizes active RFC 4235 BLF subscriptions to match `targets` (e.g. pinned speed dials):
@@ -2231,6 +2293,7 @@ impl SipClient {
                             if client.is_registered() {
                                 let _ = client.transport.send_keepalive_crlf(client.server_addr()).await;
                                 client.refresh_due_blf_subscriptions(false).await;
+                                client.refresh_due_mwi_subscription(false).await;
                             }
                         } else {
                             break;
@@ -2258,6 +2321,7 @@ impl SipClient {
                             }
                         }
                         client.refresh_due_blf_subscriptions(reconnected || !was_registered).await;
+                        client.refresh_due_mwi_subscription(reconnected || !was_registered).await;
                     }
                     Err(e) => {
                         warn!("SIP re-registration failed: {}", e);
@@ -2277,16 +2341,26 @@ impl SipClient {
     /// Like [`SipClient::dial`] but with a caller-provided Call-ID, so that the call can be
     /// cancelled via [`SipClient::cancel_outgoing`] while it is still ringing.
     pub async fn dial_with_call_id(&self, call_id: &str, target_number: &str) -> Result<ActiveCall> {
-        let target_clean: String = target_number
-            .chars()
-            .filter(|c| !c.is_whitespace() && !matches!(c, '/' | '-' | '(' | ')'))
-            .collect();
+        let trimmed_uri = target_number
+            .trim()
+            .trim_start_matches('<')
+            .trim_end_matches('>')
+            .trim();
+        let is_sip_uri = trimmed_uri.starts_with("sip:") || trimmed_uri.starts_with("sips:");
+        let target_clean: String = if is_sip_uri {
+            trimmed_uri.chars().filter(|c| !c.is_whitespace()).collect()
+        } else {
+            trimmed_uri
+                .chars()
+                .filter(|c| !c.is_whitespace() && !matches!(c, '/' | '-' | '(' | ')'))
+                .collect()
+        };
         if target_clean.is_empty() {
             return Err(anyhow!("No phone number provided"));
         }
         let swyx_ctx = self.swyx_context();
         let realm_host = format_sip_host(&self.config.realm);
-        let (request_uri, to_header) = if target_clean.starts_with("sip:") || target_clean.starts_with("sips:") {
+        let (request_uri, to_header) = if is_sip_uri {
             (target_clean.clone(), format!("<{}>", target_clean))
         } else if swyx_ctx.is_some() {
             let escaped = escape_user(&target_clean);
@@ -3403,21 +3477,118 @@ impl SipClient {
         self.send_message(&msg).await
     }
 
-    /// Subscribes to standard SIP Message Waiting Indicator (RFC 3842 Event: message-summary)
-    pub async fn subscribe_voicemail(&self) -> Result<()> {
-        let uri = self.config.local_aor();
-        let mut msg = SipMessage::new_request("SUBSCRIBE", &uri);
-        msg.set_header("Via", &self.via_header(&new_branch()));
-        msg.set_header("Max-Forwards", "70");
-        msg.set_header("From", &format!("<{}>;tag={:x}", uri, rand::random::<u32>()));
-        msg.set_header("To", &format!("<{}>", uri));
-        msg.set_header("Call-ID", &format!("mwi-{}@{}", Uuid::new_v4(), self.config.local_ip));
-        msg.set_header("CSeq", &format!("{} SUBSCRIBE", self.next_cseq()));
-        msg.set_header("Event", "message-summary");
-        msg.set_header("Accept", "application/simple-message-summary");
-        msg.set_header("Expires", "3600");
-        msg.set_header("Contact", &self.contact_header());
-        self.send_message(&msg).await
+    /// Subscribes to standard SIP Message Waiting Indicator (RFC 3842 `Event: message-summary`).
+    ///
+    /// Returns `Ok(true)` if accepted, or `Ok(false)` if unsupported/rejected. Automatically
+    /// disables MWI retries if the server answers 405/489/501.
+    pub async fn subscribe_voicemail(&self) -> Result<bool> {
+        self.subscribe_voicemail_with_expiry(3600).await
+    }
+
+    /// Subscribes (or unsubscribes when `expires == 0`) to RFC 3842 SIP MWI (`Event: message-summary`)
+    /// with full Digest auth retry and `Min-Expires` handling.
+    pub async fn subscribe_voicemail_with_expiry(&self, expires: u32) -> Result<bool> {
+        if expires > 0 && !self.mwi_supported.load(Ordering::SeqCst) {
+            return Ok(false);
+        }
+
+        let existing = self.mwi_subscription.lock().await.clone();
+        if expires == 0 && existing.is_none() {
+            return Ok(false);
+        }
+
+        let (call_id, local_tag, existing_remote_tag) = match existing {
+            Some(s) => (s.call_id, s.local_tag, s.remote_tag),
+            None => (
+                format!("mwi-{}@{}", Uuid::new_v4().simple(), self.config.local_ip),
+                new_tag(),
+                None,
+            ),
+        };
+        let target_uri = self.config.local_aor();
+
+        match self
+            .perform_subscribe(
+                "message-summary",
+                "application/simple-message-summary",
+                &target_uri,
+                call_id,
+                local_tag,
+                existing_remote_tag,
+                expires,
+            )
+            .await?
+        {
+            SubscribeOutcome::Subscribed {
+                state,
+                granted_expires,
+            } => {
+                *self.mwi_subscription.lock().await = Some(state);
+                info!(
+                    "SIP MWI (Event: message-summary) subscribed for {} ({}s)",
+                    target_uri, granted_expires
+                );
+                Ok(true)
+            }
+            SubscribeOutcome::Unsubscribed => {
+                *self.mwi_subscription.lock().await = None;
+                debug!("SIP MWI unsubscribed for {}", target_uri);
+                Ok(true)
+            }
+            SubscribeOutcome::EventUnsupported(code) => {
+                info!(
+                    "SIP server does not support RFC 3842 MWI SUBSCRIBE (SIP {}) — relying on unsolicited NOTIFYs if sent",
+                    code
+                );
+                self.mwi_supported.store(false, Ordering::SeqCst);
+                *self.mwi_subscription.lock().await = None;
+                Ok(false)
+            }
+            SubscribeOutcome::Rejected(code) => {
+                if matches!(code, 403 | 404 | 480 | 481 | 603) {
+                    debug!("SIP MWI SUBSCRIBE not available (SIP {})", code);
+                    *self.mwi_subscription.lock().await = None;
+                } else {
+                    debug!("SIP MWI SUBSCRIBE returned SIP {}", code);
+                }
+                Ok(false)
+            }
+        }
+    }
+
+    /// Cleanly unsubscribes the active RFC 3842 SIP MWI subscription (`Expires: 0`).
+    pub async fn unsubscribe_voicemail(&self) {
+        let _ = self.subscribe_voicemail_with_expiry(0).await;
+    }
+
+    /// Refreshes the active MWI subscription past half lifetime (or re-subscribes on reconnect).
+    async fn refresh_due_mwi_subscription(&self, force: bool) {
+        if !self.mwi_supported.load(Ordering::SeqCst) {
+            return;
+        }
+        let due_expires = {
+            let mut guard = self.mwi_subscription.lock().await;
+            match guard.as_mut() {
+                Some(sub) => {
+                    if force {
+                        sub.remote_tag = None;
+                        Some(sub.expires.max(300))
+                    } else {
+                        let half = Duration::from_secs(((sub.expires / 2) as u64).max(30));
+                        if sub.last_refresh.elapsed() >= half {
+                            Some(sub.expires.max(300))
+                        } else {
+                            None
+                        }
+                    }
+                }
+                None if force => Some(3600),
+                None => None,
+            }
+        };
+        if let Some(exp) = due_expires {
+            let _ = self.subscribe_voicemail_with_expiry(exp).await;
+        }
     }
 }
 
@@ -3612,7 +3783,12 @@ pub fn parse_mwi_summary(body: &str) -> (bool, u32, u32, Option<String>) {
             let val = trimmed["messages-waiting:".len()..].trim();
             waiting = val.eq_ignore_ascii_case("yes");
         } else if lower.starts_with("message-account:") {
-            let val = trimmed["message-account:".len()..].trim().to_string();
+            let val = trimmed["message-account:".len()..]
+                .trim()
+                .trim_start_matches('<')
+                .trim_end_matches('>')
+                .trim()
+                .to_string();
             if !val.is_empty() {
                 account = Some(val);
             }
