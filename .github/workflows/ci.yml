@@ -34,12 +34,20 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Validate .desktop, AppStream metainfo, DOAP, and translations
+      - name: Validate translations, DOAP, and Meson desktop/AppStream merges
         run: |
-          desktop-file-validate data/com.martingawron.Deskphone.desktop
-          appstreamcli validate --no-net --explain data/com.martingawron.Deskphone.metainfo.xml
-          msgfmt --check --statistics -o /dev/null po/de.po
+          while IFS= read -r lang; do
+            lang="${lang%%#*}"
+            lang="$(echo "$lang" | xargs)"
+            [ -z "$lang" ] && continue
+            msgfmt --check --statistics -o /dev/null "po/${lang}.po"
+          done < po/LINGUAS
           python3 -c 'import xml.etree.ElementTree as ET; ET.parse("deskphone.doap")'
+          meson setup _build-validate --prefix=/usr
+          meson compile -C _build-validate \
+            data/com.martingawron.Deskphone.desktop \
+            data/com.martingawron.Deskphone.metainfo.xml
+          meson test -C _build-validate --print-errorlogs
 
       - name: Run workspace unit tests
         run: xvfb-run -a env LC_ALL=C cargo test --workspace --lib --bins
@@ -57,6 +65,7 @@ jobs:
           # Ubuntu restricts unprivileged user namespaces, which bubblewrap needs
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
 
       - name: Build Flatpak bundle
         run: |
@@ -64,6 +73,13 @@ jobs:
             --force-clean --repo=repo build-dir com.martingawron.Deskphone.json
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo com.martingawron.Deskphone.flatpak com.martingawron.Deskphone
+
+      - name: Run Flathub linter on manifest and built repo
+        run: |
+          flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder \
+            manifest build-aux/flathub/com.martingawron.Deskphone.json || true
+          flatpak run --user --command=flatpak-builder-lint org.flatpak.Builder \
+            repo repo
 
       - name: Upload Flatpak bundle
         uses: actions/upload-artifact@v7
