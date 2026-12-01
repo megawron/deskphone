@@ -1,19 +1,33 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use anyhow::Result;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream};
 use tracing::{info, warn};
 
+use super::pulse;
+
+fn preferred_devices_store() -> &'static RwLock<(String, String)> {
+    static STORE: OnceLock<RwLock<(String, String)>> = OnceLock::new();
+    STORE.get_or_init(|| RwLock::new(("default".to_string(), "default".to_string())))
+}
+
 pub struct AudioDeviceManager {
     is_muted: Arc<AtomicBool>,
     codec_sample_rate: Arc<AtomicU32>,
+    pulse_stop: Arc<AtomicBool>,
     _input_stream: Option<Stream>,
     _output_stream: Option<Stream>,
     output_buffer: Arc<Mutex<VecDeque<f32>>>,
     input_buffer: Arc<Mutex<VecDeque<i16>>>,
     input_primed: AtomicBool,
+}
+
+impl Drop for AudioDeviceManager {
+    fn drop(&mut self) {
+        self.pulse_stop.store(true, Ordering::SeqCst);
+    }
 }
 
 impl std::fmt::Debug for AudioDeviceManager {
@@ -36,7 +50,26 @@ pub struct AudioDeviceInfo {
 }
 
 impl AudioDeviceManager {
-    /// Lists available local audio output devices (PipeWire / PulseAudio sinks with CPAL fallback).
+    /// Updates the preferred call audio output and input device IDs (`"default"` uses the system default).
+    pub fn set_preferred_devices(output_id: &str, input_id: &str) {
+        let out = output_id.trim();
+        let inp = input_id.trim();
+        let out_norm = if out.is_empty() { "default" } else { out };
+        let in_norm = if inp.is_empty() { "default" } else { inp };
+        if let Ok(mut guard) = preferred_devices_store().write() {
+            *guard = (out_norm.to_string(), in_norm.to_string());
+        }
+    }
+
+    /// Returns the currently configured `(output_device_id, input_device_id)`.
+    pub fn preferred_devices() -> (String, String) {
+        preferred_devices_store()
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| ("default".to_string(), "default".to_string()))
+    }
+
+    /// Lists available local audio output devices (native `libpulse`, `pactl` fallback, then CPAL).
     /// Excludes network AirPlay (`raop_sink.`) devices to keep the list focused on local hardware.
     pub fn list_output_devices() -> Vec<AudioDeviceInfo> {
         let mut devices = vec![AudioDeviceInfo {
@@ -44,7 +77,9 @@ impl AudioDeviceManager {
             description: "System Default".to_string(),
         }];
 
-        if let Ok(output) = std::process::Command::new("pactl")
+        if let Some(pa_devs) = pulse::list_sinks() {
+            devices.extend(pa_devs);
+        } else if let Ok(output) = std::process::Command::new("pactl")
             .args(["list", "sinks"])
             .env("LC_ALL", "C")
             .output()
@@ -89,7 +124,7 @@ impl AudioDeviceManager {
         devices
     }
 
-    /// Lists available local microphone input devices (PipeWire / PulseAudio sources with CPAL fallback).
+    /// Lists available local microphone input devices (native `libpulse`, `pactl` fallback, then CPAL).
     /// Excludes `.monitor` loopback sources and network AirPlay (`raop_sink.`) devices.
     pub fn list_input_devices() -> Vec<AudioDeviceInfo> {
         let mut devices = vec![AudioDeviceInfo {
@@ -97,7 +132,9 @@ impl AudioDeviceManager {
             description: "System Default".to_string(),
         }];
 
-        if let Ok(output) = std::process::Command::new("pactl")
+        if let Some(pa_devs) = pulse::list_sources() {
+            devices.extend(pa_devs);
+        } else if let Ok(output) = std::process::Command::new("pactl")
             .args(["list", "sources"])
             .env("LC_ALL", "C")
             .output()
@@ -142,13 +179,13 @@ impl AudioDeviceManager {
         devices
     }
 
-    /// Attempts to initialize the default audio input and output devices (default 8 kHz codec rate).
+    /// Attempts to initialize the configured audio input and output devices (default 8 kHz codec rate).
     /// Returns None if no audio hardware is available (e.g. headless container).
     pub fn try_init() -> Option<Self> {
         Self::try_init_with_rate(DEFAULT_TELEPHONY_RATE)
     }
 
-    /// Attempts to initialize the default audio input and output devices for the given codec sample rate
+    /// Attempts to initialize the configured audio input and output devices for the given codec sample rate
     /// (8,000 Hz for G.711, 16,000 Hz for G.722 HD-Voice, 48,000 Hz for Opus Fullband).
     pub fn try_init_with_rate(sample_rate: u32) -> Option<Self> {
         let host = cpal::default_host();
@@ -160,9 +197,12 @@ impl AudioDeviceManager {
             return None;
         }
 
+        let (pref_out, pref_in) = Self::preferred_devices();
         let rate = sample_rate.max(8_000);
         info!(
-            "Audio hardware detected: Input={:?}, Output={:?} (codec rate: {} Hz)",
+            "Audio hardware detected: preferred output='{}', input='{}' (default in={:?}, out={:?}, codec rate: {} Hz)",
+            pref_out,
+            pref_in,
             in_dev.as_ref().and_then(|d| d.name().ok()),
             out_dev.as_ref().and_then(|d| d.name().ok()),
             rate
@@ -171,6 +211,7 @@ impl AudioDeviceManager {
         let mut mgr = Self {
             is_muted: Arc::new(AtomicBool::new(false)),
             codec_sample_rate: Arc::new(AtomicU32::new(rate)),
+            pulse_stop: Arc::new(AtomicBool::new(false)),
             _input_stream: None,
             _output_stream: None,
             output_buffer: Arc::new(Mutex::new(VecDeque::with_capacity(48_000))),
@@ -260,10 +301,43 @@ impl AudioDeviceManager {
         Some(samples)
     }
 
-    /// Starts speaker playback stream using CPAL (resampling 8 kHz -> device rate)
+    /// Starts speaker playback stream targeting the configured output device
+    /// (matched CPAL device, PulseAudio/PipeWire `libpulse-simple` sink, or CPAL system default).
     pub fn start_playback(&mut self) -> Result<()> {
+        let (pref_out, _) = Self::preferred_devices();
         let host = cpal::default_host();
-        let device = match host.default_output_device() {
+
+        let matched_cpal = if pref_out != "default" {
+            host.output_devices()
+                .ok()
+                .and_then(|mut it| it.find(|d| d.name().ok().as_deref() == Some(pref_out.as_str())))
+        } else {
+            None
+        };
+
+        if pref_out != "default" && matched_cpal.is_none() {
+            if let Some(pa) = pulse::PulseSimpleStream::open_playback(
+                Some(&pref_out),
+                "Phone Call",
+                48_000,
+                true,
+            ) {
+                info!("Speaker (libpulse-simple): '{}' 48000 Hz mono", pref_out);
+                spawn_pulse_playback_thread(
+                    pa,
+                    self.output_buffer.clone(),
+                    self.codec_sample_rate.clone(),
+                    self.pulse_stop.clone(),
+                );
+                return Ok(());
+            }
+            warn!(
+                "Configured output device '{}' unavailable via PulseAudio; falling back to system default",
+                pref_out
+            );
+        }
+
+        let device = match matched_cpal.or_else(|| host.default_output_device()) {
             Some(d) => d,
             None => return Ok(()),
         };
@@ -272,7 +346,7 @@ impl AudioDeviceManager {
         let format = supported.sample_format();
         let config: cpal::StreamConfig = supported.into();
         info!(
-            "Speaker: {:?} {} Hz, {} Kanal/Kanäle, {:?}",
+            "Speaker: {:?} {} Hz, {} channel(s), {:?}",
             device.name().ok(),
             config.sample_rate.0,
             config.channels,
@@ -287,7 +361,7 @@ impl AudioDeviceManager {
             SampleFormat::I32 => build_output::<i32>(&device, &config, self.output_buffer.clone(), rate)?,
             SampleFormat::F64 => build_output::<f64>(&device, &config, self.output_buffer.clone(), rate)?,
             other => {
-                warn!("Nicht unterstütztes Ausgabe-Sampleformat {:?}", other);
+                warn!("Unsupported output sample format {:?}", other);
                 return Ok(());
             }
         };
@@ -298,10 +372,43 @@ impl AudioDeviceManager {
         Ok(())
     }
 
-    /// Starts microphone recording stream using CPAL (resampling device rate -> 8 kHz)
+    /// Starts microphone recording stream targeting the configured input device
+    /// (matched CPAL device, PulseAudio/PipeWire `libpulse-simple` source, or CPAL system default).
     pub fn start_recording(&mut self) -> Result<()> {
+        let (_, pref_in) = Self::preferred_devices();
         let host = cpal::default_host();
-        let device = match host.default_input_device() {
+
+        let matched_cpal = if pref_in != "default" {
+            host.input_devices()
+                .ok()
+                .and_then(|mut it| it.find(|d| d.name().ok().as_deref() == Some(pref_in.as_str())))
+        } else {
+            None
+        };
+
+        if pref_in != "default" && matched_cpal.is_none() {
+            if let Some(pa) = pulse::PulseSimpleStream::open_record(
+                Some(&pref_in),
+                "Phone Call",
+                48_000,
+            ) {
+                info!("Microphone (libpulse-simple): '{}' 48000 Hz mono", pref_in);
+                spawn_pulse_record_thread(
+                    pa,
+                    self.input_buffer.clone(),
+                    self.is_muted.clone(),
+                    self.codec_sample_rate.clone(),
+                    self.pulse_stop.clone(),
+                );
+                return Ok(());
+            }
+            warn!(
+                "Configured input device '{}' unavailable via PulseAudio; falling back to system default",
+                pref_in
+            );
+        }
+
+        let device = match matched_cpal.or_else(|| host.default_input_device()) {
             Some(d) => d,
             None => return Ok(()),
         };
@@ -310,7 +417,7 @@ impl AudioDeviceManager {
         let format = supported.sample_format();
         let config: cpal::StreamConfig = supported.into();
         info!(
-            "Mikrofon: {:?} {} Hz, {} Kanal/Kanäle, {:?}",
+            "Microphone: {:?} {} Hz, {} channel(s), {:?}",
             device.name().ok(),
             config.sample_rate.0,
             config.channels,
@@ -327,7 +434,7 @@ impl AudioDeviceManager {
             SampleFormat::I32 => build_input::<i32>(&device, &config, buffer, muted, rate)?,
             SampleFormat::F64 => build_input::<f64>(&device, &config, buffer, muted, rate)?,
             other => {
-                warn!("Nicht unterstütztes Eingabe-Sampleformat {:?}", other);
+                warn!("Unsupported input sample format {:?}", other);
                 return Ok(());
             }
         };
@@ -419,11 +526,135 @@ where
     Ok(stream)
 }
 
+fn spawn_pulse_playback_thread(
+    stream: pulse::PulseSimpleStream,
+    buffer: Arc<Mutex<VecDeque<f32>>>,
+    codec_sample_rate: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
+) {
+    std::thread::spawn(move || {
+        const DEV_RATE: f64 = 48_000.0;
+        const CHUNK_FRAMES: usize = 960; // 20 ms @ 48 kHz
+        let mut primed = false;
+        let mut pos = 0.0f64;
+        let mut cur = 0.0f32;
+        let mut next = 0.0f32;
+        let mut pcm = vec![0i16; CHUNK_FRAMES];
+
+        while !stop.load(Ordering::SeqCst) {
+            let codec_rate = codec_sample_rate.load(Ordering::Relaxed).max(8_000) as f64;
+            let step = codec_rate / DEV_RATE;
+            let prefill_samples = ((codec_rate as usize) * PLAYBACK_PREFILL_MS) / 1000;
+
+            if let Ok(mut buf) = buffer.lock() {
+                for slot in pcm.iter_mut() {
+                    let value = if primed {
+                        let v = cur + (next - cur) * pos as f32;
+                        pos += step;
+                        while pos >= 1.0 {
+                            pos -= 1.0;
+                            cur = next;
+                            next = match buf.pop_front() {
+                                Some(s) => s,
+                                None => {
+                                    primed = false;
+                                    0.0
+                                }
+                            };
+                        }
+                        v
+                    } else {
+                        if buf.len() >= prefill_samples {
+                            primed = true;
+                            pos = 0.0;
+                            cur = buf.pop_front().unwrap_or(0.0);
+                            next = buf.pop_front().unwrap_or(cur);
+                        }
+                        0.0
+                    };
+                    *slot = (value.clamp(-1.0, 1.0) * 32767.0) as i16;
+                }
+            } else {
+                pcm.fill(0);
+            }
+
+            if !stream.write_i16(&pcm) {
+                warn!("PulseAudio playback stream stopped");
+                break;
+            }
+        }
+    });
+}
+
+fn spawn_pulse_record_thread(
+    stream: pulse::PulseSimpleStream,
+    buffer: Arc<Mutex<VecDeque<i16>>>,
+    is_muted: Arc<AtomicBool>,
+    codec_sample_rate: Arc<AtomicU32>,
+    stop: Arc<AtomicBool>,
+) {
+    std::thread::spawn(move || {
+        const DEV_RATE: f64 = 48_000.0;
+        const CHUNK_FRAMES: usize = 960; // 20 ms @ 48 kHz
+        let mut raw = vec![0i16; CHUNK_FRAMES];
+        let mut phase = 0.0f64;
+        let mut acc = 0.0f32;
+        let mut n = 0u32;
+
+        while !stop.load(Ordering::SeqCst) {
+            if !stream.read_i16(&mut raw) {
+                warn!("PulseAudio recording stream stopped");
+                break;
+            }
+            if is_muted.load(Ordering::SeqCst) {
+                continue;
+            }
+
+            let codec_rate = codec_sample_rate.load(Ordering::Relaxed).max(8_000) as f64;
+            let ratio = codec_rate / DEV_RATE;
+            let max_buf = ((codec_rate as usize) * MAX_BUFFER_MS) / 1000;
+            let trim_target = ((codec_rate as usize) * TRIM_TARGET_MS) / 1000;
+
+            let mut out: Vec<i16> = Vec::with_capacity(CHUNK_FRAMES);
+            for &s in &raw {
+                let mono = s as f32 / 32768.0;
+                acc += mono;
+                n += 1;
+                phase += ratio;
+                if phase >= 1.0 {
+                    phase -= 1.0;
+                    let avg = acc / n as f32;
+                    out.push((avg.clamp(-1.0, 1.0) * 32767.0) as i16);
+                    acc = 0.0;
+                    n = 0;
+                }
+            }
+
+            if let Ok(mut buf) = buffer.lock() {
+                buf.extend(out);
+                if buf.len() > max_buf {
+                    let excess = buf.len() - trim_target;
+                    buf.drain(..excess);
+                }
+            }
+        }
+    });
+}
+
 impl AudioDeviceManager {
-    /// Plays a gentle, pleasant built-in dual-tone phone chime directly via CPAL.
-    /// Works inside Flatpak sandboxes and across all Linux desktops without external
-    /// sound files or CLI tools (`pw-play`/`paplay`).
+    /// Plays a gentle, pleasant built-in dual-tone phone chime on the system default output.
     pub fn play_ringtone_burst(
+        keep_playing: Option<&Arc<AtomicBool>>,
+        volume: f32,
+    ) -> bool {
+        Self::play_ringtone_burst_on_device("default", keep_playing, volume)
+    }
+
+    /// Plays a gentle, pleasant built-in dual-tone phone chime on a specific output device
+    /// (via `libpulse-simple` when available, with CPAL fallback). Works inside Flatpak
+    /// sandboxes and across all Linux desktops without external sound files or CLI tools.
+    pub fn play_ringtone_burst_on_device(
+        device_id: &str,
         keep_playing: Option<&Arc<AtomicBool>>,
         volume: f32,
     ) -> bool {
@@ -437,37 +668,40 @@ impl AudioDeviceManager {
             (0.0, 0.0, 70, 0.0),
             (659.25, 783.99, 320, 1.0),
         ];
-        play_synthesized_tone_sequence(segments, volume.clamp(0.02, 0.45), keep_playing)
+        play_synthesized_tone_sequence_on_device(
+            device_id,
+            segments,
+            volume.clamp(0.02, 0.45),
+            keep_playing,
+        )
     }
 
-    /// Plays a short, quiet call-waiting double beep directly via CPAL.
+    /// Plays a short, quiet call-waiting double beep on the system default output.
     pub fn play_call_waiting_tone(volume: f32) -> bool {
+        Self::play_call_waiting_tone_on_device("default", volume)
+    }
+
+    /// Plays a short, quiet call-waiting double beep on a specific output device.
+    pub fn play_call_waiting_tone_on_device(device_id: &str, volume: f32) -> bool {
         let segments: &[(f64, f64, u64, f32)] = &[
             (425.0, 0.0, 120, 1.0),
             (0.0, 0.0, 90, 0.0),
             (425.0, 0.0, 120, 1.0),
         ];
-        play_synthesized_tone_sequence(segments, volume.clamp(0.02, 0.25), None)
+        play_synthesized_tone_sequence_on_device(
+            device_id,
+            segments,
+            volume.clamp(0.02, 0.25),
+            None,
+        )
     }
 }
 
-fn play_synthesized_tone_sequence(
+fn synthesize_mono_samples(
     segments: &[(f64, f64, u64, f32)],
+    sample_rate: f64,
     master_volume: f32,
-    keep_playing: Option<&Arc<AtomicBool>>,
-) -> bool {
-    let host = cpal::default_host();
-    let Some(device) = host.default_output_device() else {
-        return false;
-    };
-    let Ok(supported) = device.default_output_config() else {
-        return false;
-    };
-    let format = supported.sample_format();
-    let config: cpal::StreamConfig = supported.into();
-    let sample_rate = config.sample_rate.0.max(8000) as f64;
-
-    // Pre-synthesize the mono f32 waveform with smooth 15 ms fade-in/out envelopes (zero clicks)
+) -> Vec<f32> {
     let mut mono_samples: Vec<f32> = Vec::new();
     let fade_samples = (sample_rate * 0.015) as usize;
     for &(f1, f2, ms, gain) in segments {
@@ -499,6 +733,62 @@ fn play_synthesized_tone_sequence(
             mono_samples.push(s);
         }
     }
+    mono_samples
+}
+
+fn play_synthesized_tone_sequence_on_device(
+    device_id: &str,
+    segments: &[(f64, f64, u64, f32)],
+    master_volume: f32,
+    keep_playing: Option<&Arc<AtomicBool>>,
+) -> bool {
+    let dev_trimmed = device_id.trim();
+    let dev_opt = (!dev_trimmed.is_empty() && dev_trimmed != "default").then_some(dev_trimmed);
+
+    // 1. Prefer direct PulseAudio / PipeWire-Pulse playback so selected output devices
+    //    always work reliably inside Flatpak sandboxes and across all Linux desktops.
+    if let Some(pa) = pulse::PulseSimpleStream::open_playback(dev_opt, "Ringtone", 48_000, true) {
+        let mono_f32 = synthesize_mono_samples(segments, 48_000.0, master_volume);
+        let mono_i16: Vec<i16> = mono_f32
+            .into_iter()
+            .map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16)
+            .collect();
+        for chunk in mono_i16.chunks(960) {
+            if let Some(flag) = keep_playing {
+                if !flag.load(Ordering::SeqCst) {
+                    return true;
+                }
+            }
+            if !pa.write_i16(chunk) {
+                return false;
+            }
+        }
+        if keep_playing.map_or(true, |f| f.load(Ordering::SeqCst)) {
+            pa.drain();
+        }
+        return true;
+    }
+
+    // 2. CPAL fallback (honoring exact CPAL device name when present, else system default)
+    let host = cpal::default_host();
+    let device = dev_opt
+        .and_then(|id| {
+            host.output_devices()
+                .ok()
+                .and_then(|mut it| it.find(|d| d.name().ok().as_deref() == Some(id)))
+        })
+        .or_else(|| host.default_output_device());
+    let Some(device) = device else {
+        return false;
+    };
+    let Ok(supported) = device.default_output_config() else {
+        return false;
+    };
+    let format = supported.sample_format();
+    let config: cpal::StreamConfig = supported.into();
+    let sample_rate = config.sample_rate.0.max(8000) as f64;
+
+    let mono_samples = synthesize_mono_samples(segments, sample_rate, master_volume);
 
     let total_frames = mono_samples.len();
     let total_ms = ((total_frames as f64 / sample_rate) * 1000.0).ceil() as u64;
