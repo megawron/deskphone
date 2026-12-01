@@ -18,36 +18,34 @@
   </picture>
 </p>
 
-**Deskphone** is a native Linux softphone built for GNOME. It lets you make and receive calls with standard SIP accounts (such as FRITZ!Box or Sipgate), Asterisk / FreePBX servers, and SwyxWare / Enreach office phone systems - without Wine, browser wrappers, or proprietary clients.
+**Deskphone** is a native Linux softphone built for GNOME. Originally created as a Linux replacement for SwyxWare / Enreach, it also works with standard SIP servers (such as FRITZ!Box) and Asterisk / FreePBX — without Wine, browser wrappers, or proprietary clients.
 
 ## Features
 
-- **Clean GNOME Design:** Adaptive layout with a call journal (filtered by All, Missed, Incoming, and Outgoing), searchable contacts, voicemail overview, and automatic light & dark styling.
-- **Two Lines & Call Transfers:** Handle two simultaneous calls with hold, instant switching, attended merge, and quick drag-and-drop or right-click transfers.
-- **Speed Dial & Live Status:** Keep your favorite colleagues in the sidebar with live availability indicators, one-click calling, and group call pickup.
-- **GNOME Integration:**
-  - Optional read-only sync with **GNOME Contacts** and **GNOME Online Accounts** for caller ID and directory search.
-  - Safe `tel:` and `sip:` link handling - clicking a phone number in your browser or address book prefills the dial field without placing an accidental call.
-  - Passwords are stored securely in your system keyring, with background operation and desktop notifications for incoming calls.
-- **Self-Contained Engine:** Built-in calling, audio, keypad tones (DTMF), voicemail alerts, and instant messaging in Rust.
+- **Clean GNOME Design:** Adaptive layout with a call journal (All, Missed, Incoming, Outgoing), searchable contacts, voicemail access, and automatic light, dark, and high-contrast styling.
+- **HD Voice & Rust Engine:** Built-in calling with Opus (48 kHz), G.722 (16 kHz), and G.711 fallback, per-device audio selection, and DTMF keypad tones.
+- **Two Lines & Call Transfers:** Hold, instant swap, attended merge, and quick transfers via drag-and-drop or the row menu.
+- **Desktop Integration:** Optional read-only GNOME Contacts & Online Accounts sync, safe `tel:` / `sip:` link handling, system keyring storage, background notifications, and Flatpak support across Linux desktops.
 
 ## Supported Phone Systems
 
 | Provider | What's included |
 | --- | --- |
-| **Standard SIP** (FRITZ!Box, Sipgate, etc.) | Registration, calls, hold, transfer, keypad tones, GNOME Contacts caller ID |
-| **SwyxWare / Enreach** | Calls, live colleague status, speed dials, group call pickup, voicemail, avatars, chat |
-| **Asterisk / FreePBX** | Registration, calls, hold, blind & attended transfer, keypad tones |
+| **SwyxWare / Enreach** | Calls, live colleague status, speed dials, group pickup, call forwarding, voicemail list, avatars, chat |
+| **Standard SIP** (FRITZ!Box, etc.) | Registration, calls, hold, transfer, DTMF, custom voicemail number, GNOME Contacts caller ID |
+| **Asterisk / FreePBX** | Registration, calls, hold, blind & attended transfer, DTMF, group pickup |
 
-Want to add support for another phone system (such as STARFACE, innovaphone, or 3CX)? See the [Provider Development Guide](docs/PROVIDER_DEVELOPMENT.md).
+*Note: Deskphone currently uses SIP over UDP (IPv4); TLS/SIPS, SRTP, and STUN/ICE are not yet implemented. Provider-specific features are hidden automatically when unsupported.*
+
+Want to add another phone system (e.g. STARFACE, innovaphone, 3CX)? See the [Provider Development Guide](docs/PROVIDER_DEVELOPMENT.md).
 
 ## Building & Running
 
 ### Dependencies
 
 - Rust toolchain (`rustc` and `cargo`, edition 2024)
-- GTK 4 (`>= 4.10`) and Libadwaita (`>= 1.8`) development libraries
-- ALSA / PipeWire development headers (`libasound2-dev` or `alsa-lib-devel`)
+- GTK 4 (`>= 4.16`) and Libadwaita (`>= 1.8`) development libraries
+- ALSA development headers (`libasound2-dev` or `alsa-lib-devel`)
 - Optional: `meson`, `ninja`, `gettext`, and `flatpak-builder`
 
 ### Cargo
@@ -81,14 +79,14 @@ flatpak run com.martingawron.Deskphone
 
 ## Contributing
 
-Bug reports, pull requests, and new translations are always welcome on [GitHub Issues](https://github.com/megawron/deskphone/issues).
+Bug reports, pull requests, and translations are welcome on [GitHub Issues](https://github.com/megawron/deskphone/issues).
 
-- **Translations:** Deskphone is written in English and includes a German (`de`) translation. To add a language, copy [po/deskphone.pot](po/deskphone.pot) to `po/<lang>.po`, add `<lang>` to [po/LINGUAS](po/LINGUAS), and open a pull request.
-- **Architecture & Embedding:** See [docs/PROVIDER_DEVELOPMENT.md](docs/PROVIDER_DEVELOPMENT.md) for adding PBX providers and [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md) for using `deskphone-core` in other apps or scripts.
-- **Local Testbed:** A Docker setup for offline Asterisk and Swyx mock testing is included under `docker/docker-compose.yml`.
+- **Translations:** Written in English with a German (`de`) translation. Copy [po/deskphone.pot](po/deskphone.pot) to `po/<lang>.po`, add `<lang>` to [po/LINGUAS](po/LINGUAS), and open a PR.
+- **Architecture & Embedding:** See [docs/PROVIDER_DEVELOPMENT.md](docs/PROVIDER_DEVELOPMENT.md) and [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md).
+- **Local Testbed:** Offline Asterisk and Swyx mock containers are available under `docker/docker-compose.yml`.
 
 This project follows the [GNOME Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-Deskphone is free software licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See [LICENSE](LICENSE) for details.
+Free software licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) for details.
