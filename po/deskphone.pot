@@ -208,12 +208,6 @@ msgstr ""
 msgid "Account & Server"
 msgstr ""
 
-msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
-msgstr ""
-
-msgid "Provider"
-msgstr ""
-
 msgid "Server / Hostname"
 msgstr ""
 
@@ -308,9 +302,6 @@ msgid "Keypad (DTMF for voice menus)"
 msgstr ""
 
 msgid "Hang Up"
-msgstr ""
-
-msgid "DTMF Keypad (Voice Menu / IVR)"
 msgstr ""
 
 msgid "Ready for digits"
@@ -444,9 +435,6 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-msgid "Drag line here or right-click to transfer call"
-msgstr ""
-
 msgid "Open chat with {name}"
 msgstr ""
 
@@ -511,9 +499,6 @@ msgid "No Results"
 msgstr ""
 
 msgid "No matching entries found in the call journal."
-msgstr ""
-
-msgid "Digits: {digits}"
 msgstr ""
 
 msgid "Change presence status (click to select)"
@@ -645,9 +630,6 @@ msgstr ""
 msgid "Advanced"
 msgstr ""
 
-msgid "Phone system, SIP port, and domain"
-msgstr ""
-
 msgid "System Default"
 msgstr ""
 
@@ -690,9 +672,6 @@ msgid "Run in Background"
 msgstr ""
 
 msgid "Keep Deskphone active for incoming calls when closing the window"
-msgstr ""
-
-msgid "Audio device: {device}"
 msgstr ""
 
 msgid "Pick up colleague's call"
@@ -800,12 +779,6 @@ msgstr ""
 msgid "Ringing on {extension}{department}"
 msgstr ""
 
-msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
-msgstr ""
-
-msgid "Click to call • Drag a line here or right-click to transfer"
-msgstr ""
-
 msgid "Number"
 msgstr ""
 
@@ -902,9 +875,6 @@ msgstr ""
 msgid "Own Line"
 msgstr ""
 
-msgid "Phone system, SIP port, domain, and voicemail"
-msgstr ""
-
 msgid "Ringing! Click to pick up • Drag a line here or use actions menu to transfer"
 msgstr ""
 
@@ -929,31 +899,31 @@ msgstr ""
 msgid "Phone;VoIP;SIP;Softphone;Swyx;Asterisk;PBX;Deskphone;Call;"
 msgstr ""
 
-msgid "Modern SIP and PBX softphone"
+msgid "Simple office and SIP deskphone"
 msgstr ""
 
-msgid "Deskphone is a native Linux softphone designed for GNOME. Originally built as a native Linux replacement for SwyxIt! (SwyxWare / Enreach), its pure-Rust SIP engine also works with standard SIP servers and PBXs such as FRITZ!Box and Asterisk / FreePBX."
+msgid "Deskphone brings your office phone system to GNOME. Make clear, encrypted calls from your desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box, and standard SIP)."
 msgstr ""
 
 msgid "Features:"
 msgstr ""
 
-msgid "HD Voice audio (Opus 48 kHz and G.722 16 kHz) with automatic G.711 fallback"
+msgid "Encrypted calls and automatic connection setup (UDP, TCP, TLS, SRTP, IPv6, and NAT support)"
 msgstr ""
 
-msgid "Two phone lines with hold, swap, attended merge, and quick call transfers"
+msgid "HD Voice audio with automatic fallback and separate ringtone output"
 msgstr ""
 
-msgid "Call journal with filters, searchable contacts, and voicemail access"
+msgid "Two phone lines with hold, swap, merge, and quick call transfers"
 msgstr ""
 
-msgid "SwyxWare integration: live colleague presence, speed-dial BLF, avatars, voicemail list, and instant messaging"
+msgid "Live colleague status and one-click call pickup via standard SIP BLF (RFC 4235) and SwyxWare"
 msgstr ""
 
-msgid "Optional read-only GNOME Contacts & Online Accounts sync and safe tel: link handling"
+msgid "Call journal with filters, searchable contacts, speed dials, and voicemail access"
 msgstr ""
 
-msgid "Secure password storage in your system keyring and background call notifications"
+msgid "System keyring password storage, tel: and sip: link support, and background notifications"
 msgstr ""
 
 msgid "Call journal, speed dial presence, and dialpad in light mode"
@@ -971,7 +941,7 @@ msgstr ""
 msgid "First public release."
 msgstr ""
 
-msgid "Calls over standard SIP, Asterisk / FreePBX and SwyxWare, with automatic phone system detection"
+msgid "Universal SIP calling over UDP, TCP, and encrypted TLS (SIPS) with SRTP, IPv6, DNS-SRV, and NAT/STUN support"
 msgstr ""
 
 msgid "HD Voice (Opus & G.722) with automatic G.711 fallback"
@@ -980,11 +950,122 @@ msgstr ""
 msgid "Two lines with hold, swap, merge and call transfers"
 msgstr ""
 
-msgid "Call journal, contacts, voicemail and speed dial with live presence"
+msgid "Call journal, contacts, voicemail and speed dials"
 msgstr ""
 
-msgid "Optional GNOME Contacts sync including contact photos"
+msgid "Extended PBX integration for SwyxWare and Asterisk / FreePBX"
 msgstr ""
 
 msgid "English and German translations"
+msgstr ""
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, 3CX, …)"
+msgstr ""
+
+msgid "Transport"
+msgstr ""
+
+msgid "TLS (Encrypted)"
+msgstr ""
+
+msgid "Use TLS for encrypted signaling (DNS-SRV supported in Automatic mode)"
+msgstr ""
+
+msgid "Automatic (when using TLS)"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "Required"
+msgstr ""
+
+msgid "Call Encryption (SRTP)"
+msgstr ""
+
+msgid "Auth Username (optional)"
+msgstr ""
+
+msgid "Outbound Proxy (optional)"
+msgstr ""
+
+msgid "STUN Server (optional)"
+msgstr ""
+
+msgid "Phone system, transport, encryption, NAT/STUN, and voicemail"
+msgstr ""
+
+msgid "Passive mode active: call to {name} ({number}) simulated (no PBX traffic)"
+msgstr ""
+
+msgid "Call failed: {error}"
+msgstr ""
+
+msgid "Number not found (404)"
+msgstr ""
+
+msgid "Recipient unavailable (480)"
+msgstr ""
+
+msgid "Line busy (486)"
+msgstr ""
+
+msgid "Call canceled"
+msgstr ""
+
+msgid "No answer (408)"
+msgstr ""
+
+msgid "No answer (timeout)"
+msgstr ""
+
+msgid "Call rejected by server (403)"
+msgstr ""
+
+msgid "No common audio codec or media profile (488)"
+msgstr ""
+
+msgid "Call declined (603)"
+msgstr ""
+
+msgid "SIP server authentication failed"
+msgstr ""
+
+msgid "Incomplete number (484)"
+msgstr ""
+
+msgid "Phone system unavailable (503)"
+msgstr ""
+
+msgid "No phone number provided"
+msgstr ""
+
+msgid "No response from SIP server (timeout)"
+msgstr ""
+
+msgid "Remote peer does not support SRTP encryption"
+msgstr ""
+
+msgid "Call setup failed"
+msgstr ""
+
+msgid "Call no longer active (already ended or answered elsewhere)"
+msgstr ""
+
+msgid "No common audio codec (Opus / G.722 / G.711 not offered)"
+msgstr ""
+
+msgid "SRTP media encryption mismatch with remote peer (488)"
+msgstr ""
+
+msgid "Not registered with the phone system (SIP) - please check connection"
+msgstr ""
+
+msgid "Avatar upload requires the Swyx REST API"
+msgstr ""
+
+msgid "Avatar removal requires the Swyx REST API"
+msgstr ""
+
+msgid "Softphone engine not connected"
 msgstr ""

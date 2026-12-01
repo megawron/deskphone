@@ -208,12 +208,6 @@ msgstr "Entfernen fehlgeschlagen: {error}"
 msgid "Account & Server"
 msgstr "Konto & Server"
 
-msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
-msgstr "Standard SIP (FRITZ!Box, Sipgate, …)"
-
-msgid "Provider"
-msgstr "Anbieter"
-
 msgid "Server / Hostname"
 msgstr "Server / Hostname"
 
@@ -309,9 +303,6 @@ msgstr "Ziffernblock (DTMF für Sprachmenüs)"
 
 msgid "Hang Up"
 msgstr "Auflegen"
-
-msgid "DTMF Keypad (Voice Menu / IVR)"
-msgstr "DTMF Tastenfeld (Sprachmenü / IVR)"
 
 msgid "Ready for digits"
 msgstr "Bereit für Zifferneingabe"
@@ -446,9 +437,6 @@ msgstr "Direkt"
 msgid "Status"
 msgstr "Status"
 
-msgid "Drag line here or right-click to transfer call"
-msgstr "Leitung hierher ziehen oder Rechtsklick: Telefonat abgeben"
-
 msgid "Open chat with {name}"
 msgstr "Chat mit {name} öffnen"
 
@@ -514,9 +502,6 @@ msgstr "Keine Treffer"
 
 msgid "No matching entries found in the call journal."
 msgstr "Für diese Suche wurden keine Einträge im Rufjournal gefunden."
-
-msgid "Digits: {digits}"
-msgstr "Ziffern: {digits}"
 
 msgid "Change presence status (click to select)"
 msgstr "Präsenzstatus ändern (Klicken für Auswahl)"
@@ -647,9 +632,6 @@ msgstr "Telefonanlage"
 msgid "Advanced"
 msgstr "Erweitert"
 
-msgid "Phone system, SIP port, and domain"
-msgstr "Telefonanlage, SIP-Port und Domain"
-
 msgid "System Default"
 msgstr "Systemstandard"
 
@@ -695,9 +677,6 @@ msgstr "Im Hintergrund weiterlaufen"
 
 msgid "Keep Deskphone active for incoming calls when closing the window"
 msgstr "Deskphone beim Schließen des Fensters für eingehende Anrufe aktiv halten"
-
-msgid "Audio device: {device}"
-msgstr "Audiogerät: {device}"
 
 msgid "Pick up colleague's call"
 msgstr "Anruf des Kollegen übernehmen"
@@ -804,12 +783,6 @@ msgstr "Rufnummer: {number} • Leitung 1 wird gehalten"
 msgid "Ringing on {extension}{department}"
 msgstr "Klingelt auf {extension}{department}"
 
-msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
-msgstr "Klingelt! Klicken zum Heranholen • Leitung hierher ziehen / Rechtsklick: Weiterleiten"
-
-msgid "Click to call • Drag a line here or right-click to transfer"
-msgstr "Klick: Anrufen • Leitung hierher ziehen oder Rechtsklick: Telefonat abgeben"
-
 msgid "Number"
 msgstr "Nummer"
 
@@ -906,9 +879,6 @@ msgstr "Aktionsmenü der Zeile öffnen"
 msgid "Own Line"
 msgstr "Eigene Leitung"
 
-msgid "Phone system, SIP port, domain, and voicemail"
-msgstr "Telefonanlage, SIP-Port, Domain und Mailbox"
-
 msgid "Ringing! Click to pick up • Drag a line here or use actions menu to transfer"
 msgstr "Klingelt! Klicken zum Heranholen • Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
 
@@ -933,32 +903,32 @@ msgstr "SIP- und Telefonanlagen-Anrufe führen"
 msgid "Phone;VoIP;SIP;Softphone;Swyx;Asterisk;PBX;Deskphone;Call;"
 msgstr "Telefon;VoIP;SIP;Softphone;Swyx;Asterisk;Telefonanlage;Deskphone;Anruf;"
 
-msgid "Modern SIP and PBX softphone"
-msgstr "Modernes SIP- und Telefonanlagen-Softphone"
+msgid "Simple office and SIP deskphone"
+msgstr "Einfaches Büro- und SIP-Tischtelefon"
 
-msgid "Deskphone is a native Linux softphone designed for GNOME. Originally built as a native Linux replacement for SwyxIt! (SwyxWare / Enreach), its pure-Rust SIP engine also works with standard SIP servers and PBXs such as FRITZ!Box and Asterisk / FreePBX."
-msgstr "Deskphone ist ein natives Linux-Softphone für GNOME. Ursprünglich als nativer Linux-Ersatz für SwyxIt! (SwyxWare / Enreach) entwickelt, funktioniert die reine Rust-SIP-Engine auch mit Standard-SIP-Servern und Telefonanlagen wie FRITZ!Box und Asterisk / FreePBX."
+msgid "Deskphone brings your office phone system to GNOME. Make clear, encrypted calls from your desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box, and standard SIP)."
+msgstr "Deskphone bringt deine Büro-Telefonanlage auf GNOME. Führe klare, verschlüsselte Gespräche direkt vom Desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box und Standard-SIP)."
 
 msgid "Features:"
 msgstr "Funktionen:"
 
-msgid "HD Voice audio (Opus 48 kHz and G.722 16 kHz) with automatic G.711 fallback"
-msgstr "HD-Voice-Audio (Opus 48 kHz und G.722 16 kHz) mit automatischem G.711-Fallback"
+msgid "Encrypted calls and automatic connection setup (UDP, TCP, TLS, SRTP, IPv6, and NAT support)"
+msgstr "Verschlüsselte Gespräche und automatische Verbindungseinrichtung (UDP, TCP, TLS, SRTP, IPv6 und NAT)"
 
-msgid "Two phone lines with hold, swap, attended merge, and quick call transfers"
+msgid "HD Voice audio with automatic fallback and separate ringtone output"
+msgstr "HD-Voice-Audio mit automatischem Fallback und getrennter Klingelton-Ausgabe"
+
+msgid "Two phone lines with hold, swap, merge, and quick call transfers"
 msgstr "Zwei Leitungen mit Halten, Makeln, Verbinden und schnellem Weiterleiten"
 
-msgid "Call journal with filters, searchable contacts, and voicemail access"
-msgstr "Rufjournal mit Filtern, durchsuchbarem Telefonbuch und Mailbox-Zugriff"
+msgid "Live colleague status and one-click call pickup via standard SIP BLF (RFC 4235) and SwyxWare"
+msgstr "Live-Kollegenstatus und Rufübernahme per Klick über Standard-SIP-BLF (RFC 4235) sowie SwyxWare"
 
-msgid "SwyxWare integration: live colleague presence, speed-dial BLF, avatars, voicemail list, and instant messaging"
-msgstr "SwyxWare-Integration: Live-Präsenz von Kollegen, Kurzwahl-BLF, Profilbilder, Mailbox-Liste und Sofortnachrichten"
+msgid "Call journal with filters, searchable contacts, speed dials, and voicemail access"
+msgstr "Rufjournal mit Filtern, durchsuchbarem Telefonbuch, Kurzwahlen und Mailbox-Zugriff"
 
-msgid "Optional read-only GNOME Contacts & Online Accounts sync and safe tel: link handling"
-msgstr "Optionaler Nur-Lese-Abgleich mit GNOME Kontakte & Online-Konten sowie sichere tel:-Link-Unterstützung"
-
-msgid "Secure password storage in your system keyring and background call notifications"
-msgstr "Sichere Passwortspeicherung im System-Schlüsselbund und Benachrichtigungen im Hintergrund"
+msgid "System keyring password storage, tel: and sip: link support, and background notifications"
+msgstr "Passwortspeicherung im System-Schlüsselbund, tel:- und sip:-Link-Unterstützung sowie Hintergrund-Benachrichtigungen"
 
 msgid "Call journal, speed dial presence, and dialpad in light mode"
 msgstr "Rufjournal, Kurzwahl-Präsenz und Wählfeld im hellen Modus"
@@ -975,8 +945,8 @@ msgstr "Durchsuchbares Telefonbuch und Integration mit GNOME Kontakte"
 msgid "First public release."
 msgstr "Erste öffentliche Version."
 
-msgid "Calls over standard SIP, Asterisk / FreePBX and SwyxWare, with automatic phone system detection"
-msgstr "Telefonie über Standard-SIP, Asterisk / FreePBX und SwyxWare mit automatischer Erkennung"
+msgid "Universal SIP calling over UDP, TCP, and encrypted TLS (SIPS) with SRTP, IPv6, DNS-SRV, and NAT/STUN support"
+msgstr "Universelle SIP-Telefonie über UDP, TCP und verschlüsseltes TLS (SIPS) mit SRTP, IPv6, DNS-SRV und NAT/STUN"
 
 msgid "HD Voice (Opus & G.722) with automatic G.711 fallback"
 msgstr "HD-Voice (Opus & G.722) mit automatischem G.711-Fallback"
@@ -984,11 +954,122 @@ msgstr "HD-Voice (Opus & G.722) mit automatischem G.711-Fallback"
 msgid "Two lines with hold, swap, merge and call transfers"
 msgstr "Zwei Leitungen mit Halten, Makeln, Verbinden und Weiterleiten"
 
-msgid "Call journal, contacts, voicemail and speed dial with live presence"
-msgstr "Rufjournal, Kontakte, Mailbox und Kurzwahl mit Live-Präsenz"
+msgid "Call journal, contacts, voicemail and speed dials"
+msgstr "Rufjournal, Kontakte, Mailbox und Kurzwahlen"
 
-msgid "Optional GNOME Contacts sync including contact photos"
-msgstr "Optionaler Abgleich mit GNOME Kontakte inklusive Kontaktfotos"
+msgid "Extended PBX integration for SwyxWare and Asterisk / FreePBX"
+msgstr "Erweiterte Anlagen-Integration für SwyxWare und Asterisk / FreePBX"
 
 msgid "English and German translations"
 msgstr "Englische und deutsche Übersetzung"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, 3CX, …)"
+msgstr "Standard-SIP (FRITZ!Box, Sipgate, 3CX, …)"
+
+msgid "Transport"
+msgstr "Transport"
+
+msgid "TLS (Encrypted)"
+msgstr "TLS (Verschlüsselt)"
+
+msgid "Use TLS for encrypted signaling (DNS-SRV supported in Automatic mode)"
+msgstr "TLS für verschlüsselte Signalisierung nutzen (DNS-SRV im Modus Automatisch)"
+
+msgid "Automatic (when using TLS)"
+msgstr "Automatisch (bei TLS)"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Required"
+msgstr "Erforderlich"
+
+msgid "Call Encryption (SRTP)"
+msgstr "Gesprächsverschlüsselung (SRTP)"
+
+msgid "Auth Username (optional)"
+msgstr "Auth-Benutzername (optional)"
+
+msgid "Outbound Proxy (optional)"
+msgstr "Outbound-Proxy (optional)"
+
+msgid "STUN Server (optional)"
+msgstr "STUN-Server (optional)"
+
+msgid "Phone system, transport, encryption, NAT/STUN, and voicemail"
+msgstr "Telefonanlage, Transport, Verschlüsselung, NAT/STUN und Mailbox"
+
+msgid "Passive mode active: call to {name} ({number}) simulated (no PBX traffic)"
+msgstr "Passivmodus aktiv: Anruf an {name} ({number}) simuliert (kein PBX-Netzwerkverkehr)"
+
+msgid "Call failed: {error}"
+msgstr "Rufaufbau fehlgeschlagen: {error}"
+
+msgid "Number not found (404)"
+msgstr "Rufnummer nicht gefunden (404)"
+
+msgid "Recipient unavailable (480)"
+msgstr "Teilnehmer nicht erreichbar (480)"
+
+msgid "Line busy (486)"
+msgstr "Teilnehmer besetzt (486)"
+
+msgid "Call canceled"
+msgstr "Anruf abgebrochen"
+
+msgid "No answer (408)"
+msgstr "Keine Antwort (408)"
+
+msgid "No answer (timeout)"
+msgstr "Keine Annahme (Zeitüberschreitung)"
+
+msgid "Call rejected by server (403)"
+msgstr "Anruf vom Server verweigert (403)"
+
+msgid "No common audio codec or media profile (488)"
+msgstr "Kein gemeinsamer Audio-Codec oder Medienprofil (488)"
+
+msgid "Call declined (603)"
+msgstr "Anruf abgelehnt (603)"
+
+msgid "SIP server authentication failed"
+msgstr "Authentifizierung am SIP-Server fehlgeschlagen"
+
+msgid "Incomplete number (484)"
+msgstr "Rufnummer unvollständig (484)"
+
+msgid "Phone system unavailable (503)"
+msgstr "Telefonanlage nicht verfügbar (503)"
+
+msgid "No phone number provided"
+msgstr "Keine Rufnummer angegeben"
+
+msgid "No response from SIP server (timeout)"
+msgstr "Keine Antwort vom SIP-Server (Zeitüberschreitung)"
+
+msgid "Remote peer does not support SRTP encryption"
+msgstr "Gegenstelle unterstützt keine SRTP-Verschlüsselung"
+
+msgid "Call setup failed"
+msgstr "Rufaufbau fehlgeschlagen"
+
+msgid "Call no longer active (already ended or answered elsewhere)"
+msgstr "Anruf nicht mehr vorhanden (bereits beendet oder anderweitig angenommen)"
+
+msgid "No common audio codec (Opus / G.722 / G.711 not offered)"
+msgstr "Kein gemeinsamer Audio-Codec (Opus / G.722 / G.711 wird nicht angeboten)"
+
+msgid "SRTP media encryption mismatch with remote peer (488)"
+msgstr "SRTP-Medienverschlüsselung stimmt nicht mit der Gegenstelle überein (488)"
+
+msgid "Not registered with the phone system (SIP) - please check connection"
+msgstr "Nicht an der Telefonanlage registriert (SIP) - bitte Verbindung prüfen"
+
+msgid "Avatar upload requires the Swyx REST API"
+msgstr "Avatar-Upload erfordert die Swyx REST API"
+
+msgid "Avatar removal requires the Swyx REST API"
+msgstr "Avatar-Entfernung erfordert die Swyx REST API"
+
+msgid "Softphone engine not connected"
+msgstr "Softphone-Engine nicht verbunden"

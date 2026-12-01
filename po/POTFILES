@@ -1,6 +1,7 @@
 data/com.martingawron.Deskphone.desktop.in
 data/com.martingawron.Deskphone.metainfo.xml.in
 src/engine_bridge.rs
+src/gnome_contacts.rs
 src/models.rs
 src/tray.rs
 src/ui/chat_window.rs

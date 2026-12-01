@@ -6,8 +6,20 @@ This guide explains how to add support for a new phone system (such as STARFACE,
 
 `deskphone-core` separates phone-system specifics from standard telephony:
 
-- **Provider implementation:** Handles login, account discovery, and optional features like call history, colleague presence, or a company directory.
-- **Shared SIP and audio engine:** Call setup, RTP audio, hold, transfers, and DTMF keypad tones are already handled by `SipClient` in `crates/deskphone-core/src/sip/client.rs`.
+```mermaid
+flowchart LR
+    UI["Deskphone"] --> Provider["Your PbxProvider"]
+
+    Provider -->|"Built in"| SIP["SipClient & Audio (Calls, SRTP, BLF)"]
+    Provider -->|"Optional"| API["PBX API (Status, Directory, Chat)"]
+```
+
+| Responsibility | Handled By |
+| :--- | :--- |
+| Voice calls (UDP / TCP / TLS), SDES-SRTP, HD audio, DTMF | Built-in `SipClient` & `RtpSession` |
+| Hold, swap, blind & attended transfer (`REFER`), standard BLF (`RFC 4235`) | Built-in `SipClient` |
+| PBX login, REST / WebSocket / SOAP API, server phonebook, call journal | Your `PbxProvider` implementation |
+| Extended features (call forwarding, rich presence, team chat, avatars) | Optional `PbxProvider` methods |
 
 If your PBX speaks standard SIP for voice calls, you do not need to write any SIP or audio code yourself - just implement `PbxProvider` and delegate call actions to `SipClient`.
 
@@ -68,7 +80,15 @@ pub trait PbxProvider: Send + Sync {
     async fn transfer(&self, call: &mut ActiveCall, target: &str) -> Result<()>;
     async fn attended_transfer(&self, call1: &mut ActiveCall, call2: &ActiveCall) -> Result<()>;
 
-    // Optional directory and status methods (default to empty/none)
+    // Optional BLF, shutdown, directory, and status methods (all have defaults)
+
+    async fn sync_blf_subscriptions(&self, _targets: &[String]) -> Result<()> {
+        Ok(())
+    }
+
+    async fn shutdown(&self) -> Result<()> {
+        Ok(())
+    }
 
     async fn get_call_journal(&self) -> Result<Vec<CallJournalEntry>> {
         Ok(Vec::new())
@@ -91,8 +111,8 @@ pub trait PbxProvider: Send + Sync {
    ```rust
    pub mod your_provider;
    ```
-3. Wire up `SipClient` inside `connect()` and delegate `dial`, `answer`, `reject`, `hangup`, `hold`, `unhold`, `transfer`, and `attended_transfer` to it (see `generic_sip.rs` or `asterisk.rs` for concise examples).
-4. Add the provider option to the CLI in [crates/deskphone-cli/src/main.rs](../crates/deskphone-cli/src/main.rs) and, if appropriate, to the GTK desktop settings dialog.
+3. Wire up `SipClient` inside `connect()` and delegate `dial`, `answer`, `reject`, `hangup`, `hold`, `unhold`, `transfer`, `attended_transfer`, `sync_blf_subscriptions`, and `shutdown` to it (see `generic_sip.rs` or `asterisk.rs` for concise examples).
+4. Add the provider option to the CLI in [crates/deskphone-cli/src/cli.rs](../crates/deskphone-cli/src/cli.rs) and, if appropriate, to the GTK desktop settings dialog.
 5. Add unit or integration tests under `crates/deskphone-core/tests/`.
 
 ## Minimal Example
@@ -158,6 +178,7 @@ impl PbxProvider for CustomProvider {
             realm: self.server_host.clone(),
             local_ip: local_ip.to_string(),
             local_port: local_sip_port,
+            ..SipConfig::default()
         };
 
         let (client, rx) = SipClient::new(cfg).await?;

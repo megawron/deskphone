@@ -7,7 +7,7 @@ Icon=com.martingawron.Deskphone
 Terminal=false
 Type=Application
 Categories=GNOME;GTK;Network;Telephony;
-MimeType=x-scheme-handler/tel;x-scheme-handler/sip;
+MimeType=x-scheme-handler/tel;x-scheme-handler/sip;x-scheme-handler/sips;
 StartupNotify=true
 StartupWMClass=com.martingawron.Deskphone
 # Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
