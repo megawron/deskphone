@@ -203,7 +203,7 @@ fn build_ui(app: &adw::Application) {
             let win = main_window.window.clone();
             let app_cap = app.clone();
             let sm = style_manager.clone();
-            // Optional overrides: DESKPHONE_CAPTURE_SIZE=WIDTHxHEIGHT, DESKPHONE_CAPTURE_VIEW=call
+            // Optional overrides: DESKPHONE_CAPTURE_SIZE=WIDTHxHEIGHT, DESKPHONE_CAPTURE_VIEW=call|contacts, DESKPHONE_CAPTURE_SCALE=2
             let (cap_w, cap_h) = std::env::var("DESKPHONE_CAPTURE_SIZE")
                 .ok()
                 .and_then(|s| {
@@ -211,36 +211,53 @@ fn build_ui(app: &adw::Application) {
                     Some((w.trim().parse::<i32>().ok()?, h.trim().parse::<i32>().ok()?))
                 })
                 .unwrap_or((680, 530));
+            let cap_scale = std::env::var("DESKPHONE_CAPTURE_SCALE")
+                .ok()
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .filter(|&v| (1.0..=3.0).contains(&v))
+                .unwrap_or(2.0);
             win.set_default_size(cap_w, cap_h);
             if let Some(child) = win.child() {
                 child.set_can_target(false);
             }
             main_window.dial_entry.set_text("+49 30 23125 100");
-            let file_prefix = if std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref() == Ok("call") {
-                (main_window.show_demo_call)();
-                "deskphone-call"
-            } else {
-                "deskphone"
+            let file_prefix = match std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref() {
+                Ok("call") => {
+                    (main_window.show_demo_call)();
+                    "deskphone-call"
+                }
+                Ok("contacts") => {
+                    (main_window.show_demo_contacts)();
+                    "deskphone-contacts"
+                }
+                _ => "deskphone",
             };
             sm.set_color_scheme(adw::ColorScheme::ForceLight);
 
-            let save_snapshot = |w: &adw::ApplicationWindow, path: &std::path::Path| {
+            let save_snapshot = move |w: &adw::ApplicationWindow, path: &std::path::Path| {
                 use gtk4::prelude::*;
                 let paintable = gtk4::WidgetPaintable::new(Some(w));
                 let width = paintable.intrinsic_width().max(w.width()) as f64;
                 let height = paintable.intrinsic_height().max(w.height()) as f64;
                 if width > 0.0 && height > 0.0 {
                     let snapshot = gtk4::Snapshot::new();
+                    snapshot.scale(cap_scale, cap_scale);
                     // Clip cleanly to Libadwaita 1.8's 15px window radius so outer corners
                     // are 100% transparent without clipped drop-shadow wedges.
-                    let bounds = gtk4::graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
-                    let rounded = gtk4::gsk::RoundedRect::from_rect(bounds, 15.0);
+                    let logical_bounds = gtk4::graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
+                    let rounded = gtk4::gsk::RoundedRect::from_rect(logical_bounds, 15.0);
                     snapshot.push_rounded_clip(&rounded);
                     paintable.snapshot(&snapshot, width, height);
                     snapshot.pop();
                     if let Some(node) = snapshot.to_node() {
                         if let Some(renderer) = w.renderer() {
-                            let tex = renderer.render_texture(&node, Some(&bounds));
+                            let render_bounds = gtk4::graphene::Rect::new(
+                                0.0,
+                                0.0,
+                                (width as f32) * cap_scale,
+                                (height as f32) * cap_scale,
+                            );
+                            let tex = renderer.render_texture(&node, Some(&render_bounds));
                             let _ = tex.save_to_png(path);
                         }
                     }
