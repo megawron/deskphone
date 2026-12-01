@@ -3002,9 +3002,36 @@ impl MainWindow {
                                     .clone()
                                     .filter(|s| !s.is_empty())
                                     .unwrap_or_else(|| msg.caller_number.clone());
+                                let formatted_ts = chrono::DateTime::parse_from_rfc3339(&msg.timestamp)
+                                    .map(|dt| dt.with_timezone(&chrono::Local))
+                                    .or_else(|_| {
+                                        chrono::NaiveDateTime::parse_from_str(
+                                            &msg.timestamp,
+                                            "%Y-%m-%dT%H:%M:%S",
+                                        )
+                                        .or_else(|_| {
+                                            chrono::NaiveDateTime::parse_from_str(
+                                                &msg.timestamp,
+                                                "%Y-%m-%d %H:%M:%S",
+                                            )
+                                        })
+                                        .map(|ndt| {
+                                            chrono::TimeZone::from_local_datetime(&chrono::Local, &ndt)
+                                                .earliest()
+                                                .unwrap_or_else(chrono::Local::now)
+                                        })
+                                    })
+                                    .map(|dt| {
+                                        format!(
+                                            "{} {}",
+                                            crate::models::format_locale_date(&dt),
+                                            dt.format("%H:%M")
+                                        )
+                                    })
+                                    .unwrap_or_else(|_| msg.timestamp.clone());
                                 let sub = format!(
                                     "{} • {} ({} Sek.)",
-                                    msg.caller_number, msg.timestamp, msg.duration_seconds
+                                    msg.caller_number, formatted_ts, msg.duration_seconds
                                 );
                                 let row = adw::ActionRow::builder()
                                     .title(&caller)
