@@ -117,7 +117,7 @@ body {
   margin: 0;
   font-family: "Adwaita Sans", "Cantarell", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.6;
-  background: radial-gradient(75% 560px at 50% 0%, var(--hero-tint), transparent 72%), var(--bg);
+  background: radial-gradient(90% clamp(320px, 55dvw, 560px) at 50% 0%, var(--hero-tint), transparent 72%), var(--bg);
   background-repeat: no-repeat;
   color: var(--text);
   overflow-wrap: break-word;
@@ -411,6 +411,7 @@ a:hover {
   margin-inline: auto;
   font-size: clamp(1rem, 0.94rem + 0.35vw, 1.15rem);
   color: var(--muted);
+  text-wrap: balance;
 }
 
 .hero-actions {
@@ -425,6 +426,7 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-block-size: 2.75rem;
   padding-block: 0.65rem;
   padding-inline: 1.4rem;
   border-radius: 999px;
@@ -453,6 +455,7 @@ a:hover {
   margin-inline: auto;
   font-size: 0.9rem;
   color: var(--muted);
+  text-wrap: balance;
 }
 
 .hero-showcase {
@@ -525,20 +528,24 @@ a:hover {
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  gap: clamp(0.85rem, 2.2dvw, 1.15rem);
+}
+
+.grid > * {
+  min-inline-size: 0;
 }
 
 .grid-three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-@container section (inline-size < 42rem) {
+@container section (inline-size < 46rem) {
   .grid-three {
     grid-template-columns: 1fr;
   }
 }
 
-@container section (inline-size < 34rem) {
+@container section (inline-size < 36rem) {
   .grid {
     grid-template-columns: 1fr;
   }
@@ -548,8 +555,8 @@ a:hover {
   background-color: var(--surface);
   border-radius: 16px;
   box-shadow: var(--card-shadow);
-  padding-block: 1.35rem;
-  padding-inline: 1.4rem;
+  padding-block: clamp(1.05rem, 2.5dvw, 1.35rem);
+  padding-inline: clamp(1.1rem, 2.8dvw, 1.4rem);
 }
 
 .card-icon {
@@ -615,6 +622,7 @@ pre code {
 }
 
 .source-details {
+  min-inline-size: 0;
   background-color: var(--surface);
   border-radius: 16px;
   box-shadow: var(--card-shadow);
@@ -643,14 +651,21 @@ pre code {
   gap: 1rem;
 }
 
+.gallery-tabs > * {
+  min-inline-size: 0;
+}
+
 .tablist {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
+  padding-inline: 0.25rem;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
   scrollbar-width: thin;
 }
 
-@container section (inline-size < 28rem) {
+@container section (inline-size < 34rem) {
   .tablist {
     justify-content: flex-start;
   }
@@ -659,13 +674,14 @@ pre code {
 .tablist [role="tab"] {
   position: relative;
   flex: none;
+  scroll-snap-align: start;
   padding-block: 0.65rem;
-  padding-inline: 1.1rem;
+  padding-inline: clamp(0.7rem, 2.4dvw, 1.1rem);
   border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 0.96rem;
+  font-size: clamp(0.88rem, 0.84rem + 0.25vw, 0.96rem);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -690,6 +706,10 @@ pre code {
   display: grid;
 }
 
+.tab-panels > * {
+  min-inline-size: 0;
+}
+
 .tab-panels > [role="tabpanel"] {
   grid-area: 1 / 1;
 }
@@ -704,7 +724,7 @@ pre code {
 }
 
 .gallery-figure--compact {
-  max-inline-size: 300px;
+  max-inline-size: min(300px, 82%);
 }
 
 .gallery-figure img {
@@ -720,6 +740,7 @@ pre code {
   text-align: center;
   font-size: 0.92rem;
   color: var(--muted);
+  text-wrap: balance;
 }
 
 @container section (inline-size < 30rem) {
