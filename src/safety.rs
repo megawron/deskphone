@@ -705,6 +705,26 @@ mod tests {
         assert_eq!(store.audio_input_device, "default");
         assert_eq!(store.audio_ring_device, "default");
         assert_eq!(store.voicemail_number, "");
+        assert_eq!(store.window_width, 680);
+        assert_eq!(store.window_height, 530);
+        assert!(!store.window_maximized);
+
+        // Legacy data.json without window geometry fields must deserialize with safe defaults
+        let legacy: SwyxDataStore = serde_json::from_str("{}").expect("legacy JSON should deserialize");
+        assert_eq!(legacy.window_width, 680);
+        assert_eq!(legacy.window_height, 530);
+        assert!(!legacy.window_maximized);
+
+        // Custom window size & maximized state round-trip cleanly
+        let mut custom = store.clone();
+        custom.window_width = 1040;
+        custom.window_height = 680;
+        custom.window_maximized = true;
+        let json = serde_json::to_string(&custom).unwrap();
+        let decoded: SwyxDataStore = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.window_width, 1040);
+        assert_eq!(decoded.window_height, 680);
+        assert!(decoded.window_maximized);
 
         let out_devs = EngineBridge::list_output_devices();
         let in_devs = EngineBridge::list_input_devices();

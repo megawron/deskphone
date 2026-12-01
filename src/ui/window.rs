@@ -276,15 +276,28 @@ impl MainWindow {
             !is_demo && (store.server_ip.trim().is_empty() || store.user_name.trim().is_empty());
         let ringtone_player = RingtonePlayer::new();
 
+        let (initial_width, initial_height, initial_maximized) = if is_demo {
+            (680, 530, false)
+        } else {
+            (
+                store.window_width.clamp(300, 3840),
+                store.window_height.clamp(520, 2160),
+                store.window_maximized,
+            )
+        };
+
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("Deskphone")
             .icon_name(crate::APP_ID)
-            .default_width(680)
-            .default_height(530)
+            .default_width(initial_width)
+            .default_height(initial_height)
             .width_request(300)
             .height_request(520)
             .build();
+        if initial_maximized {
+            window.maximize();
+        }
 
         // Application State
         let current_audio = Rc::new(RefCell::new(AudioMode::Headset));
@@ -911,7 +924,9 @@ impl MainWindow {
             }
         }));
 
-        let initial_hotkeys_visible = store.show_hotkeys_sidebar && !initial_dialpad_visible;
+        let is_initially_short = !initial_maximized && initial_height <= 595 && initial_width < 900;
+        let initial_hotkeys_visible =
+            store.show_hotkeys_sidebar && !(initial_dialpad_visible && is_initially_short);
         sidebar_comps.hotkeys_toggle_btn.set_active(initial_hotkeys_visible);
         sidebar_comps.hotkeys_revealer.set_reveal_child(initial_hotkeys_visible);
         let br_hk_save = bridge.clone();
@@ -2748,11 +2763,78 @@ impl MainWindow {
             split_view.set_show_content(true);
         }
 
+        // Persist window size & maximized state (GNOME HIG) — debounced on live resize/maximize
+        // and flushed immediately on close/hide. Never touches disk in `--demo` mode.
+        let save_window_state: Rc<dyn Fn(&adw::ApplicationWindow)> = {
+            let br_win = bridge.clone();
+            Rc::new(move |w: &adw::ApplicationWindow| {
+                if is_demo {
+                    return;
+                }
+                let maximized = w.is_maximized();
+                let (dw, dh) = w.default_size();
+                let width = if dw > 0 { dw } else { w.width() };
+                let height = if dh > 0 { dh } else { w.height() };
+
+                let mut st = br_win.load_or_init_data();
+                let mut changed = false;
+                if st.window_maximized != maximized {
+                    st.window_maximized = maximized;
+                    changed = true;
+                }
+                if !maximized && width >= 300 && height >= 520 {
+                    let clamped_w = width.clamp(300, 3840);
+                    let clamped_h = height.clamp(520, 2160);
+                    if st.window_width != clamped_w || st.window_height != clamped_h {
+                        st.window_width = clamped_w;
+                        st.window_height = clamped_h;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    br_win.save_data(&st);
+                }
+            })
+        };
+
+        if !is_demo {
+            let debounce_id: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+            let schedule_save = {
+                let db = debounce_id.clone();
+                let save_fn = save_window_state.clone();
+                Rc::new(move |w: &adw::ApplicationWindow| {
+                    if let Some(id) = db.borrow_mut().take() {
+                        id.remove();
+                    }
+                    let w_c = w.clone();
+                    let db_c = db.clone();
+                    let save_c = save_fn.clone();
+                    let src = glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(350),
+                        move || {
+                            db_c.borrow_mut().take();
+                            save_c(&w_c);
+                        },
+                    );
+                    *db.borrow_mut() = Some(src);
+                })
+            };
+
+            let s1 = schedule_save.clone();
+            window.connect_default_width_notify(move |w| s1(w));
+            let s2 = schedule_save.clone();
+            window.connect_default_height_notify(move |w| s2(w));
+            let s3 = schedule_save.clone();
+            window.connect_maximized_notify(move |w| s3(w));
+        }
+
         // Application Window Close Request (unterstützt optionalen Hintergrundmodus)
         let ring_close = ringtone_player.clone();
         let bridge_close = bridge.clone();
         let fq_close = force_quit.clone();
+        let save_close = save_window_state.clone();
         window.connect_close_request(move |w| {
+            save_close(w);
             if !fq_close.get() && bridge_close.load_or_init_data().background_on_close {
                 w.set_visible(false);
                 println!("[Deskphone] Fenster ausgeblendet (Hintergrundmodus aktiv).");
