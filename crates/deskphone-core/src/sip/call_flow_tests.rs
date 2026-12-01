@@ -24,6 +24,7 @@ fn config(server_port: u16, local_port: u16) -> SipConfig {
         local_ip: "127.0.0.1".into(),
         local_port,
         swyx_compat: true,
+        ..Default::default()
     }
 }
 
@@ -193,7 +194,7 @@ async fn outbound_call_cancelled_while_ringing() {
 
     let res = tokio::time::timeout(TO, dial).await.unwrap().unwrap();
     let err = res.expect_err("cancelled call must fail");
-    assert!(err.to_string().contains("abgebrochen"), "{err}");
+    assert!(err.to_string().contains("canceled"), "{err}");
 }
 
 #[tokio::test]
@@ -210,7 +211,7 @@ async fn outbound_call_busy_reports_reason() {
     pbx.send_to(&reply(&inv, 486, "Busy Here", Some("b1")).serialize(), src).await.unwrap();
     let _ = recv_request(&pbx, "ACK").await;
     let err = tokio::time::timeout(TO, dial).await.unwrap().unwrap().expect_err("busy");
-    assert!(err.to_string().contains("besetzt"), "{err}");
+    assert!(err.to_string().contains("busy"), "{err}");
 }
 
 #[tokio::test]
@@ -472,7 +473,7 @@ async fn swyx_outgoing_invite_uses_realm_ppi_sendingcomplete_and_x_ippbx_headers
     pbx.send_to(&sub_ok.serialize(), src_sub).await.unwrap();
     tokio::time::timeout(TO, sub_task).await.unwrap().unwrap().unwrap();
 
-    // 3. Outgoing INVITE to 102 carries exact CLMgr.exe headers & handles 407 challenge
+    // 3. Outgoing INVITE to 102 carries SwyxWare SIP headers & handles 407 challenge
     let c_dial = client.clone();
     let dial_task = tokio::spawn(async move { c_dial.dial_with_call_id("swyx-out-102", "102").await });
     let (inv1, src_inv1) = recv_request(&pbx, "INVITE").await;
@@ -777,4 +778,625 @@ async fn outbound_call_negotiates_opus_fullband_when_available() {
     let (bye, bye_src) = recv_request(&pbx, "BYE").await;
     pbx.send_to(&reply(&bye, 200, "OK", Some("pbxopus")).serialize(), bye_src).await.unwrap();
     tokio::time::timeout(TO, hang).await.unwrap().unwrap().unwrap();
+}
+
+// =========================================================================
+// Universal SIP Loopback Tests: TCP, TLS (SIPS), SDES-SRTP, NAT, IPv6
+// =========================================================================
+
+// Throwaway self-signed ECDSA P-256 certificate (CN=localhost) strictly for loopback tests.
+const TEST_TLS_CERT_B64: &str = "MIIBXDCCAQKgAwIBAgIUPks5ORcxy7Iv2zsGyVQNv881QvQwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIwMTE0MDEyNFoXDTM2MTEyODE0MDEyNFowFDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEj/orb4faZS6XSzPypk1TeCFjwLifsMa4XV+Wa0vbJ/YGmJP3PGwpXSYWStMRPCQaLe0jeLDsz8wLhU0I9hs0TKMyMDAwHQYDVR0OBBYEFP7QSypxSxdyAFOv1gVgj0IwFYd9MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIhANk1ysyg07dYjCOuR+rhv4WSq2pwU15n46Cq1HPPUdSGAiBjYDYlBVXwxGhY2GDwP0fsb5iHl9Kx7yW5pN2VaggbMQ==";
+const TEST_TLS_KEY_B64: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgz2bBrtyZ3ALBePe8/NKDc1THUKGdBD0+L3UojvhdltahRANCAASP+itvh9plLpdLM/KmTVN4IWPAuJ+wxrhdX5ZrS9sn9gaYk/c8bCldJhZK0xE8JBot7SN4sOzPzAuFTQj2GzRM";
+
+async fn stream_read_sip<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut R,
+    framer: &mut super::transport::SipStreamFramer,
+) -> SipMessage {
+    use tokio::io::AsyncReadExt;
+    let mut tmp = [0u8; 4096];
+    loop {
+        if let Some(raw) = framer.next_message().unwrap() {
+            return SipMessage::parse(&raw).unwrap();
+        }
+        let n = tokio::time::timeout(TO, reader.read(&mut tmp))
+            .await
+            .expect("timeout waiting for stream SIP message")
+            .unwrap();
+        assert!(n > 0, "unexpected EOF on mock SIP stream");
+        framer.push(&tmp[..n]);
+    }
+}
+
+fn build_test_tls_acceptor() -> tokio_rustls::TlsAcceptor {
+    use base64::Engine;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+
+    let cert_der = base64::engine::general_purpose::STANDARD
+        .decode(TEST_TLS_CERT_B64)
+        .unwrap();
+    let key_der = base64::engine::general_purpose::STANDARD
+        .decode(TEST_TLS_KEY_B64)
+        .unwrap();
+
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let server_cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert_der)],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+        )
+        .unwrap();
+    tokio_rustls::TlsAcceptor::from(Arc::new(server_cfg))
+}
+
+#[tokio::test]
+async fn tcp_register_sha256_auth_username_record_route_and_call() {
+    use super::transport::{SipStreamFramer, SipTransportKind};
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = listener.local_addr().unwrap().port();
+    let pbx_rtp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_rtp_port = pbx_rtp.local_addr().unwrap().port();
+
+    let server_task = tokio::spawn(async move {
+        let (mut stream, _) = tokio::time::timeout(TO, listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut framer = SipStreamFramer::new();
+
+        // 1. Initial REGISTER -> verify TCP Via/Contact and challenge with SHA-256
+        let reg1 = stream_read_sip(&mut stream, &mut framer).await;
+        assert_eq!(reg1.method(), Some("REGISTER"));
+        assert!(reg1.get_header("Via").unwrap().starts_with("SIP/2.0/TCP "));
+        assert!(reg1.get_header("Contact").unwrap().contains(";transport=tcp"));
+        let mut ch = reply(&reg1, 401, "Unauthorized", Some("tcp1"));
+        ch.set_header(
+            "WWW-Authenticate",
+            "Digest realm=\"tel.example.de\", nonce=\"nsha256\", qop=\"auth\", algorithm=SHA-256",
+        );
+        stream.write_all(&ch.serialize()).await.unwrap();
+
+        // 2. Authenticated REGISTER -> verify separate auth_username & SHA-256
+        let reg2 = stream_read_sip(&mut stream, &mut framer).await;
+        assert_eq!(reg2.method(), Some("REGISTER"));
+        let auth = reg2.get_header("Authorization").expect("Authorization header");
+        assert!(auth.contains("username=\"auth-id-telekom\""), "{auth}");
+        assert!(auth.contains("algorithm=SHA-256"), "{auth}");
+        assert!(reg2.get_header("From").unwrap().contains("sip:+4930123456@tel.example.de"));
+        let ok_reg = reply(&reg2, 200, "OK", Some("tcp1"));
+        stream.write_all(&ok_reg.serialize()).await.unwrap();
+
+        // 3. Outgoing INVITE over TCP -> reply 200 OK with two Record-Route headers
+        let inv = stream_read_sip(&mut stream, &mut framer).await;
+        assert_eq!(inv.method(), Some("INVITE"));
+        let mut ok_inv = reply(&inv, 200, "OK", Some("tcpcall"));
+        ok_inv.set_header("Contact", &format!("<sip:200@127.0.0.1:{pbx_port};transport=tcp>"));
+        ok_inv.set_header(
+            "Record-Route",
+            "<sip:edge.example.de;lr>, <sip:core.example.de;lr>",
+        );
+        ok_inv.set_header("Content-Type", "application/sdp");
+        ok_inv.body = pbx_sdp(pbx_rtp_port);
+        stream.write_all(&ok_inv.serialize()).await.unwrap();
+
+        // 4. ACK must carry reversed Route set (RFC 3261 §12.1.2)
+        let ack = stream_read_sip(&mut stream, &mut framer).await;
+        assert_eq!(ack.method(), Some("ACK"));
+        assert_eq!(
+            ack.get_header("Route"),
+            Some("<sip:core.example.de;lr>, <sip:edge.example.de;lr>")
+        );
+
+        // 5. BYE must also carry reversed Route set
+        let bye = stream_read_sip(&mut stream, &mut framer).await;
+        assert_eq!(bye.method(), Some("BYE"));
+        assert_eq!(
+            bye.get_header("Route"),
+            Some("<sip:core.example.de;lr>, <sip:edge.example.de;lr>")
+        );
+        stream.write_all(&reply(&bye, 200, "OK", Some("tcpcall")).serialize()).await.unwrap();
+    });
+
+    let cfg = SipConfig {
+        server_ip: "127.0.0.1".into(),
+        server_port: pbx_port,
+        username: "+4930123456".into(),
+        password: "supersecret".into(),
+        realm: "tel.example.de".into(),
+        local_ip: "127.0.0.1".into(),
+        local_port: 0,
+        swyx_compat: false,
+        transport: SipTransportKind::Tcp,
+        auth_username: Some("auth-id-telekom".into()),
+        ..Default::default()
+    };
+    let (client, _events) = SipClient::new(cfg).await.unwrap();
+    let client = Arc::new(client);
+
+    client.register(3600).await.expect("TCP SHA-256 register failed");
+    assert!(client.is_registered());
+
+    let call = client.dial_with_call_id("cid-tcp-1", "200").await.expect("TCP dial failed");
+    assert_eq!(
+        call.route_set,
+        vec![
+            "<sip:core.example.de;lr>".to_string(),
+            "<sip:edge.example.de;lr>".to_string(),
+        ]
+    );
+
+    let mut rtp_buf = vec![0u8; 2048];
+    let (len, _) = tokio::time::timeout(TO, pbx_rtp.recv_from(&mut rtp_buf))
+        .await
+        .unwrap()
+        .unwrap();
+    let pkt = RtpPacket::parse(Bytes::copy_from_slice(&rtp_buf[..len])).unwrap();
+    assert_eq!(pkt.payload_type, 8);
+
+    client.hangup(&call).await.unwrap();
+    server_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn tls_sips_rejects_untrusted_cert_by_default() {
+    use super::transport::SipTransportKind;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = listener.local_addr().unwrap().port();
+    let acceptor = build_test_tls_acceptor();
+
+    let server = tokio::spawn(async move {
+        if let Ok((stream, _)) = listener.accept().await {
+            let _ = acceptor.accept(stream).await;
+        }
+    });
+
+    let cfg = SipConfig {
+        server_ip: "127.0.0.1".into(),
+        server_port: pbx_port,
+        username: "alice".into(),
+        password: "secret".into(),
+        realm: "localhost".into(),
+        local_ip: "127.0.0.1".into(),
+        local_port: 0,
+        transport: SipTransportKind::Tls,
+        tls_allow_invalid_certs: false, // STRICT default!
+        ..Default::default()
+    };
+    let err = SipClient::new(cfg).await.err().expect("self-signed cert must be rejected by default");
+    assert!(err.to_string().contains("TLS"), "{err}");
+    let _ = server.await;
+}
+
+#[tokio::test]
+async fn tls_sips_sdes_srtp_encrypted_call_symmetric_rtp_and_hold() {
+    use super::sdp::SdpSession;
+    use super::transport::{SipStreamFramer, SipTransportKind};
+    use crate::rtp::{SdesCryptoAttribute, SrtpContext, SrtpMode};
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = listener.local_addr().unwrap().port();
+    let pbx_rtp_sdp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_rtp_alt = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_rtp_sdp_port = pbx_rtp_sdp.local_addr().unwrap().port();
+    let acceptor = build_test_tls_acceptor();
+
+    let server_task = tokio::spawn(async move {
+        let (tcp, _) = tokio::time::timeout(TO, listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut tls = tokio::time::timeout(TO, acceptor.accept(tcp))
+            .await
+            .unwrap()
+            .unwrap();
+        let mut framer = SipStreamFramer::new();
+
+        // 1. Outgoing INVITE over TLS must automatically offer RTP/SAVP + a=crypto:
+        let inv = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(inv.method(), Some("INVITE"));
+        assert!(inv.get_header("Via").unwrap().starts_with("SIP/2.0/TLS "));
+        assert!(inv.get_header("Contact").unwrap().contains(";transport=tls"));
+
+        let offer_sdp_str = String::from_utf8_lossy(&inv.body).to_string();
+        assert!(offer_sdp_str.contains("RTP/SAVP"), "{offer_sdp_str}");
+        let offer = SdpSession::parse_answer(&offer_sdp_str).unwrap();
+        assert!(offer.is_srtp);
+        let client_crypto = offer.crypto_attrs.first().expect("client a=crypto:").clone();
+        let client_rtp_addr = std::net::SocketAddr::new(
+            offer.remote_ip.unwrap(),
+            offer.remote_port.unwrap(),
+        );
+
+        // 2. Reply 200 OK with peer's own SRTP key/salt
+        let peer_crypto = SdesCryptoAttribute::generate(client_crypto.tag, client_crypto.suite);
+        let answer_sdp = format!(
+            "v=0\r\no=TlsPbx 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n\
+             m=audio {pbx_rtp_sdp_port} RTP/SAVP 8 101\r\n\
+             a=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\n\
+             {}\r\na=sendrecv\r\n",
+            peer_crypto.to_sdp_line()
+        );
+        let mut ok = reply(&inv, 200, "OK", Some("tlssrtp1"));
+        ok.set_header("Contact", &format!("<sip:300@127.0.0.1:{pbx_port};transport=tls>"));
+        ok.set_header("Content-Type", "application/sdp");
+        ok.body = answer_sdp.into_bytes();
+        tls.write_all(&ok.serialize()).await.unwrap();
+
+        let ack = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(ack.method(), Some("ACK"));
+
+        // 3. Receive actual SRTP packet from client and verify HMAC-SHA1-80 + AES-128-CM decryption!
+        let mut srtp_rx = SrtpContext::from_crypto(&client_crypto);
+        let mut buf = vec![0u8; 2048];
+        let (len, _) = tokio::time::timeout(TO, pbx_rtp_sdp.recv_from(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        let plain = srtp_rx
+            .unprotect(&buf[..len])
+            .expect("client SRTP packet must verify & decrypt cleanly");
+        let rtp_pkt = RtpPacket::parse(Bytes::from(plain)).unwrap();
+        assert_eq!(rtp_pkt.payload_type, 8);
+        assert_eq!(rtp_pkt.payload.len(), 160);
+
+        // 4. Send an authenticated SRTP packet from an ALTERNATE UDP port -> Symmetric RTP must switch!
+        let mut srtp_tx = SrtpContext::from_crypto(&peer_crypto);
+        let peer_pkt = RtpPacket::new(8, 1, 160, 0x1122_3344, Bytes::from(vec![0xD5u8; 160]));
+        let enc = srtp_tx.protect(&peer_pkt.serialize()).unwrap();
+        pbx_rtp_alt.send_to(&enc, client_rtp_addr).await.unwrap();
+
+        // Client's next SRTP packet should now arrive at pbx_rtp_alt!
+        let (alt_len, _) = tokio::time::timeout(TO, pbx_rtp_alt.recv_from(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        let alt_plain = srtp_rx
+            .unprotect(&buf[..alt_len])
+            .expect("symmetric SRTP packet must verify & decrypt cleanly");
+        assert_eq!(RtpPacket::parse(Bytes::from(alt_plain)).unwrap().payload_type, 8);
+
+        // 5. Hold re-INVITE must preserve RTP/SAVP + a=crypto: + a=sendonly!
+        let hold_inv = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(hold_inv.method(), Some("INVITE"));
+        let hold_sdp = String::from_utf8_lossy(&hold_inv.body);
+        assert!(hold_sdp.contains("RTP/SAVP"), "Hold re-INVITE must keep SRTP: {hold_sdp}");
+        assert!(hold_sdp.contains("a=crypto:"), "Hold re-INVITE must keep a=crypto: {hold_sdp}");
+        assert!(hold_sdp.contains("a=sendonly"), "{hold_sdp}");
+        let mut hold_ok = reply(&hold_inv, 200, "OK", Some("tlssrtp1"));
+        hold_ok.set_header("Content-Type", "application/sdp");
+        hold_ok.body = format!(
+            "v=0\r\no=TlsPbx 1 2 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n\
+             m=audio {pbx_rtp_sdp_port} RTP/SAVP 8\r\na=rtpmap:8 PCMA/8000\r\n{}\r\na=recvonly\r\n",
+            peer_crypto.to_sdp_line()
+        )
+        .into_bytes();
+        tls.write_all(&hold_ok.serialize()).await.unwrap();
+        let _hold_ack = stream_read_sip(&mut tls, &mut framer).await;
+
+        let bye = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(bye.method(), Some("BYE"));
+        tls.write_all(&reply(&bye, 200, "OK", Some("tlssrtp1")).serialize()).await.unwrap();
+    });
+
+    let cfg = SipConfig {
+        server_ip: "127.0.0.1".into(),
+        server_port: pbx_port,
+        username: "alice".into(),
+        password: "secret".into(),
+        realm: "localhost".into(),
+        local_ip: "127.0.0.1".into(),
+        local_port: 0,
+        transport: SipTransportKind::Tls,
+        srtp: SrtpMode::Optional,
+        tls_allow_invalid_certs: true,
+        ..Default::default()
+    };
+    let (client, _events) = SipClient::new(cfg).await.unwrap();
+    let mut call = client.dial_with_call_id("cid-tls-srtp", "300").await.expect("TLS+SRTP dial failed");
+    assert!(call.is_encrypted(), "call must report SRTP active");
+
+    // Wait briefly for Symmetric RTP exchange before holding
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    client.hold(&mut call).await.expect("SRTP hold failed");
+    client.hangup(&call).await.unwrap();
+    server_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn tls_optional_srtp_falls_back_to_plain_rtp_on_488() {
+    use super::transport::{SipStreamFramer, SipTransportKind};
+    use crate::rtp::SrtpMode;
+    use tokio::io::AsyncWriteExt;
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = listener.local_addr().unwrap().port();
+    let pbx_rtp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_rtp_port = pbx_rtp.local_addr().unwrap().port();
+    let acceptor = build_test_tls_acceptor();
+
+    let server_task = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut tls = acceptor.accept(tcp).await.unwrap();
+        let mut framer = SipStreamFramer::new();
+
+        // 1. First INVITE offers RTP/SAVP -> server rejects with 488
+        let inv1 = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(inv1.method(), Some("INVITE"));
+        assert!(String::from_utf8_lossy(&inv1.body).contains("RTP/SAVP"));
+        tls.write_all(&reply(&inv1, 488, "Not Acceptable Here", Some("fb1")).serialize())
+            .await
+            .unwrap();
+        let ack1 = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(ack1.method(), Some("ACK"));
+
+        // 2. Automatic fallback INVITE offers plain RTP/AVP without a=crypto:
+        let inv2 = stream_read_sip(&mut tls, &mut framer).await;
+        assert_eq!(inv2.method(), Some("INVITE"));
+        let sdp2 = String::from_utf8_lossy(&inv2.body);
+        assert!(sdp2.contains("RTP/AVP"), "{sdp2}");
+        assert!(!sdp2.contains("a=crypto:"), "{sdp2}");
+        let mut ok = reply(&inv2, 200, "OK", Some("fb2"));
+        ok.set_header("Contact", &format!("<sip:301@127.0.0.1:{pbx_port};transport=tls>"));
+        ok.set_header("Content-Type", "application/sdp");
+        ok.body = pbx_sdp(pbx_rtp_port);
+        tls.write_all(&ok.serialize()).await.unwrap();
+
+        let _ack2 = stream_read_sip(&mut tls, &mut framer).await;
+        let bye = stream_read_sip(&mut tls, &mut framer).await;
+        tls.write_all(&reply(&bye, 200, "OK", Some("fb2")).serialize()).await.unwrap();
+    });
+
+    let cfg = SipConfig {
+        server_ip: "127.0.0.1".into(),
+        server_port: pbx_port,
+        username: "alice".into(),
+        password: "secret".into(),
+        realm: "localhost".into(),
+        local_ip: "127.0.0.1".into(),
+        local_port: 0,
+        transport: SipTransportKind::Tls,
+        srtp: SrtpMode::Optional,
+        tls_allow_invalid_certs: true,
+        ..Default::default()
+    };
+    let (client, _events) = SipClient::new(cfg).await.unwrap();
+    let call = client
+        .dial_with_call_id("cid-srtp-fallback", "301")
+        .await
+        .expect("fallback dial must succeed");
+    assert!(!call.is_encrypted(), "fallback call must use plain RTP");
+    client.hangup(&call).await.unwrap();
+    server_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn udp_nat_via_rport_received_updates_advertised_contact() {
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let (client, _events) = SipClient::new(config(pbx_port, free_udp_port())).await.unwrap();
+    let client = Arc::new(client);
+
+    let c_reg = client.clone();
+    let reg_task = tokio::spawn(async move { c_reg.register(3600).await });
+
+    let (reg, src) = recv_request(&pbx, "REGISTER").await;
+    let orig_via = reg.get_header("Via").unwrap().to_string();
+    let nat_via = orig_via.replace(";rport", ";received=198.51.100.77;rport=61234");
+    let mut ok = reply(&reg, 200, "OK", Some("nat1"));
+    ok.set_header("Via", &nat_via);
+    pbx.send_to(&ok.serialize(), src).await.unwrap();
+
+    tokio::time::timeout(TO, reg_task).await.unwrap().unwrap().unwrap();
+    assert_eq!(
+        client.advertised_addr(),
+        "198.51.100.77:61234".parse().unwrap(),
+        "Via received/rport must update advertised NAT address"
+    );
+}
+
+#[tokio::test]
+async fn ipv6_loopback_register_and_outbound_call() {
+    let Ok(pbx) = UdpSocket::bind("[::1]:0").await else {
+        // Skip gracefully if the host kernel has IPv6 disabled
+        return;
+    };
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let pbx_rtp = UdpSocket::bind("[::1]:0").await.unwrap();
+    let pbx_rtp_port = pbx_rtp.local_addr().unwrap().port();
+
+    let cfg = SipConfig {
+        server_ip: "::1".into(),
+        server_port: pbx_port,
+        username: "v6user".into(),
+        password: "secret".into(),
+        realm: "::1".into(),
+        local_ip: "::1".into(),
+        local_port: 0,
+        swyx_compat: false,
+        ..Default::default()
+    };
+    let (client, _events) = SipClient::new(cfg).await.unwrap();
+    let client = Arc::new(client);
+
+    let c_reg = client.clone();
+    let reg_task = tokio::spawn(async move { c_reg.register(3600).await });
+    let (reg, src) = recv_request(&pbx, "REGISTER").await;
+    assert!(reg.get_header("Via").unwrap().contains("[::1]:"), "{:?}", reg.get_header("Via"));
+    assert!(reg.get_header("Contact").unwrap().contains("@[::1]:"), "{:?}", reg.get_header("Contact"));
+    pbx.send_to(&reply(&reg, 200, "OK", Some("v6reg")).serialize(), src).await.unwrap();
+    tokio::time::timeout(TO, reg_task).await.unwrap().unwrap().unwrap();
+
+    let c_dial = client.clone();
+    let dial_task = tokio::spawn(async move { c_dial.dial_with_call_id("cid-v6-1", "400").await });
+    let (inv, inv_src) = recv_request(&pbx, "INVITE").await;
+    let offer_sdp = String::from_utf8_lossy(&inv.body);
+    assert!(offer_sdp.contains("IN IP6 ::1"), "{offer_sdp}");
+
+    let mut ok = reply(&inv, 200, "OK", Some("v6call"));
+    ok.set_header("Contact", &format!("<sip:400@[::1]:{pbx_port}>"));
+    ok.set_header("Content-Type", "application/sdp");
+    ok.body = format!(
+        "v=0\r\no=- 1 1 IN IP6 ::1\r\ns=-\r\nc=IN IP6 ::1\r\nt=0 0\r\n\
+         m=audio {pbx_rtp_port} RTP/AVP 8 101\r\na=rtpmap:8 PCMA/8000\r\na=rtpmap:101 telephone-event/8000\r\na=sendrecv\r\n"
+    )
+    .into_bytes();
+    pbx.send_to(&ok.serialize(), inv_src).await.unwrap();
+    let _ack = recv_request(&pbx, "ACK").await;
+
+    let call = tokio::time::timeout(TO, dial_task).await.unwrap().unwrap().expect("IPv6 dial failed");
+    let mut buf = vec![0u8; 2048];
+    let (len, _) = tokio::time::timeout(TO, pbx_rtp.recv_from(&mut buf)).await.unwrap().unwrap();
+    assert_eq!(RtpPacket::parse(Bytes::copy_from_slice(&buf[..len])).unwrap().payload_type, 8);
+
+    let hc = client.clone();
+    let hang = tokio::spawn(async move { hc.hangup(&call).await });
+    let (bye, bsrc) = recv_request(&pbx, "BYE").await;
+    pbx.send_to(&reply(&bye, 200, "OK", Some("v6call")).serialize(), bsrc).await.unwrap();
+    tokio::time::timeout(TO, hang).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn rfc4235_blf_subscribe_notify_and_unsubscribe() {
+    use super::blf::BlfState;
+
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let client_port = free_udp_port();
+    let mut cfg = config(pbx_port, client_port);
+    cfg.swyx_compat = false;
+    cfg.username = "1001".into();
+    let (client, mut events) = SipClient::new(cfg).await.unwrap();
+    let client = Arc::new(client);
+
+    // 1. Sync BLF targets -> SUBSCRIBE Event: dialog with 401 challenge + 200 OK
+    let c_sub = client.clone();
+    let sub_task = tokio::spawn(async move {
+        c_sub.sync_blf_targets(&["1002".to_string()]).await;
+    });
+
+    let (sub1, src1) = recv_request(&pbx, "SUBSCRIBE").await;
+    assert_eq!(sub1.get_header("Event"), Some("dialog"));
+    assert_eq!(sub1.get_header("Accept"), Some("application/dialog-info+xml"));
+    let mut ch = reply(&sub1, 401, "Unauthorized", Some("blfch"));
+    ch.set_header(
+        "WWW-Authenticate",
+        "Digest realm=\"127.0.0.1\", nonce=\"blfnonce\", qop=\"auth\"",
+    );
+    pbx.send_to(&ch.serialize(), src1).await.unwrap();
+
+    let (sub2, src2) = recv_request(&pbx, "SUBSCRIBE").await;
+    assert!(sub2.get_header("Authorization").is_some());
+    let mut sub_ok = reply(&sub2, 200, "OK", Some("blftag1"));
+    sub_ok.set_header("Expires", "600");
+    pbx.send_to(&sub_ok.serialize(), src2).await.unwrap();
+    tokio::time::timeout(TO, sub_task).await.unwrap().unwrap();
+
+    // 2. PBX pushes NOTIFY (early/ringing -> confirmed/busy -> terminated/available)
+    let client_addr: std::net::SocketAddr = format!("127.0.0.1:{client_port}").parse().unwrap();
+    let send_notify = |cseq: u32, body: &str| {
+        let mut n = SipMessage::new_request("NOTIFY", &format!("sip:1001@127.0.0.1:{client_port}"));
+        n.set_header("Via", &format!("SIP/2.0/UDP 127.0.0.1:{pbx_port};branch=z9hG4bKblf{cseq}"));
+        n.set_header("From", "<sip:1002@127.0.0.1>;tag=blftag1");
+        n.set_header("To", "<sip:1001@127.0.0.1>;tag=local");
+        n.set_header("Call-ID", sub2.get_header("Call-ID").unwrap());
+        n.set_header("CSeq", &format!("{cseq} NOTIFY"));
+        n.set_header("Event", "dialog");
+        n.set_header("Subscription-State", "active;expires=599");
+        n.set_header("Content-Type", "application/dialog-info+xml");
+        n.body = body.as_bytes().to_vec();
+        n.serialize()
+    };
+
+    let xml_ringing = r#"<?xml version="1.0"?>
+<dialog-info xmlns="urn:ietf:params:xml:ns:dialog-info" version="1" state="full" entity="sip:1002@127.0.0.1">
+  <dialog id="d1" direction="recipient"><state>early</state><remote><identity display="Clara">sip:201@127.0.0.1</identity></remote></dialog>
+</dialog-info>"#;
+    pbx.send_to(&send_notify(1, xml_ringing), client_addr).await.unwrap();
+    let (ok1, _) = recv_msg(&pbx).await;
+    assert_eq!(ok1.status_code(), Some(200));
+    let ev1 = tokio::time::timeout(TO, events.recv()).await.unwrap().unwrap();
+    assert!(matches!(
+        ev1,
+        SipEvent::BlfStateChanged { ref target, state: BlfState::Ringing, ref remote_caller }
+        if target == "1002" && remote_caller.as_deref() == Some("Clara")
+    ), "{ev1:?}");
+
+    let xml_busy = r#"<dialog-info xmlns="urn:ietf:params:xml:ns:dialog-info" version="2" state="full" entity="sip:1002@127.0.0.1">
+  <dialog id="d1" direction="recipient"><state>confirmed</state></dialog>
+</dialog-info>"#;
+    pbx.send_to(&send_notify(2, xml_busy), client_addr).await.unwrap();
+    let (ok2, _) = recv_msg(&pbx).await;
+    assert_eq!(ok2.status_code(), Some(200));
+    let ev2 = tokio::time::timeout(TO, events.recv()).await.unwrap().unwrap();
+    assert!(matches!(
+        ev2,
+        SipEvent::BlfStateChanged { ref target, state: BlfState::Busy, .. } if target == "1002"
+    ), "{ev2:?}");
+
+    let xml_idle = r#"<dialog-info xmlns="urn:ietf:params:xml:ns:dialog-info" version="3" state="full" entity="sip:1002@127.0.0.1">
+  <dialog id="d1"><state>terminated</state></dialog>
+</dialog-info>"#;
+    pbx.send_to(&send_notify(3, xml_idle), client_addr).await.unwrap();
+    let (ok3, _) = recv_msg(&pbx).await;
+    assert_eq!(ok3.status_code(), Some(200));
+    let ev3 = tokio::time::timeout(TO, events.recv()).await.unwrap().unwrap();
+    assert!(matches!(
+        ev3,
+        SipEvent::BlfStateChanged { ref target, state: BlfState::Available, .. } if target == "1002"
+    ), "{ev3:?}");
+
+    // 3. Removing the target unsubscribes cleanly with Expires: 0
+    let c_unsub = client.clone();
+    let unsub_task = tokio::spawn(async move {
+        c_unsub.sync_blf_targets(&[]).await;
+    });
+    let (unsub, usrc) = recv_request(&pbx, "SUBSCRIBE").await;
+    assert_eq!(unsub.get_header("Expires"), Some("0"));
+    pbx.send_to(&reply(&unsub, 200, "OK", Some("blftag1")).serialize(), usrc).await.unwrap();
+    tokio::time::timeout(TO, unsub_task).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn rfc4235_blf_gracefully_backs_off_on_489_bad_event() {
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let mut cfg = config(pbx_port, free_udp_port());
+    cfg.swyx_compat = false;
+    cfg.username = "620".into();
+    let (client, _events) = SipClient::new(cfg).await.unwrap();
+    let client = Arc::new(client);
+
+    let c_sub = client.clone();
+    let sync_task = tokio::spawn(async move {
+        c_sub
+            .sync_blf_targets(&["621".into(), "622".into(), "623".into()])
+            .await;
+    });
+
+    // Simulate FRITZ!Box / non-BLF server returning 489 Bad Event on the very first SUBSCRIBE
+    let (sub1, src1) = recv_request(&pbx, "SUBSCRIBE").await;
+    pbx.send_to(&reply(&sub1, 489, "Bad Event", Some("nobfl")).serialize(), src1)
+        .await
+        .unwrap();
+
+    tokio::time::timeout(TO, sync_task).await.unwrap().unwrap();
+
+    // Must NOT spam 622 or 623 after 489 Bad Event
+    let mut buf = [0u8; 2048];
+    assert!(
+        tokio::time::timeout(Duration::from_millis(250), pbx.recv_from(&mut buf))
+            .await
+            .is_err(),
+        "must stop sending BLF SUBSCRIBEs after 489 Bad Event"
+    );
 }

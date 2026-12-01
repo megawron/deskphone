@@ -3,7 +3,9 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 use deskphone_core::provider::network::get_local_ip_for;
-use deskphone_core::{AsteriskProvider, GenericSipProvider, PbxProvider, SwyxProvider};
+use deskphone_core::{
+    AsteriskProvider, GenericSipProvider, PbxProvider, SipTransportKind, SrtpMode, SwyxProvider,
+};
 
 #[derive(Parser)]
 #[command(name = "swyx-client")]
@@ -28,13 +30,33 @@ struct Cli {
     #[arg(long, default_value_t = 9100, global = true, env = "SWYX_REST_PORT")]
     rest_port: u16,
 
-    /// SIP Signaling Port (UDP/TCP)
+    /// SIP Signaling Port (UDP/TCP/TLS; default 5060, or 5061 for TLS)
     #[arg(long, default_value_t = 5060, global = true, env = "SIP_PORT")]
     sip_port: u16,
+
+    /// SIP signaling transport: 'udp' (default), 'tcp', or 'tls' (SIPS)
+    #[arg(long, default_value = "udp", global = true, env = "SIP_TRANSPORT")]
+    transport: String,
+
+    /// Media encryption (SDES-SRTP): 'auto' (default), 'off', or 'required'
+    #[arg(long, default_value = "auto", global = true, env = "SIP_SRTP")]
+    srtp: String,
 
     /// SIP Realm / Domain (optional, defaults to server host)
     #[arg(long, global = true, env = "SIP_REALM")]
     realm: Option<String>,
+
+    /// Separate SIP Digest authentication username (optional, e.g. Telekom / Easybell / 3CX)
+    #[arg(long, global = true, env = "SIP_AUTH_USER")]
+    auth_user: Option<String>,
+
+    /// Outbound SIP proxy host[:port] (optional)
+    #[arg(long, global = true, env = "SIP_OUTBOUND_PROXY")]
+    outbound_proxy: Option<String>,
+
+    /// STUN server host[:port] for NAT traversal (optional, e.g. stun.sipgate.net:3478)
+    #[arg(long, global = true, env = "SIP_STUN")]
+    stun: Option<String>,
 
     /// Asterisk AMI Port (Port 5038)
     #[arg(long, default_value_t = 5038, global = true, env = "ASTERISK_AMI_PORT")]
@@ -209,26 +231,68 @@ pub async fn run() -> anyhow::Result<()> {
         std::process::exit(1);
     });
 
+    let sip_transport = match cli.transport.to_ascii_lowercase().as_str() {
+        "tcp" => SipTransportKind::Tcp,
+        "tls" | "sips" => SipTransportKind::Tls,
+        _ => SipTransportKind::Udp,
+    };
+    let srtp_mode = match cli.srtp.to_ascii_lowercase().as_str() {
+        "off" | "disabled" | "none" => SrtpMode::Disabled,
+        "required" | "on" | "mandatory" => SrtpMode::Required,
+        _ => SrtpMode::Optional,
+    };
+
     let mut provider: Box<dyn PbxProvider> = match cli.provider.to_lowercase().as_str() {
-        "swyx" | "swyxware" => Box::new(
-            SwyxProvider::new(&cli.server, &user, &password)
+        "swyx" | "swyxware" => {
+            let mut p = SwyxProvider::new(&cli.server, &user, &password)
                 .with_ports(cli.cds_port, cli.sip_port, cli.tls)
-                .with_rest_port(cli.rest_port),
-        ),
-        "asterisk" => Box::new(
-            AsteriskProvider::new(&cli.server, &user, &password)
-                .with_ami(cli.ami_port, &cli.ami_user, &cli.ami_secret),
-        ),
+                .with_rest_port(cli.rest_port)
+                .with_sip_transport(sip_transport)
+                .with_srtp(srtp_mode);
+            if let Some(ref s) = cli.stun {
+                p = p.with_stun_server(s);
+            }
+            Box::new(p)
+        }
+        "asterisk" => {
+            let mut p = AsteriskProvider::new(&cli.server, &user, &password)
+                .with_ami(cli.ami_port, &cli.ami_user, &cli.ami_secret)
+                .with_transport(sip_transport)
+                .with_srtp(srtp_mode);
+            p.sip_port = cli.sip_port;
+            if let Some(ref a) = cli.auth_user {
+                p = p.with_auth_username(a);
+            }
+            if let Some(ref px) = cli.outbound_proxy {
+                p = p.with_outbound_proxy(px);
+            }
+            if let Some(ref s) = cli.stun {
+                p = p.with_stun_server(s);
+            }
+            Box::new(p)
+        }
         "sip" | "generic" | "fritzbox" | "freepbx" | "freeswitch" => {
-            let mut p = GenericSipProvider::new(&cli.server, &user, &password).with_port(cli.sip_port);
+            let mut p = GenericSipProvider::new(&cli.server, &user, &password)
+                .with_port(cli.sip_port)
+                .with_transport(sip_transport)
+                .with_srtp(srtp_mode);
             if let Some(r) = cli.realm {
                 p = p.with_realm(&r);
+            }
+            if let Some(ref a) = cli.auth_user {
+                p = p.with_auth_username(a);
+            }
+            if let Some(ref px) = cli.outbound_proxy {
+                p = p.with_outbound_proxy(px);
+            }
+            if let Some(ref s) = cli.stun {
+                p = p.with_stun_server(s);
             }
             Box::new(p)
         }
         other => {
             eprintln!(
-                "Unknown provider '{}'. Supported: 'swyx', 'asterisk', 'sip' (FRITZ!Box, FreePBX).",
+                "Unknown provider '{}'. Supported: 'swyx', 'asterisk', 'sip' (FRITZ!Box, Sipgate, Telekom, 3CX, FreePBX).",
                 other
             );
             std::process::exit(1);

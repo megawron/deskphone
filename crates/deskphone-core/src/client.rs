@@ -105,6 +105,7 @@ impl SwyxClient {
             local_ip: local_ip.to_string(),
             local_port: local_sip_port,
             swyx_compat: true,
+            ..Default::default()
         };
 
         let (sip_client, event_rx) = SipClient::new(sip_cfg).await?;
