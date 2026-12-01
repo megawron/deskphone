@@ -1,11 +1,15 @@
 pub mod audio_device;
 pub mod codec;
 pub mod dtmf;
+pub mod g722;
+pub mod opus;
 pub mod packet;
 pub mod session;
 
 pub use audio_device::{AudioDeviceInfo, AudioDeviceManager};
-pub use codec::G711;
+pub use codec::{AudioCodec, G711};
 pub use dtmf::DtmfEvent;
+pub use g722::{G722Decoder, G722Encoder};
+pub use opus::{is_opus_available, OpusDecoder, OpusEncoder, DEFAULT_OPUS_PT};
 pub use packet::RtpPacket;
 pub use session::RtpSession;

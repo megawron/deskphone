@@ -185,14 +185,14 @@ fn apply_remote_sdp(rtp: &RtpSession, body: &str) -> Option<SdpSession> {
     let sdp = SdpSession::parse_answer(body).ok()?;
     if let (Some(ip), Some(port)) = (sdp.remote_ip, sdp.remote_port) {
         if !ip.is_unspecified() && port != 0 {
-            rtp.set_remote(SocketAddr::new(ip, port), sdp.selected_payload_type);
+            rtp.set_remote_codec(SocketAddr::new(ip, port), sdp.selected_codec);
         }
     }
     if let Some(pt) = sdp.dtmf_payload_type {
-        rtp.set_dtmf_payload_type(pt);
+        rtp.set_dtmf_config(pt, sdp.dtmf_clock_rate);
     }
     if !sdp.has_supported_codec {
-        warn!("Gegenstelle bietet weder G.711 A-law noch µ-law an - Audio wird vermutlich fehlen");
+        warn!("Gegenstelle bietet keinen unterstützten Audio-Codec (Opus / G.722 / G.711) an - Audio wird vermutlich fehlen");
     }
     Some(sdp)
 }
@@ -535,11 +535,12 @@ fn in_dialog_offer_response(ctx: &DispatchCtx, msg: &SipMessage, dlg: &DialogSta
         };
         if let Some(offer) = offer {
             let dir = MediaDirection::answer_for(offer.direction);
-            resp.body = SdpSession::build_answer(
+            resp.body = SdpSession::build_answer_for_codec(
                 &ctx.config.local_ip,
                 local_port,
-                offer.selected_payload_type,
+                offer.selected_codec,
                 offer.dtmf_payload_type,
+                offer.dtmf_clock_rate,
                 dir,
             )
             .into_bytes();
@@ -1990,14 +1991,15 @@ impl SipClient {
                     resp.set_header("CSeq", &dialog.cseq);
                     let _ = self.socket.send_to(&resp.serialize(), dialog.source_addr).await;
                     rtp.stop();
-                    return Err(anyhow!("Kein gemeinsamer Audio-Codec (G.711 wird nicht angeboten)"));
+                    return Err(anyhow!("Kein gemeinsamer Audio-Codec (Opus / G.722 / G.711 wird nicht angeboten)"));
                 }
             };
-            SdpSession::build_answer(
+            SdpSession::build_answer_for_codec(
                 &self.config.local_ip,
                 rtp.local_port,
-                offer.selected_payload_type,
+                offer.selected_codec,
                 offer.dtmf_payload_type,
+                offer.dtmf_clock_rate,
                 MediaDirection::answer_for(offer.direction),
             )
         } else {

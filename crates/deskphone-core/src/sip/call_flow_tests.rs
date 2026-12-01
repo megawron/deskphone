@@ -109,7 +109,9 @@ async fn outbound_call_with_100_trying_and_no_challenge() {
     assert!(from.contains("%7b11111111"), "From must use the registered (encoded) binding: {from}");
     assert!(!from.contains('{'));
     assert_eq!(inv.get_header("Call-ID"), Some("cid-out-1"));
-    assert!(!String::from_utf8_lossy(&inv.body).contains("opus"));
+    let offer_sdp = String::from_utf8_lossy(&inv.body);
+    assert!(offer_sdp.contains("a=rtpmap:9 G722/8000"), "{offer_sdp}");
+    assert!(offer_sdp.contains("a=rtpmap:8 PCMA/8000"), "{offer_sdp}");
     let sdp_port = offered_port(&inv.body);
     let (inv_cseq, _) = inv.cseq().unwrap();
 
@@ -301,9 +303,15 @@ async fn incoming_call_answer_reinvite_and_retransmissions() {
     assert_eq!(ok.status_code(), Some(200));
     assert_eq!(ok.to_tag().as_deref(), Some(tag180.as_str()), "200 OK must reuse the 180 To-tag");
     let body = String::from_utf8_lossy(&ok.body).to_string();
-    // Answer contains exactly one audio codec we can encode (PCMU was preferred over opus)
-    assert!(body.contains("RTP/AVP 0 101"), "{body}");
-    assert!(!body.contains("opus"));
+    // Answer picks the highest-quality supported codec offered by the peer:
+    // Opus (PT 111) when libopus is available, otherwise PCMU (PT 0).
+    if crate::rtp::is_opus_available() {
+        assert!(body.contains("RTP/AVP 111 101"), "{body}");
+        assert!(body.contains("a=rtpmap:111 opus/48000/2"), "{body}");
+    } else {
+        assert!(body.contains("RTP/AVP 0 101"), "{body}");
+        assert!(!body.contains("opus"));
+    }
 
     // ACK stops 200 retransmissions
     let mut ack = SipMessage::new_request("ACK", &format!("sip:x@127.0.0.1:{client_port}"));
@@ -635,4 +643,137 @@ async fn swyx_cti_xml_control_message_is_acknowledged_but_not_treated_as_chat() 
         }
         other => panic!("unexpected event: {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn outbound_call_negotiates_g722_hd_voice_with_rfc3551_timestamps() {
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let pbx_rtp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_rtp_port = pbx_rtp.local_addr().unwrap().port();
+
+    let (client, _events) = SipClient::new(config(pbx_port, free_udp_port())).await.unwrap();
+    let client = Arc::new(client);
+
+    let dial_client = client.clone();
+    let dial = tokio::spawn(async move { dial_client.dial_with_call_id("cid-g722-1", "102").await });
+
+    let (inv, src) = recv_request(&pbx, "INVITE").await;
+    let mut ok = reply(&inv, 200, "OK", Some("swyxg722"));
+    ok.set_header("Contact", &format!("<sip:102@127.0.0.1:{pbx_port}>"));
+    ok.set_header("Content-Type", "application/sdp");
+    // SwyxWare-style SDP: lists G.722 (PT 9) alongside PCMA/PCMU/G729
+    ok.body = format!(
+        "v=0\r\n\
+         o=- 1 1 IN IP4 127.0.0.1\r\n\
+         s=SwyxServer\r\n\
+         c=IN IP4 127.0.0.1\r\n\
+         t=0 0\r\n\
+         m=audio {pbx_rtp_port} RTP/AVP 8 0 9 18 101\r\n\
+         a=rtpmap:8 PCMA/8000\r\n\
+         a=rtpmap:0 PCMU/8000\r\n\
+         a=rtpmap:9 G722/8000\r\n\
+         a=rtpmap:101 telephone-event/8000\r\n\
+         a=sendrecv\r\n"
+    )
+    .into_bytes();
+    pbx.send_to(&ok.serialize(), src).await.unwrap();
+
+    let (_ack, _) = recv_request(&pbx, "ACK").await;
+    let call = tokio::time::timeout(TO, dial).await.unwrap().unwrap().expect("dial failed");
+
+    // Receive two consecutive RTP packets and verify G.722 PT 9, 160-byte payload,
+    // and RFC 3551 section 4.5.2 timestamp step (+160 per 20 ms frame).
+    let mut buf = vec![0u8; 2048];
+    let (len1, _) = tokio::time::timeout(TO, pbx_rtp.recv_from(&mut buf)).await.unwrap().unwrap();
+    let pkt1 = RtpPacket::parse(Bytes::copy_from_slice(&buf[..len1])).unwrap();
+    let (len2, _) = tokio::time::timeout(TO, pbx_rtp.recv_from(&mut buf)).await.unwrap().unwrap();
+    let pkt2 = RtpPacket::parse(Bytes::copy_from_slice(&buf[..len2])).unwrap();
+
+    assert_eq!(pkt1.payload_type, 9, "must negotiate G.722 HD-Voice over PCMA/PCMU");
+    assert_eq!(pkt2.payload_type, 9);
+    assert_eq!(pkt1.payload.len(), 160);
+    assert_eq!(pkt2.payload.len(), 160);
+    assert_eq!(pkt2.sequence_number, pkt1.sequence_number.wrapping_add(1));
+    assert_eq!(
+        pkt2.timestamp.wrapping_sub(pkt1.timestamp),
+        160,
+        "G.722 RTP clock rate must be 8000 Hz (+160 per 20ms) per RFC 3551"
+    );
+
+    let hang_client = client.clone();
+    let hang = tokio::spawn(async move { hang_client.hangup(&call).await });
+    let (bye, bye_src) = recv_request(&pbx, "BYE").await;
+    pbx.send_to(&reply(&bye, 200, "OK", Some("swyxg722")).serialize(), bye_src).await.unwrap();
+    tokio::time::timeout(TO, hang).await.unwrap().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn outbound_call_negotiates_opus_fullband_when_available() {
+    if !crate::rtp::is_opus_available() {
+        return;
+    }
+
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let pbx_rtp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_rtp_port = pbx_rtp.local_addr().unwrap().port();
+
+    let (client, _events) = SipClient::new(config(pbx_port, free_udp_port())).await.unwrap();
+    let client = Arc::new(client);
+
+    let dial_client = client.clone();
+    let dial = tokio::spawn(async move { dial_client.dial_with_call_id("cid-opus-1", "102").await });
+
+    let (inv, src) = recv_request(&pbx, "INVITE").await;
+    let mut ok = reply(&inv, 200, "OK", Some("pbxopus"));
+    ok.set_header("Contact", &format!("<sip:102@127.0.0.1:{pbx_port}>"));
+    ok.set_header("Content-Type", "application/sdp");
+    // PBX selects Opus using dynamic PT 106
+    ok.body = format!(
+        "v=0\r\n\
+         o=- 1 1 IN IP4 127.0.0.1\r\n\
+         s=OpusPBX\r\n\
+         c=IN IP4 127.0.0.1\r\n\
+         t=0 0\r\n\
+         m=audio {pbx_rtp_port} RTP/AVP 106 9 8 102\r\n\
+         a=rtpmap:106 opus/48000/2\r\n\
+         a=fmtp:106 minptime=10;useinbandfec=1\r\n\
+         a=rtpmap:9 G722/8000\r\n\
+         a=rtpmap:8 PCMA/8000\r\n\
+         a=rtpmap:102 telephone-event/48000\r\n\
+         a=sendrecv\r\n"
+    )
+    .into_bytes();
+    pbx.send_to(&ok.serialize(), src).await.unwrap();
+
+    let (_ack, _) = recv_request(&pbx, "ACK").await;
+    let call = tokio::time::timeout(TO, dial).await.unwrap().unwrap().expect("dial failed");
+
+    let mut buf = vec![0u8; 2048];
+    let (len1, _) = tokio::time::timeout(TO, pbx_rtp.recv_from(&mut buf)).await.unwrap().unwrap();
+    let pkt1 = RtpPacket::parse(Bytes::copy_from_slice(&buf[..len1])).unwrap();
+    let (len2, _) = tokio::time::timeout(TO, pbx_rtp.recv_from(&mut buf)).await.unwrap().unwrap();
+    let pkt2 = RtpPacket::parse(Bytes::copy_from_slice(&buf[..len2])).unwrap();
+
+    assert_eq!(pkt1.payload_type, 106, "must use peer's dynamic Opus PT");
+    assert_eq!(pkt2.payload_type, 106);
+    assert!(!pkt1.payload.is_empty());
+    assert_eq!(pkt2.sequence_number, pkt1.sequence_number.wrapping_add(1));
+    assert_eq!(
+        pkt2.timestamp.wrapping_sub(pkt1.timestamp),
+        960,
+        "Opus RTP clock rate must be 48000 Hz (+960 per 20ms) per RFC 7587"
+    );
+
+    // Payload must decode cleanly with OpusDecoder to a 20 ms 48 kHz frame (960 samples)
+    let mut dec = crate::rtp::OpusDecoder::new().expect("OpusDecoder");
+    let decoded = dec.decode(&pkt1.payload).expect("valid Opus frame");
+    assert_eq!(decoded.len(), 960);
+
+    let hang_client = client.clone();
+    let hang = tokio::spawn(async move { hang_client.hangup(&call).await });
+    let (bye, bye_src) = recv_request(&pbx, "BYE").await;
+    pbx.send_to(&reply(&bye, 200, "OK", Some("pbxopus")).serialize(), bye_src).await.unwrap();
+    tokio::time::timeout(TO, hang).await.unwrap().unwrap().unwrap();
 }

@@ -114,10 +114,16 @@ mod tests {
     fn test_sdp_builder_and_parser() {
         let offer = SdpSession::build_offer("192.168.1.100", 12345);
         assert!(offer.contains("c=IN IP4 192.168.1.100"));
-        assert!(offer.contains("m=audio 12345 RTP/AVP 8 0 101"));
+        if crate::rtp::is_opus_available() {
+            assert!(offer.contains("m=audio 12345 RTP/AVP 111 9 8 0 101 102"));
+            assert!(offer.contains("a=rtpmap:111 opus/48000/2"));
+        } else {
+            assert!(offer.contains("m=audio 12345 RTP/AVP 9 8 0 101"));
+            assert!(!offer.contains("opus"));
+        }
+        assert!(offer.contains("a=rtpmap:9 G722/8000"));
         assert!(offer.contains("a=rtpmap:8 PCMA/8000"));
-        // Opus wird nicht angeboten, da kein Opus-Codec implementiert ist
-        assert!(!offer.contains("opus"));
+        assert!(offer.contains("a=rtpmap:0 PCMU/8000"));
         assert!(offer.contains("a=sendrecv"));
 
         let hold_offer = SdpSession::build_offer_with_direction(

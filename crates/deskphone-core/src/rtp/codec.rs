@@ -1,3 +1,84 @@
+/// Negotiated RTP audio codec (ordered by quality tier: Opus > G.722 > G.711).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioCodec {
+    /// Opus 48 kHz Fullband VoIP (RFC 7587, dynamic payload type, +960 timestamp / 20 ms)
+    Opus { payload_type: u8 },
+    /// ITU-T G.722 16 kHz Wideband HD-Voice (PT 9, RFC 3551 §4.5.2: 8 kHz RTP clock = +160 / 20 ms)
+    G722,
+    /// ITU-T G.711 A-law 8 kHz Narrowband (PT 8, +160 / 20 ms)
+    Pcma,
+    /// ITU-T G.711 µ-law 8 kHz Narrowband (PT 0, +160 / 20 ms)
+    Pcmu,
+}
+
+impl AudioCodec {
+    /// Constructs a static codec from a well-known RTP payload type (0, 8, 9).
+    pub fn from_static_pt(pt: u8) -> Option<Self> {
+        match pt {
+            9 => Some(Self::G722),
+            8 => Some(Self::Pcma),
+            0 => Some(Self::Pcmu),
+            _ => None,
+        }
+    }
+
+    /// Wire RTP payload type number
+    pub fn payload_type(self) -> u8 {
+        match self {
+            Self::Opus { payload_type } => payload_type,
+            Self::G722 => 9,
+            Self::Pcma => 8,
+            Self::Pcmu => 0,
+        }
+    }
+
+    /// Actual PCM audio sample rate in Hz (used by microphone capture & speaker playback)
+    pub fn audio_sample_rate(self) -> u32 {
+        match self {
+            Self::Opus { .. } => 48_000,
+            Self::G722 => 16_000,
+            Self::Pcma | Self::Pcmu => 8_000,
+        }
+    }
+
+    /// RTP header timestamp clock rate in Hz (G.722 uses 8,000 Hz per RFC 3551 §4.5.2)
+    pub fn rtp_clock_rate(self) -> u32 {
+        match self {
+            Self::Opus { .. } => 48_000,
+            Self::G722 | Self::Pcma | Self::Pcmu => 8_000,
+        }
+    }
+
+    /// Number of mono PCM `i16` samples in a single 20 ms audio frame
+    pub fn frame_samples(self) -> usize {
+        (self.audio_sample_rate() / 50) as usize
+    }
+
+    /// RTP timestamp increment for a single 20 ms frame
+    pub fn rtp_timestamp_step(self) -> u32 {
+        self.rtp_clock_rate() / 50
+    }
+
+    /// Quality tier used to prefer HD audio while preserving remote tie-break order (PCMA vs PCMU)
+    pub fn quality_tier(self) -> u8 {
+        match self {
+            Self::Opus { .. } => 3,
+            Self::G722 => 2,
+            Self::Pcma | Self::Pcmu => 1,
+        }
+    }
+
+    /// Human-readable codec name for logging
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Opus { .. } => "Opus 48 kHz HD",
+            Self::G722 => "G.722 16 kHz HD",
+            Self::Pcma => "G.711 A-law",
+            Self::Pcmu => "G.711 µ-law",
+        }
+    }
+}
+
 /// ITU-T G.711 A-law and Mu-law codec
 pub struct G711;
 
