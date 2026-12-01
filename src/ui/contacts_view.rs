@@ -183,7 +183,7 @@ where
             };
             row.set_tooltip_markup(Some(&tooltip_markup));
 
-            // Drag & Drop Ziel: Leitung / Gespräch direkt auf diesen Kontakt ziehen zum Weiterleiten
+            // Drag & drop target: drop a call line directly onto this contact to transfer
             crate::ui::attach_call_drop_target(
                 &row,
                 c.name.clone(),
@@ -191,7 +191,7 @@ where
                 on_transfer_pop.clone(),
             );
 
-            // Profilbild / Initialen-Avatar mit rundem Live-Status-Punkt (nur bei PBX mit Präsenz)
+            // Profile photo / initials avatar with round live-status badge (when PBX supports presence)
             let dot_presence = show_presence.then_some(c.presence);
             let (avatar, dot) = crate::ui::create_presence_avatar_with_dot(&c.name, dot_presence, 32);
             prefix_size_group.add_widget(&avatar);
@@ -261,7 +261,7 @@ where
             menu_box.set_margin_start(4);
             menu_box.set_margin_end(4);
 
-            // 0. Telefonat abgeben / umleiten (Direkt-Transfer ohne Modal)
+            // 0. Transfer / deflect call directly without a modal dialog
             let transfer_menu_btn = gtk::Button::new();
             transfer_menu_btn.add_css_class("flat");
             transfer_menu_btn.add_css_class("transfer-context-btn");
@@ -289,7 +289,7 @@ where
             });
             menu_box.append(&transfer_menu_btn);
 
-            // 1. Favorit toggeln (Kompakter Stern Icon-Button)
+            // 1. Toggle favorite (compact star icon button)
             let fav_btn = gtk::Button::from_icon_name(if is_fav { "starred-symbolic" } else { "non-starred-symbolic" });
             fav_btn.add_css_class("flat");
             fav_btn.add_css_class("circular");
@@ -379,7 +379,7 @@ where
 
             let mb_click = more_btn.clone();
             let right_click = gtk::GestureClick::new();
-            right_click.set_button(3); // Sekundäre Maustaste = Rechtsklick
+            right_click.set_button(3); // Secondary mouse button = right-click
             right_click.connect_pressed(move |gesture, _, _, _| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
                 mb_click.popup();
@@ -493,7 +493,7 @@ where
         lb_sm.invalidate_filter();
     });
 
-    // Pfeiltaste nach unten (Down Arrow): Sofort in das oberste sichtbare Suchergebnis springen
+    // Down Arrow: jump directly into the top visible search result
     let key_ctrl = gtk::EventControllerKey::new();
     let lb_key = list_box.clone();
     key_ctrl.connect_key_pressed(move |_, keyval, _, _| {

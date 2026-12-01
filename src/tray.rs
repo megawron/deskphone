@@ -50,12 +50,12 @@ impl DeskphoneTray {
         let tray = Self::new(tx, initial_presence);
         let handle = match tray.spawn() {
             Ok(h) => {
-                println!("[Deskphone] StatusNotifierItem / Tray Icon erfolgreich im System-Tray registriert.");
+                println!("[Deskphone] StatusNotifierItem / tray icon registered in system tray.");
                 Some(h)
             }
             Err(e) => {
                 eprintln!(
-                    "[Deskphone] Hinweis: StatusNotifierItem konnte nicht gestartet werden ({:?}).",
+                    "[Deskphone] Notice: failed to start StatusNotifierItem ({:?}).",
                     e
                 );
                 None

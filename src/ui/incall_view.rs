@@ -318,7 +318,7 @@ where
 
     // Avatar follows the caller: contact photo / initials for named contacts, calm neutral
     // circle for unknown phone numbers. Also drop the leading number from the details line
-    // when it has the same digits as the title (e.g. "+49 7164 14950-17" vs "+4971641495017").
+    // when it has the same digits as the title (e.g. "+49 30 23125-17" vs "+49302312517").
     let refresh_identity: Rc<dyn Fn()> = {
         let av = avatar.clone();
         let av_stack = avatar_stack.clone();

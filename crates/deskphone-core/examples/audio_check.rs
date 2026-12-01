@@ -4,10 +4,10 @@ use std::time::Duration;
 fn main() {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::new("info")).init();
     let Some(dev) = deskphone_core::rtp::AudioDeviceManager::try_init() else {
-        println!("Keine Audio-Hardware gefunden");
+        println!("No audio hardware found");
         return;
     };
-    // Wie der RTP-Sender: alle 20 ms einen 160-Sample-Frame abholen (2 s lang)
+    // Like the RTP sender: fetch one 160-sample frame every 20 ms for 2 seconds
     let start = std::time::Instant::now();
     let (mut ok, mut empty) = (0, 0);
     for i in 1..=100u32 {
@@ -15,5 +15,5 @@ fn main() {
         let target = start + Duration::from_millis(20 * i as u64);
         if let Some(d) = target.checked_duration_since(std::time::Instant::now()) { std::thread::sleep(d); }
     }
-    println!("Mikrofon: {} Frames mit Audio, {} leer (Vorpuffer) von 100 x 20 ms", ok, empty);
+    println!("Microphone: {} frames with audio, {} empty (pre-buffer) out of 100 x 20 ms", ok, empty);
 }

@@ -60,7 +60,7 @@ impl RtpPacket {
         let timestamp = raw.get_u32();
         let ssrc = raw.get_u32();
 
-        // CSRC-Liste, Header-Extension und Padding korrekt überspringen
+        // Skip CSRC list, header extension, and padding cleanly
         let csrc_count = (b0 & 0x0F) as usize;
         let has_extension = (b0 & 0x10) != 0;
         let has_padding = (b0 & 0x20) != 0;

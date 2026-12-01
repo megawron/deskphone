@@ -102,7 +102,7 @@ impl SipMessage {
             }
         }
 
-        // Deterministische, RFC-übliche Header-Reihenfolge (Via zuerst)
+        // Deterministic RFC-standard header ordering (Via first)
         const ORDER: [&str; 8] = [
             "via",
             "route",
@@ -183,14 +183,13 @@ impl SipMessage {
                 let name = expand_compact_header(&line[..colon_pos].trim().to_lowercase());
                 let val = line[colon_pos + 1..].trim().to_string();
                 match headers.get_mut(&name) {
-                    // RFC 3261 §7.3.1: Mehrfach-Header mit Listenwerten dürfen kommasepariert
-                    // zusammengefasst werden. Für Via/Route/Record-Route ist das zwingend nötig,
-                    // damit Antworten ALLE Via-Header zurückspiegeln.
+                    // RFC 3261 §7.3.1: multiple list-valued headers are combined with commas.
+                    // Required for Via/Route/Record-Route so responses echo ALL Via headers.
                     Some(existing) if is_list_header(&name) => {
                         existing.push_str(", ");
                         existing.push_str(&val);
                     }
-                    // Sonst gewinnt der erste Header (z. B. mehrere WWW-Authenticate)
+                    // Otherwise keep the first header (e.g. multiple WWW-Authenticate challenges)
                     Some(_) => {}
                     None => {
                         headers.insert(name, val);
@@ -199,7 +198,7 @@ impl SipMessage {
             }
         }
 
-        // Body anhand Content-Length begrenzen (UDP-Pakete können Padding enthalten)
+        // Truncate body to Content-Length (UDP packets may carry trailing padding)
         let mut body = body_section.to_vec();
         if let Some(len) = headers
             .get("content-length")

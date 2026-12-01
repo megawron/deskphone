@@ -99,8 +99,8 @@ impl RingtonePlayer {
         self.is_ringing.store(false, Ordering::SeqCst);
     }
 
-    /// Spielt einmalig einen extrem leisen Anklopfton (10 % Lautstärke) ab, damit ein laufendes
-    /// Gespräch niemals vom Klingelton übertönt wird.
+    /// Plays a subtle single call-waiting beep (10% volume) so an active call
+    /// is never drowned out by the full ringtone.
     fn play_call_waiting_beep(&self, device_id: &str) {
         let dev = device_id.trim().to_string();
         std::thread::spawn(move || {
@@ -150,7 +150,7 @@ impl RingtonePlayer {
 }
 
 /// Formats a caller label without repeating the phone number when name and number
-/// represent the same digits (e.g. `"+49 7164 14950-17"` and `"+4971641495017"`).
+/// represent the same digits (e.g. `"+49 30 23125-17"` and `"+49302312517"`).
 fn format_caller_display(name: &str, number: &str) -> String {
     let n = name.trim();
     let num = number.trim();
@@ -169,8 +169,8 @@ fn format_caller_display(name: &str, number: &str) -> String {
     }
 }
 
-/// Löst eine angerufene Nebenstelle / Zielnummer (z. B. bei Gruppen-Signalisierung) über das
-/// Telefonbuch bzw. die Kurzwahlen zum lesbaren Namen des angerufenen Kollegen auf.
+/// Resolves a called extension or target number (e.g. for group call signaling) against the
+/// phonebook or speed dials to obtain the called colleague's display name.
 pub fn resolve_called_colleague_name(
     target_num: &str,
     contacts: &[crate::models::Contact],
@@ -188,7 +188,7 @@ pub fn resolve_called_colleague_name(
         return None;
     }
 
-    // 1. Exakter Treffer im Telefonbuch (Durchwahl oder Rufnummer)
+    // 1. Exact match in phonebook (extension or phone number)
     if let Some(c) = contacts.iter().find(|c| {
         let ext = norm(&c.extension);
         let phone = norm(&c.phone);
@@ -200,7 +200,7 @@ pub fn resolve_called_colleague_name(
         }
     }
 
-    // 2. Durchwahl-Suffix-Treffer (z. B. Zielnummer mit Ortsvorwahl endet auf 3+ stellige Durchwahl)
+    // 2. Extension suffix match (e.g. full number with area code ending in a 3+ digit extension)
     if tgt.len() >= 3 {
         if let Some(c) = contacts.iter().find(|c| {
             let ext = norm(&c.extension);
@@ -215,7 +215,7 @@ pub fn resolve_called_colleague_name(
         }
     }
 
-    // 3. Fallback über Kurzwahlen / Favoriten
+    // 3. Fallback via speed dials / favorites
     if let Some(sd) = speed_dials.iter().find(|sd| {
         let num = norm(&sd.number);
         !num.is_empty() && (num == tgt || (num.len() >= 3 && tgt.ends_with(&num)))
@@ -314,7 +314,7 @@ impl MainWindow {
         let current_presence = Rc::new(RefCell::new(PresenceState::Available));
         let journal_entries = Rc::new(RefCell::new(store.journal.clone()));
 
-        // Kontakte & Kurzwahlen bereinigen (Duplikate in Kurzwahlen entfernen, Live-Präsenz nicht mit veraltetem sd.state überschreiben)
+        // Deduplicate contacts & speed dials (do not overwrite live presence with stale sd.state)
         let mut initial_contacts = store.contacts.clone();
         let mut seen_emp_ids = std::collections::HashSet::new();
         initial_contacts.retain(|c| {
@@ -324,7 +324,7 @@ impl MainWindow {
                 true
             }
         });
-        // Bereits zwischengespeicherte Profilbilder direkt vor dem ersten Rendern aus dem Disk-Cache laden
+        // Preload cached profile photos from disk before initial render
         for c in &initial_contacts {
             crate::ui::preload_cached_contact_photo(c);
         }
@@ -361,7 +361,7 @@ impl MainWindow {
         split_view.set_max_sidebar_width(235.0);
         split_view.set_sidebar_width_fraction(0.35);
 
-        // 2. Right Content Area: AdwToolbarView (flache HeaderBar mit automatischem Scroll-Schatten)
+        // 2. Right Content Area: AdwToolbarView (flat HeaderBar with automatic scroll shadow)
         let content_toolbar = adw::ToolbarView::new();
         let content_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content_toolbar.set_content(Some(&content_box));
@@ -438,7 +438,7 @@ impl MainWindow {
         });
         content_box.append(&conn_banner);
 
-        // 2b. In-App Call Signalisierungs-Banner (minimalistisches Libadwaita-Layout ohne Überlauf)
+        // 2b. In-App Call Signaling Banner (minimal Libadwaita layout without overflow)
         let call_banner = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         call_banner.add_css_class("incoming-call-banner");
         call_banner.set_visible(false);
@@ -673,7 +673,7 @@ impl MainWindow {
                 }
             }
 
-            // In mobiler / schmaler Ansicht automatisch zur Inhaltsseite wechseln
+            // Switch to content page automatically in compact / mobile views
             sv_select.set_show_content(true);
 
             match page {
@@ -955,7 +955,7 @@ impl MainWindow {
 
         content_header.pack_end(&conn_spinner);
 
-        // Kompaktes DTMF-Tastenfeld-Popover für die untere Anrufleiste in der Sidebar
+        // Compact DTMF keypad popover for the docked sidebar call bar
         let dtmf_popover = gtk::Popover::new();
         dtmf_popover.set_parent(&sidebar_comps.docked_dtmf_btn);
         let dtmf_pop_grid = gtk::Grid::new();
@@ -997,7 +997,7 @@ impl MainWindow {
         let gnome_contacts_sync_holder: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> = Rc::new(RefCell::new(None));
         let reconnect_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
-        // GNOME HIG Menü-Aktionen: win.preferences, win.about und win.quit
+        // GNOME HIG menu actions: win.preferences, win.about, and win.quit
         let act_pref = gtk::gio::SimpleAction::new("preferences", None);
         let win_set = window.clone();
         let br_set = bridge.clone();
@@ -1223,7 +1223,7 @@ impl MainWindow {
         // Zero-Config Onboarding: the AdwBanner directly provides a non-blocking "Preferences" button
         // instead of popping up a blocking modal dialog on first launch.
 
-        // Wire Swap Action (Makeln zwischen Leitung 1 & Leitung 2)
+        // Wire Swap Action (switch between Line 1 & Line 2)
         let s_caller = sidebar_comps.docked_caller_label.clone();
         let s_timer = sidebar_comps.docked_timer_label.clone();
         let s_held_box = sidebar_comps.docked_held_box.clone();
@@ -1334,7 +1334,7 @@ impl MainWindow {
             swap_c2();
         });
 
-        // Klick auf Leitung 2 in der Seitenleiste wechselt direkt zur gehaltenen Leitung (Makeln)
+        // Clicking Line 2 in the sidebar swaps directly to the held call
         let swap_line2_click = do_swap.clone();
         let hld_line2_check = held_call.clone();
         let line2_swap_gesture = gtk::GestureClick::new();
@@ -1414,7 +1414,7 @@ impl MainWindow {
                 ));
                 s_held_box_hang.set_visible(false);
 
-                // Leitung 1 active, Leitung 2 freed
+                // Line 1 active, Line 2 freed
                 s_chip1_hang.add_css_class("line-chip-active");
                 s_b1_hang.set_text(&crate::i18n::tr("Active"));
                 s_b1_hang.remove_css_class("dim-label");
@@ -1613,7 +1613,7 @@ impl MainWindow {
             }
         });
 
-        // Modal-freies Weiterleiten / Abgeben (über bestehende Views per Drag & Drop oder Rechtsklick)
+        // Modal-free call transfer / deflection (via drag & drop or actions menu on existing views)
         let eb_trans = engine_bridge.clone();
         let bridge_trans = bridge.clone();
         let act_trans = active_call.clone();
@@ -1667,7 +1667,7 @@ impl MainWindow {
             let cur_st = bridge_trans.load_or_init_data();
             let is_passive = cur_st.passive_mode;
 
-            // 0. Gehaltene Leitung 2 wurde per Drag & Drop auf Kontakt gezogen -> gehaltenes Gespräch übergeben
+            // 0. Held Line 2 was dragged onto a contact -> transfer held call
             if dropped_tag == "CALL_TRANSFER_HELD" {
                 let held_cid = hld_trans.borrow().as_ref().map(|h| h.id.clone());
                 if let Some(hcid) = held_cid {
@@ -1712,7 +1712,7 @@ impl MainWindow {
                 }
             }
 
-            // 1. Eingehender Anruf klingelt gerade -> Sofort umleiten (Deflect / Blind Transfer)
+            // 1. Incoming call is ringing -> deflect immediately (Deflect / Blind Transfer)
             let incoming_cid = in_cid_trans.borrow().clone();
             if !incoming_cid.is_empty() && act_trans.borrow().is_none() {
                 ring_trans.stop();
@@ -1757,7 +1757,7 @@ impl MainWindow {
                 return;
             }
 
-            // 2. Aktives Gespräch läuft -> Direkt übergeben (Blind Transfer RFC 3515)
+            // 2. Active call in progress -> transfer directly (Blind Transfer RFC 3515)
             let active_cid = act_trans.borrow().as_ref().map(|c| c.id.clone());
             if let Some(cid) = active_cid {
                 if is_passive {
@@ -1808,7 +1808,7 @@ impl MainWindow {
         });
         *transfer_call_holder.borrow_mut() = Some(transfer_call.clone());
 
-        // Zusammenschalten bei Rückfrage / Makeln (Echter RFC 3891 Attended Transfer: Leitung 2 ↔ Leitung 1)
+        // Merge calls during consultation (RFC 3891 Attended Transfer: Line 2 <-> Line 1)
         let connect_two_calls = {
             let act_c = active_call.clone();
             let hld_c = held_call.clone();
@@ -1886,7 +1886,7 @@ impl MainWindow {
             conn_held2();
         });
 
-        // Leitung 1 auf Leitung 2 (oder Leitung 2 auf Leitung 1) ziehen -> beide Gespräche verbinden
+        // Dragging Line 1 onto Line 2 (or vice versa) merges both calls
         let conn_drop1 = connect_two_calls.clone();
         crate::ui::attach_line_connect_drop_target(
             &sidebar_comps.line1_chip,
@@ -1900,7 +1900,7 @@ impl MainWindow {
             move || conn_drop2(),
         );
 
-        // Klick auf Weiterleiten-Button in InCall-Ansicht: Kein Modal, sondern bestehendes Telefonbuch nutzen
+        // Clicking Transfer in the in-call view: use the existing Contacts view instead of a modal
         let hld_check = held_call.clone();
         let conn_held3 = connect_two_calls.clone();
         let on_sel_trans = on_select.clone();
@@ -1959,8 +1959,7 @@ impl MainWindow {
         answer_btn.connect_clicked(move |_| {
             ring_ans.stop();
             let cid = in_cid_ans.borrow().clone();
-            // Angenommener Ruf ist kein "klingelnder" Ruf mehr (verhindert falsche
-            // "Verpasster Anruf"-Meldung, wenn das Gespräch später endet)
+            // Answered call is no longer ringing (prevents false "Missed call" toast on hangup)
             in_cid_ans.borrow_mut().clear();
             let name = in_name_ans.borrow().clone();
             let num = in_num_ans.borrow().clone();
@@ -1971,7 +1970,7 @@ impl MainWindow {
 
             let disp_name = if !name.is_empty() { name.clone() } else { num.clone() };
 
-            // Wenn bereits ein Gespräch auf Leitung 1 aktiv ist -> auf Leitung 2 parken (Halten)
+            // If a call is already active on Line 1, park it on Line 2 (hold)
             let mut prev_to_hold: Option<String> = None;
             {
                 let mut act = act_ans.borrow_mut();
@@ -2167,11 +2166,11 @@ impl MainWindow {
             let cur_st = bridge_trig.load_or_init_data();
             let is_passive = cur_st.passive_mode;
 
-            // Call-ID vorab erzeugen: alle Engine-Events (Klingeln, Verbunden, Beendet)
-            // tragen dieselbe ID, Auflegen während des Klingelns bricht den Ruf ab (CANCEL).
+            // Pre-allocate Call-ID: all engine events (Ringing, Connected, Ended) share this ID,
+            // and hanging up while ringing sends CANCEL.
             let call_id = crate::engine_bridge::EngineBridge::new_call_id();
 
-            // Falls bereits ein aktives Gespräch auf Leitung 1 läuft, dieses im SIP-Stack halten (Rückfrage / Zweitanruf)
+            // If an active call is already on Line 1, place it on hold first (second call / consultation)
             let prev_to_hold = active_c_trig
                 .borrow()
                 .as_ref()
@@ -2179,9 +2178,9 @@ impl MainWindow {
                 .map(|p| p.id.clone());
 
             if is_passive {
-                let toast = adw::Toast::new(&format!(
-                    "Passiver Modus aktiv: Anruf an {} ({}) simuliert (kein PBX-Netzwerkverkehr)",
-                    name, number
+                let toast = adw::Toast::new(&crate::i18n::trf(
+                    "Passive mode active: call to {name} ({number}) simulated (no PBX traffic)",
+                    &[("name", &name), ("number", &number)],
                 ));
                 toast.set_timeout(3);
                 toast_trig.add_toast(toast);
@@ -2198,7 +2197,12 @@ impl MainWindow {
                     }
                     eb.set_mute(false).await;
                     if let Err(e) = eb.dial(&cid_dial, &num_dial).await {
-                        let toast = adw::Toast::new(&format!("Rufaufbau fehlgeschlagen: {}", e));
+                        let localized_err =
+                            crate::engine_bridge::localize_error_message(&e.to_string());
+                        let toast = adw::Toast::new(&crate::i18n::trf(
+                            "Call failed: {error}",
+                            &[("error", &localized_err)],
+                        ));
                         toast.set_timeout(4);
                         toast_dial.add_toast(toast);
                         let still_active = act_dial
@@ -2227,7 +2231,7 @@ impl MainWindow {
                     s_held_lbl_trig.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
                     s_held_box_trig.set_visible(true);
 
-                    // Previous call moves to Leitung 2 (on hold)
+                    // Previous call moves to Line 2 (on hold)
                     s_b2_trig.set_text(&crate::i18n::tr("On Hold"));
                     s_i2_trig.set_icon_name(Some("audio-volume-high-symbolic"));
                     s_vol2_trig.set_visible(true);
@@ -2396,17 +2400,27 @@ impl MainWindow {
             lc_for_sidebar(contact);
         }));
 
-        // 5.1 Page: Rufjournal (mit Rückruf- und Chat-Button)
+        // 5.1 Page: Call Journal (with callback and chat actions)
         let launch_for_journal = launch_chat.clone();
         let contacts_for_journal = contacts_list.clone();
 
         let save_speed_dials = {
             let br_sd = bridge.clone();
             let sd_ref = speed_dials.clone();
+            let eb_sd = engine_bridge.clone();
             Rc::new(move || {
+                let current_sds = sd_ref.borrow().clone();
                 let mut st = br_sd.load_or_init_data();
-                st.speed_dials = sd_ref.borrow().clone();
+                st.speed_dials = current_sds.clone();
                 br_sd.save_data(&st);
+                if !is_demo && !eb_sd.capabilities().pbx_presence {
+                    let targets: Vec<String> = current_sds
+                        .iter()
+                        .map(|sd| sd.number.clone())
+                        .filter(|n| !n.trim().is_empty())
+                        .collect();
+                    eb_sd.sync_blf_subscriptions(targets);
+                }
             })
         };
 
@@ -2467,7 +2481,7 @@ impl MainWindow {
         journal_view_comps.search_bar.set_key_capture_widget(Some(&window));
         content_stack.add_named(&journal_view_comps.container, Some("journal"));
 
-        // 5.2 Page: Telefonbuch
+        // 5.2 Page: Contacts
         let launch_for_contacts = launch_chat.clone();
         let j_rel_cb = journal_reload_holder.clone();
         let s_hk_rel2 = sidebar_reload_hotkeys_holder.clone();
@@ -2686,7 +2700,7 @@ impl MainWindow {
         split_view.set_hexpand(true);
         split_view.set_vexpand(true);
 
-        // 7. Live 1-Second Timer Tick (aktive Leitung 1 & gehaltene Leitung 2)
+        // 7. Live 1-Second Timer Tick (active Line 1 & held Line 2)
         let timer_lbl_i = incall_comps.timer_label.clone();
         let timer_lbl_s = sidebar_comps.docked_timer_label.clone();
         let held_lbl_i_tick = incall_comps.held_pill_label.clone();
@@ -2896,7 +2910,7 @@ impl MainWindow {
             window.connect_maximized_notify(move |w| s3(w));
         }
 
-        // Application Window Close Request (unterstützt optionalen Hintergrundmodus)
+        // Application Window Close Request (supports optional background mode)
         let ring_close = ringtone_player.clone();
         let bridge_close = bridge.clone();
         let fq_close = force_quit.clone();
@@ -2905,17 +2919,17 @@ impl MainWindow {
             save_close(w);
             if !fq_close.get() && bridge_close.load_or_init_data().background_on_close {
                 w.set_visible(false);
-                println!("[Deskphone] Fenster ausgeblendet (Hintergrundmodus aktiv).");
+                println!("[Deskphone] Window hidden (background mode enabled).");
                 return glib::Propagation::Stop;
             }
             ring_close.stop();
-            println!("[Deskphone] Beende native Deskphone-Anwendung...");
+            println!("[Deskphone] Closing Deskphone application...");
             glib::Propagation::Proceed
         });
 
         let badge_journal = sidebar_comps.journal_badge.clone();
 
-        // Calculate initial missed badge (nur tatsächlich ungesehene verpasste Anrufe zählen)
+        // Calculate initial missed badge (count only genuinely unseen missed calls)
         let initial_missed = journal_entries
             .borrow()
             .iter()
@@ -2928,7 +2942,7 @@ impl MainWindow {
             badge_journal.set_visible(false);
         }
 
-        // Nach 2 Sekunden auf dem Rufjournal: Ungesehene Anrufe als gesehen markieren & Badge ausblenden
+        // After 2 seconds on the Call Journal: mark unseen calls as seen & hide badge
         let j_timer = journal_view_comps.mark_all_seen.clone();
         let b_timer = badge_journal.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(2), move || {
@@ -2960,12 +2974,7 @@ impl MainWindow {
                 spinner_rc.set_visible(true);
                 spinner_rc.start();
                 eb_rc.connect(
-                    latest.provider,
-                    latest.server_ip,
-                    latest.sip_port,
-                    latest.sip_realm,
-                    latest.user_name,
-                    latest.password,
+                    crate::engine_bridge::ConnectionSettings::from_store(&latest),
                     tx_rc.clone(),
                 );
             }));
@@ -2977,12 +2986,7 @@ impl MainWindow {
             );
             if !is_unconfigured {
                 engine_bridge.connect(
-                    store.provider,
-                    store.server_ip.clone(),
-                    store.sip_port,
-                    store.sip_realm.clone(),
-                    store.user_name.clone(),
-                    store.password.clone(),
+                    crate::engine_bridge::ConnectionSettings::from_store(&store),
                     engine_tx.clone(),
                 );
             }
@@ -3295,7 +3299,7 @@ impl MainWindow {
                                         structure_changed = true;
                                     }
                                 } else {
-                                    // Statische Telefonbuch-Einträge (pb-*) dürfen niemals echte Swyx-Mitarbeiter oder deren Live-Präsenz überschreiben
+                                    // Static phonebook entries (pb-*) must never overwrite live Swyx employees or their presence
                                     let matches_employee = !nc.extension.is_empty()
                                         && current.iter().any(|c| c.id.starts_with("swyx-") && c.extension == nc.extension);
                                     if matches_employee {
@@ -3325,7 +3329,7 @@ impl MainWindow {
                                 current.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                                 *c_list.borrow_mut() = current.clone();
 
-                                // Auch SpeedDial-Zustände aktuell halten, damit Neustarts keinen veralteten Status zeigen
+                                // Keep SpeedDial states synced so restarts do not display stale presence
                                 {
                                     let mut sds = sd_sync.borrow_mut();
                                     for sd in sds.iter_mut() {
@@ -3361,7 +3365,7 @@ impl MainWindow {
                                 }
                                 sb_sens();
 
-                                // Offene Chat-Fenster ebenfalls live aktualisieren
+                                // Live-update open chat windows as well
                                 let wins = chat_wins.borrow();
                                 for c in &current {
                                     let ext_key = if !c.extension.trim().is_empty() {
@@ -3375,7 +3379,7 @@ impl MainWindow {
                                 }
                             }
 
-                            // Fehlende Swyx-Profilbilder (Bitmap.FileId) asynchron im Hintergrund nachladen & cachen
+                            // Asynchronously fetch and cache missing Swyx profile photos (Bitmap.FileId) in background
                             let mut pending_avatars: Vec<(crate::models::Contact, String)> = Vec::new();
                             let mut preloaded_any = false;
                             for c in &current {
@@ -3411,7 +3415,7 @@ impl MainWindow {
                                     }
                                     if downloaded > 0 {
                                         println!(
-                                            "[Deskphone] {} Kollegen-Profilbild(er) vom Swyx-Server geladen.",
+                                            "[Deskphone] Loaded {} colleague avatar(s) from Swyx server.",
                                             downloaded
                                         );
                                         c_rel_av();
@@ -3420,10 +3424,10 @@ impl MainWindow {
                                 });
                             }
 
-                            // Signalisierung von Gruppenkollegen / Heranholen (Call Pickup)
+                            // Group colleague call pickup banner signaling
                             let own_ext = bridge.load_or_init_data().extension;
                             let sds_now = sd_sync.borrow();
-                            // Priorisiere Kollegen aus der eigenen Kurzwahl / Abteilung
+                            // Prioritize colleagues from speed dials / favorites
                             let ringing_fav = sds_now.iter().find_map(|sd| {
                                 current.iter().find(|c| {
                                     c.presence == crate::models::PresenceState::Ringing
@@ -3527,6 +3531,14 @@ impl MainWindow {
         let i_timer_eng = incall_comps.timer_label.clone();
         let s_timer_eng = sidebar_comps.docked_timer_label.clone();
         let apply_caps_eng = apply_provider_caps.clone();
+        let hk_pres_eng = sidebar_comps.refresh_hotkeys_presence.clone();
+        let c_pres_eng = contacts_view_comps.refresh_presence.clone();
+        let j_pres_eng = journal_view_comps.refresh_presence.clone();
+        let p_av_eng = pickup_avatar.clone();
+        let p_name_eng = pickup_name.clone();
+        let p_details_eng = pickup_details.clone();
+        let p_ext_eng = current_pickup_ext.clone();
+        let p_cname_eng = current_pickup_name.clone();
 
         glib::spawn_future_local(async move {
             while let Ok(event) = engine_rx.recv().await {
@@ -3602,6 +3614,24 @@ impl MainWindow {
                                 do_sync_vm_loop();
                             }
 
+                            // Subscribe standard SIP RFC 4235 BLF for speed dials on non-Swyx providers
+                            if !resolved_caps.pbx_presence {
+                                let blf_targets: Vec<String> = {
+                                    let mut sds = speed_dials_eng.borrow_mut();
+                                    for sd in sds.iter_mut() {
+                                        sd.state = 0;
+                                    }
+                                    sds.iter()
+                                        .map(|sd| sd.number.clone())
+                                        .filter(|n| !n.trim().is_empty())
+                                        .collect()
+                                };
+                                (hk_pres_eng)();
+                                if !blf_targets.is_empty() {
+                                    eb_own_eng.sync_blf_subscriptions(blf_targets);
+                                }
+                            }
+
                             // Fetch own profile picture from server (only for providers supporting server avatars)
                             if resolved_caps.server_avatar {
                                 let eb_own_av = eb_own_eng.clone();
@@ -3645,7 +3675,10 @@ impl MainWindow {
                                 conn_banner_eng.remove_css_class("conn-banner-connecting");
                                 conn_banner_eng.remove_css_class("conn-banner-success");
                                 conn_banner_eng.add_css_class("conn-banner-warning");
-                                let clean_msg = message.trim_start_matches("Warnung: ").trim_start_matches("⚠️ ");
+                                let clean_msg = message
+                                    .trim_start_matches("Warning: ")
+                                    .trim_start_matches("Warnung: ")
+                                    .trim_start_matches("⚠️ ");
                                 conn_banner_eng.set_title(clean_msg);
                                 conn_banner_eng.set_revealed(true);
                                 conn_spinner_eng.stop();
@@ -3767,7 +3800,7 @@ impl MainWindow {
                         };
 
                         let (notif_title, notif_body) = if let Some(ref colleague_name) = matched_colleague {
-                            // Ruf geht an einen konkreten Kollegen aus derselben Gruppe -> kompakt & klar anzeigen
+                            // Call is targeting a specific colleague in the same group -> show clearly & concisely
                             let detail_txt = if in_active_call {
                                 crate::i18n::trf(
                                     "For {name} ({target}) • Call waiting",
@@ -3847,9 +3880,9 @@ impl MainWindow {
                         b_banner_eng.set_visible(true);
                         sv_eng.set_show_content(true);
 
-                        // Klingelton-Steuerung: Während eines laufenden Gesprächs NIEMALS laut klingeln!
-                        // - Gruppen-/Kollegenruf während Telefonat: komplett stumm (nur Benachrichtigung)
-                        // - Direkter Zweitanruf (Anklopfen): einmaliger extrem leiser Hinweiston (10 %)
+                        // Ringtone control: NEVER ring loudly during an active call!
+                        // - Group / colleague call while on a call: silent (notification only)
+                        // - Direct second incoming call (call waiting): single quiet alert tone (10%)
                         let ring_dev = st_in.audio_ring_device;
                         if in_active_call {
                             if matched_colleague.is_none() && !is_group_call {
@@ -3892,7 +3925,7 @@ impl MainWindow {
                         p_rev_eng.set_reveal_child(false);
                         app_eng.withdraw_notification("incoming-call");
 
-                        // Gesprächsdauer ab Annahme zählen
+                        // Start counting call duration once answered
                         let ext = {
                             let mut act = act_eng.borrow_mut();
                             match act.as_mut() {
@@ -3923,8 +3956,8 @@ impl MainWindow {
                         }
                     }
                     SoftphoneEvent::CallEnded { call_id, reason } => {
-                        // Klingel-Banner nur schließen, wenn genau dieser (oder kein) Ruf klingelt -
-                        // ein endendes Gespräch darf einen parallel klingelnden Ruf nicht verstecken.
+                        // Only dismiss the ringing banner if this exact call (or none) was ringing -
+                        // an ending call must never hide a parallel ringing call.
                         let ringing_cid = in_cid_eng.borrow().clone();
                         if ringing_cid.is_empty() || ringing_cid == call_id {
                             ring_eng.stop();
@@ -4082,6 +4115,90 @@ impl MainWindow {
                         notif.set_icon(&gtk::gio::ThemedIcon::new("user-available-symbolic"));
                         notif.set_default_action("app.show-window");
                         app_eng.send_notification(Some("incoming-chat"), &notif);
+                    }
+                    SoftphoneEvent::BlfUpdate {
+                        extension,
+                        status,
+                        remote_caller,
+                    } => {
+                        let new_pres = match status.as_str() {
+                            "Available" => PresenceState::Available,
+                            "Busy" => PresenceState::Busy,
+                            "Ringing" => PresenceState::Ringing,
+                            "Away" => PresenceState::Away,
+                            _ => PresenceState::LoggedOut,
+                        };
+                        let new_sd_state = match new_pres {
+                            PresenceState::LoggedOut => 0,
+                            other => other.to_swyx_clmgr_state(),
+                        };
+
+                        let mut colleague_name: Option<String> = None;
+                        {
+                            let mut sds = speed_dials_eng.borrow_mut();
+                            for sd in sds.iter_mut() {
+                                if sd.number.trim() == extension.trim() {
+                                    sd.state = new_sd_state;
+                                    if colleague_name.is_none() && !sd.name.trim().is_empty() {
+                                        colleague_name = Some(sd.name.clone());
+                                    }
+                                }
+                            }
+                        }
+                        {
+                            let mut contacts = contacts_eng.borrow_mut();
+                            for c in contacts.iter_mut() {
+                                if c.extension.trim() == extension.trim()
+                                    || c.phone.trim() == extension.trim()
+                                {
+                                    c.presence = new_pres;
+                                    if colleague_name.is_none() && !c.name.trim().is_empty() {
+                                        colleague_name = Some(c.name.clone());
+                                    }
+                                }
+                            }
+                        }
+
+                        (hk_pres_eng)();
+                        (c_pres_eng)();
+                        (j_pres_eng)();
+
+                        // Show 1-click Call Pickup banner when a monitored colleague rings via RFC 4235 BLF
+                        let own_ext = registered_account_eng.borrow().clone();
+                        if new_pres == PresenceState::Ringing
+                            && !extension.is_empty()
+                            && extension != own_ext
+                        {
+                            let display_colleague = colleague_name
+                                .as_deref()
+                                .map(crate::ui::sidebar::format_hotkey_display_name)
+                                .unwrap_or_else(|| extension.clone());
+                            let short_name = crate::ui::clean_name_for_avatar(&display_colleague);
+                            p_av_eng.set_text(Some(&short_name));
+                            p_av_eng.set_custom_image(
+                                crate::ui::get_contact_photo(&display_colleague)
+                                    .or_else(|| crate::ui::get_contact_photo(&extension))
+                                    .as_ref(),
+                            );
+                            p_name_eng.set_text(&display_colleague);
+                            let caller_suffix = remote_caller
+                                .as_deref()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(|s| format!(" • {}", s))
+                                .unwrap_or_default();
+                            p_details_eng.set_text(&crate::i18n::trf(
+                                "Ringing on {extension}{department}",
+                                &[("extension", &extension), ("department", &caller_suffix)],
+                            ));
+                            *p_ext_eng.borrow_mut() = extension.clone();
+                            *p_cname_eng.borrow_mut() = display_colleague;
+                            p_rev_eng.set_reveal_child(true);
+                        } else if p_rev_eng.reveals_child() && *p_ext_eng.borrow() == extension {
+                            p_rev_eng.set_reveal_child(false);
+                            p_ext_eng.borrow_mut().clear();
+                            p_cname_eng.borrow_mut().clear();
+                        }
                     }
                     _ => {}
                 }

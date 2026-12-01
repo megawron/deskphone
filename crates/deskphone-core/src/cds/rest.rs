@@ -391,7 +391,7 @@ impl SwyxRestClient {
                     if !num.is_empty() {
                         entries.push(PhonebookEntry {
                             id: Some(format!("pb-{}-{}", idx, num)),
-                            name: item.name.unwrap_or_else(|| "Unbekannt".into()),
+                            name: item.name.unwrap_or_else(|| "Unknown".into()),
                             number: num.clone(),
                             extension: Some(num),
                             department: item.description,
@@ -428,7 +428,7 @@ impl SwyxRestClient {
         let mut entries = Vec::with_capacity(raw_employees.len());
 
         for emp in raw_employees {
-            let name = emp.name.unwrap_or_else(|| "Unbekannt".into());
+            let name = emp.name.unwrap_or_else(|| "Unknown".into());
             let mut internal_ext = None;
             let mut public_num = None;
 

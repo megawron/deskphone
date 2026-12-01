@@ -17,7 +17,7 @@ use deskphone_core::sip::{DigestAuth, SipMessage};
 use tokio::net::UdpSocket;
 
 fn mask(s: &str) -> String {
-    format!("<{} Zeichen>", s.chars().count())
+    format!("<{} chars>", s.chars().count())
 }
 
 #[tokio::main]
@@ -28,21 +28,21 @@ async fn main() -> Result<()> {
     let server = data["server_ip"].as_str().unwrap_or_default().to_string();
     let user = data["user_name"].as_str().unwrap_or_default().to_string();
     let password = data["password"].as_str().unwrap_or_default().to_string();
-    println!("Server={server} User={user} Passwort={}", mask(&password));
+    println!("Server={server} User={user} Password={}", mask(&password));
 
-    // --- 1. CDS Login (identisch zu SwyxProvider::connect) ---
+    // --- 1. CDS Login (identical to SwyxProvider::connect) ---
     let rest = SwyxRestClient::new(server.clone(), 9100);
     let (sip_user, sip_pass, realm) = match rest.login(&user, &password).await {
         Ok(auth) => {
-            println!("REST-Login OK (UserID {})", auth.user_id);
+            println!("REST login OK (UserID {})", auth.user_id);
             let sip_realm = rest.get_sip_realm().await.unwrap_or_else(|| server.clone());
             let numbers = rest.get_numbers(auth.user_id, &auth.access_token).await.unwrap_or_default();
-            println!("Nummern: {:?}, SIP-Realm: {sip_realm}", numbers.iter().map(|n| n.internal_number.clone()).collect::<Vec<_>>());
+            println!("Numbers: {:?}, SIP realm: {sip_realm}", numbers.iter().map(|n| n.internal_number.clone()).collect::<Vec<_>>());
             match rest.get_sip_register_token(auth.user_id, &auth.access_token).await {
                 Ok(tok) => {
                     let psk_utf8 = String::from_utf8(tok.preshared_key.clone());
                     println!(
-                        "SIP-Register-Token: id={} psk_len={} psk_is_utf8={}",
+                        "SIP register token: id={} psk_len={} psk_is_utf8={}",
                         tok.sip_register_id,
                         tok.preshared_key.len(),
                         psk_utf8.is_ok()
@@ -55,13 +55,13 @@ async fn main() -> Result<()> {
                     (sip_user, psk_utf8.unwrap_or(password.clone()), sip_realm)
                 }
                 Err(e) => {
-                    println!("SIP-Register-Token nicht verfügbar: {e}");
+                    println!("SIP register token unavailable: {e}");
                     (user.clone(), password.clone(), sip_realm)
                 }
             }
         }
         Err(e) => {
-            println!("REST-Login fehlgeschlagen ({e}) -> SOAP");
+            println!("REST login failed ({e}) -> falling back to SOAP");
             let cds = CdsClient::new(server.clone(), 8094, false);
             let auth = cds.login(&user, &password).await?;
             let creds = cds.get_sip_credentials(auth.user_id, &user, &auth.access_token).await?;
@@ -77,7 +77,7 @@ async fn main() -> Result<()> {
             (u, creds.psk.unwrap_or(password.clone()), r)
         }
     };
-    println!("SIP-User={sip_user} Realm={realm} SIP-Passwort={}", mask(&sip_pass));
+    println!("SIP-User={sip_user} Realm={realm} SIP-Password={}", mask(&sip_pass));
 
     // --- 2. REGISTER ---
     let local_ip = deskphone_core::provider::network::get_local_ip_for(&server, 5060);
@@ -115,10 +115,10 @@ async fn main() -> Result<()> {
                 let mut buf = vec![0u8; 65535];
                 let (len, _) = tokio::time::timeout(Duration::from_secs(5), sock.recv_from(&mut buf))
                     .await
-                    .map_err(|_| anyhow!("Timeout - keine Antwort vom SIP-Server auf Port 5060"))??;
+                    .map_err(|_| anyhow!("Timeout - no response from SIP server on port 5060"))??;
                 let Ok(m) = SipMessage::parse(&buf[..len]) else { continue };
                 if let Some(method) = m.method() {
-                    println!("  (ignoriere eingehende Anfrage {method})");
+                    println!("  (ignoring incoming request {method})");
                     continue;
                 }
                 if m.call_id() != Some(call_id.as_str()) {
@@ -131,7 +131,7 @@ async fn main() -> Result<()> {
                 break m;
             };
             let code = resp.status_code().unwrap_or(0);
-            println!("REGISTER (Expires {expires}, Versuch {attempt}) -> {code}");
+            println!("REGISTER (Expires {expires}, attempt {attempt}) -> {code}");
             for h in ["www-authenticate", "proxy-authenticate", "contact", "expires", "server", "warning"] {
                 if let Some(v) = resp.get_header(h) {
                     println!("    {h}: {v}");
@@ -141,8 +141,8 @@ async fn main() -> Result<()> {
                 let ch = resp
                     .get_header("www-authenticate")
                     .or_else(|| resp.get_header("proxy-authenticate"))
-                    .ok_or_else(|| anyhow!("Challenge ohne Header"))?;
-                let (r, nonce, qop) = DigestAuth::parse_challenge(ch).ok_or_else(|| anyhow!("Challenge unlesbar"))?;
+                    .ok_or_else(|| anyhow!("Challenge missing authenticate header"))?;
+                let (r, nonce, qop) = DigestAuth::parse_challenge(ch).ok_or_else(|| anyhow!("Malformed challenge header"))?;
                 let uri = format!("sip:{realm}");
                 let cn = DigestAuth::generate_cnonce();
                 let digest =
@@ -163,6 +163,6 @@ async fn main() -> Result<()> {
             break;
         }
     }
-    println!("Fertig (Binding wieder entfernt).");
+    println!("Done (binding removed).");
     Ok(())
 }

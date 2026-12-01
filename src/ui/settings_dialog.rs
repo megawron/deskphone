@@ -300,7 +300,7 @@ pub fn open_settings_dialog(
         .build();
 
     let prov_auto_lbl = tr("Automatic");
-    let prov_sip_lbl = tr("Standard SIP (FRITZ!Box, Sipgate, …)");
+    let prov_sip_lbl = tr("Standard SIP (FRITZ!Box, Sipgate, 3CX, …)");
     let provider_labels = gtk::StringList::new(&[
         prov_auto_lbl.as_str(),
         prov_sip_lbl.as_str(),
@@ -311,6 +311,35 @@ pub fn open_settings_dialog(
         .title(&tr("Phone System"))
         .model(&provider_labels)
         .selected(current_store.provider.index())
+        .build();
+
+    let tr_auto_lbl = tr("Automatic");
+    let tr_tls_lbl = tr("TLS (Encrypted)");
+    let transport_labels = gtk::StringList::new(&[
+        tr_auto_lbl.as_str(),
+        "UDP",
+        "TCP",
+        tr_tls_lbl.as_str(),
+    ]);
+    let row_transport = adw::ComboRow::builder()
+        .title(&tr("Transport"))
+        .subtitle(&tr("Use TLS for encrypted signaling (DNS-SRV supported in Automatic mode)"))
+        .model(&transport_labels)
+        .selected(current_store.sip_transport.index())
+        .build();
+
+    let srtp_auto_lbl = tr("Automatic (when using TLS)");
+    let srtp_off_lbl = tr("Off");
+    let srtp_req_lbl = tr("Required");
+    let srtp_labels = gtk::StringList::new(&[
+        srtp_auto_lbl.as_str(),
+        srtp_off_lbl.as_str(),
+        srtp_req_lbl.as_str(),
+    ]);
+    let row_srtp = adw::ComboRow::builder()
+        .title(&tr("Call Encryption (SRTP)"))
+        .model(&srtp_labels)
+        .selected(current_store.srtp_mode.index())
         .build();
 
     let row_sip_port = adw::EntryRow::builder()
@@ -328,6 +357,23 @@ pub fn open_settings_dialog(
         ))
         .build();
 
+    let row_auth_user = adw::EntryRow::builder()
+        .title(&tr("Auth Username (optional)"))
+        .text(&current_store.auth_username)
+        .visible(current_store.provider != crate::swyx_bridge::ProviderKind::Swyx)
+        .build();
+
+    let row_outbound_proxy = adw::EntryRow::builder()
+        .title(&tr("Outbound Proxy (optional)"))
+        .text(&current_store.outbound_proxy)
+        .visible(current_store.provider != crate::swyx_bridge::ProviderKind::Swyx)
+        .build();
+
+    let row_stun_server = adw::EntryRow::builder()
+        .title(&tr("STUN Server (optional)"))
+        .text(&current_store.stun_server)
+        .build();
+
     let row_voicemail_number = adw::EntryRow::builder()
         .title(&tr("Voicemail Number (optional)"))
         .text(&current_store.voicemail_number)
@@ -335,12 +381,17 @@ pub fn open_settings_dialog(
 
     let advanced_expander = adw::ExpanderRow::builder()
         .title(&tr("Advanced"))
-        .subtitle(&tr("Phone system, SIP port, domain, and voicemail"))
+        .subtitle(&tr("Phone system, transport, encryption, NAT/STUN, and voicemail"))
         .expanded(false)
         .build();
     advanced_expander.add_row(&row_provider);
+    advanced_expander.add_row(&row_transport);
+    advanced_expander.add_row(&row_srtp);
     advanced_expander.add_row(&row_sip_port);
     advanced_expander.add_row(&row_sip_realm);
+    advanced_expander.add_row(&row_auth_user);
+    advanced_expander.add_row(&row_outbound_proxy);
+    advanced_expander.add_row(&row_stun_server);
     advanced_expander.add_row(&row_voicemail_number);
 
     conn_group.add(&row_server);
@@ -480,14 +531,19 @@ pub fn open_settings_dialog(
     general_group.add(&row_gnome_contacts);
     general_group.add(&row_background);
 
-    // Automatische Echtzeit-Speicherung bei jeder Änderung (GNOME / Libadwaita Standard)
+    // Save changes automatically in real time (GNOME / Libadwaita convention)
     let out_devs_save = output_devices.clone();
     let in_devs_save = input_devices.clone();
     let save_changes = {
         let prov_row = row_provider.clone();
+        let tr_row = row_transport.clone();
+        let srtp_row = row_srtp.clone();
         let prof_grp = profile_group.clone();
         let port_row = row_sip_port.clone();
         let realm_row = row_sip_realm.clone();
+        let auth_row = row_auth_user.clone();
+        let proxy_row = row_outbound_proxy.clone();
+        let stun_row = row_stun_server.clone();
         let vm_row = row_voicemail_number.clone();
         let s_row = row_server.clone();
         let u_row = row_user.clone();
@@ -505,20 +561,34 @@ pub fn open_settings_dialog(
 
         Rc::new(move || {
             let new_provider = crate::swyx_bridge::ProviderKind::from_index(prov_row.selected());
+            let new_transport = crate::swyx_bridge::SipTransportPref::from_index(tr_row.selected());
+            let new_srtp = crate::swyx_bridge::SrtpPref::from_index(srtp_row.selected());
+            let not_swyx = new_provider != crate::swyx_bridge::ProviderKind::Swyx;
+
             prof_grp.set_visible(
                 new_provider.supports_server_avatar()
                     || (new_provider == crate::swyx_bridge::ProviderKind::Auto
                         && eb_save.resolved_provider().supports_server_avatar()),
             );
-            port_row.set_visible(new_provider != crate::swyx_bridge::ProviderKind::Swyx);
+            port_row.set_visible(not_swyx);
             realm_row.set_visible(matches!(
                 new_provider,
                 crate::swyx_bridge::ProviderKind::Auto | crate::swyx_bridge::ProviderKind::GenericSip
             ));
+            auth_row.set_visible(not_swyx);
+            proxy_row.set_visible(not_swyx);
 
             let new_server = s_row.text().trim().to_string();
-            let new_port = port_row.text().trim().parse::<u16>().unwrap_or(5060);
+            let default_port = if new_transport == crate::swyx_bridge::SipTransportPref::Tls {
+                5061
+            } else {
+                5060
+            };
+            let new_port = port_row.text().trim().parse::<u16>().unwrap_or(default_port);
             let new_realm = realm_row.text().trim().to_string();
+            let new_auth_user = auth_row.text().trim().to_string();
+            let new_proxy = proxy_row.text().trim().to_string();
+            let new_stun = stun_row.text().trim().to_string();
             let new_vm = vm_row.text().trim().to_string();
             let new_user = u_row.text().trim().to_string();
             let new_pass = p_row.text().to_string();
@@ -552,8 +622,13 @@ pub fn open_settings_dialog(
             {
                 let mut store = store_save.borrow_mut();
                 store.provider = new_provider;
+                store.sip_transport = new_transport;
+                store.srtp_mode = new_srtp;
                 store.sip_port = new_port;
                 store.sip_realm = new_realm;
+                store.auth_username = new_auth_user;
+                store.outbound_proxy = new_proxy;
+                store.stun_server = new_stun;
                 store.voicemail_number = new_vm;
                 store.server_ip = new_server.clone();
                 store.user_name = new_user.clone();
@@ -591,6 +666,30 @@ pub fn open_settings_dialog(
     let sc_prov = save_changes.clone();
     row_provider.connect_selected_notify(move |_| sc_prov());
 
+    {
+        let sc_tr = save_changes.clone();
+        let port_for_tr = row_sip_port.clone();
+        row_transport.connect_selected_notify(move |row| {
+            let pref = crate::swyx_bridge::SipTransportPref::from_index(row.selected());
+            let cur_port = port_for_tr.text().trim().to_string();
+            if pref == crate::swyx_bridge::SipTransportPref::Tls && cur_port == "5060" {
+                port_for_tr.set_text("5061");
+            } else if matches!(
+                pref,
+                crate::swyx_bridge::SipTransportPref::Udp
+                    | crate::swyx_bridge::SipTransportPref::Tcp
+                    | crate::swyx_bridge::SipTransportPref::Auto
+            ) && cur_port == "5061"
+            {
+                port_for_tr.set_text("5060");
+            }
+            sc_tr();
+        });
+    }
+
+    let sc_srtp = save_changes.clone();
+    row_srtp.connect_selected_notify(move |_| sc_srtp());
+
     let sc1 = save_changes.clone();
     row_server.connect_changed(move |_| sc1());
 
@@ -599,6 +698,15 @@ pub fn open_settings_dialog(
 
     let sc_realm = save_changes.clone();
     row_sip_realm.connect_changed(move |_| sc_realm());
+
+    let sc_auth = save_changes.clone();
+    row_auth_user.connect_changed(move |_| sc_auth());
+
+    let sc_proxy = save_changes.clone();
+    row_outbound_proxy.connect_changed(move |_| sc_proxy());
+
+    let sc_stun = save_changes.clone();
+    row_stun_server.connect_changed(move |_| sc_stun());
 
     let sc_vm = save_changes.clone();
     row_voicemail_number.connect_changed(move |_| sc_vm());
@@ -629,9 +737,14 @@ pub fn open_settings_dialog(
 
     let initial_conn_sig = (
         current_store.provider,
+        current_store.sip_transport,
+        current_store.srtp_mode,
         current_store.server_ip.clone(),
         current_store.sip_port,
         current_store.sip_realm.clone(),
+        current_store.auth_username.clone(),
+        current_store.outbound_proxy.clone(),
+        current_store.stun_server.clone(),
         current_store.user_name.clone(),
         current_store.password.clone(),
     );
@@ -640,9 +753,14 @@ pub fn open_settings_dialog(
         let st = store_on_close.borrow();
         let current_sig = (
             st.provider,
+            st.sip_transport,
+            st.srtp_mode,
             st.server_ip.clone(),
             st.sip_port,
             st.sip_realm.clone(),
+            st.auth_username.clone(),
+            st.outbound_proxy.clone(),
+            st.stun_server.clone(),
             st.user_name.clone(),
             st.password.clone(),
         );

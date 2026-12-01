@@ -40,7 +40,7 @@
     background-color: transparent;
 }
 
-/* Status-Punkt Badge mit edlem Cutout (2px Trennlinie in Zeilenfarbe für perfekten Kontrast) */
+/* Status dot badge with crisp cutout (2px separator in row background color) */
 .presence-badge-dot {
     min-width: 10px;
     min-height: 10px;
@@ -60,7 +60,7 @@ headerbar .presence-badge-dot {
     border-color: var(--headerbar-bg-color);
 }
 
-/* Neutraler Avatar für reine Rufnummern ohne hinterlegten Namen (ruhiges neutrales Grau mit Person-Silhouette) */
+/* Neutral avatar for plain phone numbers without contact names */
 .avatar-neutral-number,
 avatar.avatar-neutral-number {
     background-image: none;
@@ -69,7 +69,7 @@ avatar.avatar-neutral-number {
     border-radius: 9999px;
 }
 
-/* Call Direction Icons (semantische Libadwaita-Farben für High-Contrast & Theme-Kompatibilität) */
+/* Call direction icons (semantic Libadwaita colors for High-Contrast & theme compatibility) */
 .icon-call-incoming {
     color: var(--success-color, #2ec27e);
 }
@@ -82,7 +82,7 @@ avatar.avatar-neutral-number {
     color: var(--error-color, #e01b24);
 }
 
-/* Favoriten-Stern: Helles, warmes Gold statt trübem Dunkelbraun/Ocker */
+/* Favorite star: warm gold rather than muted brown/ochre */
 .favorite-star-gold {
     color: #e5a50a;
 }
@@ -117,7 +117,7 @@ navigationsplitview.collapsed .sidebar-container,
     color: var(--window-fg-color);
 }
 
-/* Flache Libadwaita-HeaderBars ohne harte horizontale Trennlinie (AdwToolbarView-Ästhetik) */
+/* Flat Libadwaita HeaderBars without hard horizontal dividers (AdwToolbarView aesthetic) */
 .hotkeys-header,
 .sidebar-header,
 .content-header {
@@ -226,7 +226,7 @@ button.dialer-call-btn:disabled {
     box-shadow: none;
 }
 
-/* Blockade-Cursor wenn Telefonie-Backend noch initialisiert / nicht aktiv */
+/* Blocked cursor while telephony backend is still initializing or disconnected */
 .call-blocked .call-btn-full-green,
 .call-blocked .call-btn-full-green:hover,
 .call-blocked .call-btn-full-green:active,
@@ -658,7 +658,7 @@ button.call-btn-active-mute:hover,
     opacity: 1.0;
 }
 
-/* Filter Scroller & Compact Pills (Vollständig responsiv auf schmalen Displays) */
+/* Filter scroller & compact pills (fully responsive on narrow displays) */
 .filter-scroller {
     background: transparent;
 }
@@ -681,13 +681,13 @@ button.call-btn-active-mute:hover,
     min-width: 0;
 }
 
-/* Kompakte Zeilenränder für mobile / schmale Bildschirme */
+/* Compact row margins for mobile / narrow windows */
 .direct-list row {
     padding-left: 6px;
     padding-right: 6px;
 }
 
-/* Verbindungs-Banner (AdwBanner): Absolut sauber ohne Ränder oder Reststreifen */
+/* Connection banner (AdwBanner): flush layout with no stray borders or gaps */
 banner {
     background: transparent;
     background-color: transparent;
@@ -703,7 +703,7 @@ banner > revealer > widget {
     margin-top: -1px;
 }
 
-/* Nur die innere aufgeklappte Box wird dezent gefärbt, niemals der äußere Banner-Container */
+/* Tint only the inner revealed banner box, never the outer banner container */
 banner.conn-banner-connecting > revealer > widget {
     background-color: color-mix(in srgb, var(--accent-bg-color) 15%, transparent);
     border-bottom: 1px solid color-mix(in srgb, var(--accent-bg-color) 25%, transparent);
@@ -719,7 +719,7 @@ banner.conn-banner-warning > revealer > widget {
     border-bottom: 1px solid alpha(#e5a50a, 0.25);
 }
 
-/* Ausfahrbares Wähltastenfeld im nativen Libadwaita-Design (rahmenlos, weiche Flächen) */
+/* Expandable dialpad in native Libadwaita style (borderless, soft surfaces) */
 .sidebar-dialpad-key {
     background-color: color-mix(in srgb, var(--window-fg-color) 6%, transparent);
     border: none;
@@ -769,7 +769,7 @@ banner.conn-banner-warning > revealer > widget {
     background-color: color-mix(in srgb, var(--window-fg-color) 11%, transparent);
 }
 
-/* Ein-/Ausklappbare Kurzwahl-Leiste am linken Fensterrand (durchgehender Trennstrich von Kopf bis Fuß) */
+/* Collapsible speed-dial pane on the right edge of the window (full-height divider) */
 .hotkeys-sidebar {
     background-color: var(--sidebar-bg-color);
     border: none;
@@ -876,7 +876,7 @@ banner.conn-banner-warning > revealer > widget {
     color: var(--window-fg-color);
 }
 
-/* Dezentes Zieh-Symbol (⋮⋮) an den Leitungen für Drag & Drop Weiterleitung */
+/* Subtle drag handle (⋮⋮) on call lines for drag-and-drop transfer */
 .line-drag-grip {
     font-size: 0.72rem;
     letter-spacing: -1px;
@@ -896,7 +896,7 @@ banner.conn-banner-warning > revealer > widget {
     outline-offset: -1.5px;
 }
 
-/* Drag & Drop Ziel-Hervorhebung beim Ziehen einer Leitung / eines Telefonats auf Kontakt, Journal oder Hotkey */
+/* Drag-and-drop target highlight when dragging a call onto a contact, journal row, or speed dial */
 .drop-target-transfer,
 row.drop-target-transfer,
 button.drop-target-transfer {
@@ -906,7 +906,7 @@ button.drop-target-transfer {
     border-radius: 8px;
 }
 
-/* Rechtsklick-Kontextmenü: Telefonat abgeben Button */
+/* Context menu: Transfer Call button */
 .transfer-context-btn {
     border-radius: 9999px;
     padding: 4px 10px;

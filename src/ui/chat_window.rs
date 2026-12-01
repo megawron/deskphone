@@ -16,9 +16,8 @@ pub struct ChatWindowHandle {
     pub update_presence: Rc<dyn Fn(crate::models::PresenceState)>,
 }
 
-/// Öffnet ein eigenständiges, flüchtiges Swyx-Chat-Fenster für einen Kollegen (adw::Window, non-modal).
-/// Die Nachrichten leben NUR solange dieses Fenster existiert (analog SwyxIt!).
-/// Sobald das Fenster geschlossen wird, werden alle Nachrichten verworfen.
+/// Opens a standalone, ephemeral Swyx chat window for a colleague (adw::Window, non-modal).
+/// Messages exist only for the lifetime of this window; closing the window discards all messages.
 pub fn open_chat_window<FCall>(
     parent: &adw::ApplicationWindow,
     contact: &Contact,
@@ -30,7 +29,7 @@ where
 {
     let window = adw::Window::builder()
         .transient_for(parent)
-        .modal(false) // Non-modal: blockiert niemals Telefonate oder das Hauptfenster!
+        .modal(false) // Non-modal: never blocks phone calls or the main window
         .default_width(320)
         .default_height(380)
         .width_request(280)
@@ -40,19 +39,19 @@ where
         .destroy_with_parent(true)
         .build();
 
-    // Flüchtiger Nachrichtenspeicher, der exklusiv an diesen Fensterlebenszyklus gebunden ist
+    // Ephemeral message buffer tied strictly to this window's lifetime
     let messages: Rc<RefCell<Vec<ChatMessage>>> = Rc::new(RefCell::new(Vec::new()));
 
     let main_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     main_box.add_css_class("chat-main-container");
 
     // ==========================================
-    // 1. HeaderBar mit nativem Libadwaita Layout & Status
+    // 1. HeaderBar with native Libadwaita layout & status
     // ==========================================
     let header_bar = adw::HeaderBar::new();
     header_bar.add_css_class("chat-header-bar");
 
-    // Anruf-Button oben LINKS (pack_start)
+    // Call button at top-left (pack_start)
     let call_btn = gtk::Button::from_icon_name("call-start-symbolic");
     call_btn.add_css_class("flat");
     call_btn.add_css_class("chat-header-call-btn");
@@ -68,7 +67,7 @@ where
 
     header_bar.pack_start(&call_btn);
 
-    // Zentrierter Titel mit Avatar & Presence-Status
+    // Centered title with avatar & presence dot
     let title_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     title_box.set_valign(gtk::Align::Center);
     title_box.set_halign(gtk::Align::Center);
@@ -103,7 +102,7 @@ where
     main_box.append(&header_bar);
 
     // ==========================================
-    // 2. Nachrichten ScrolledWindow
+    // 2. Messages ScrolledWindow
     // ==========================================
     let msg_scroll = gtk::ScrolledWindow::new();
     msg_scroll.set_vexpand(true);
@@ -115,7 +114,7 @@ where
     let content_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content_box.set_vexpand(true);
 
-    // Minimalistischer Hinweis im Leerzustand
+    // Minimal empty-state hint
     let hint_card = gtk::Box::new(gtk::Orientation::Vertical, 6);
     hint_card.set_valign(gtk::Align::Center);
     hint_card.set_halign(gtk::Align::Center);
@@ -327,7 +326,7 @@ where
         r_msgs_recv(&msgs);
     });
 
-    // Esc-Taste schließt das Fenster sofort
+    // Close window immediately on Escape
     let key_controller = gtk::EventControllerKey::new();
     let win_esc = window.clone();
     key_controller.connect_key_pressed(move |_, keyval, _, _| {
