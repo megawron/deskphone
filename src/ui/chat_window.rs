@@ -262,7 +262,7 @@ where
 
         let msg = ChatMessage {
             id: format!("msg-{}", Local::now().timestamp_millis()),
-            sender: "Ich".into(),
+            sender: crate::i18n::tr("Me"),
             is_self: true,
             text: text.clone(),
             timestamp: Local::now(),
@@ -275,7 +275,7 @@ where
         }
 
         let eb = eb_send.clone();
-        let tgt = if !contact_id.is_empty() {
+        let tgt = if contact_id.starts_with("swyx-") {
             format!("{};id={}", target_number, contact_id)
         } else {
             target_number.clone()
@@ -286,12 +286,16 @@ where
 
         glib::spawn_future_local(async move {
             if let Err(err) = eb.send_chat_message(&tgt, &text).await {
+                let err_str = err.to_string();
                 let mut msgs = msgs_err.borrow_mut();
                 msgs.push(ChatMessage {
                     id: format!("sys-{}", Local::now().timestamp_millis()),
                     sender: "System".into(),
                     is_self: false,
-                    text: format!("⚠️ Nachricht an {} konnte nicht zugestellt werden: {}", display_target, err),
+                    text: crate::i18n::trf(
+                        "Could not deliver message to {target}: {error}",
+                        &[("target", &display_target), ("error", &err_str)],
+                    ),
                     timestamp: Local::now(),
                 });
                 r_msgs_err(&msgs);

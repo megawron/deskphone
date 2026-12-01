@@ -287,17 +287,20 @@ pub struct ChatMessage {
 }
 
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioMode {
     Headset,
     Speaker,
 }
 
+#[allow(dead_code)]
 impl AudioMode {
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> String {
+        use crate::i18n::tr;
         match self {
-            Self::Headset => "Headset",
-            Self::Speaker => "Freisprechen",
+            Self::Headset => tr("Headset"),
+            Self::Speaker => tr("Speakerphone"),
         }
     }
 
@@ -416,11 +419,7 @@ pub fn parse_swyx_phonebook(json: &serde_json::Value) -> Vec<Contact> {
             raw_name.clone()
         };
 
-        let phone = if is_internal_extension(&number) {
-            format!("DW {}", number)
-        } else {
-            number.clone()
-        };
+        let phone = number.clone();
 
         let contact_id = if entity_id > 0 {
             format!("swyx-{}", entity_id)
@@ -432,7 +431,11 @@ pub fn parse_swyx_phonebook(json: &serde_json::Value) -> Vec<Contact> {
             id: contact_id,
             name: if display_name.is_empty() { number.clone() } else { display_name },
             extension: number.clone(),
-            department: if is_internal_extension(&number) { "Swyx Intern".into() } else { "Extern".into() },
+            department: if is_internal_extension(&number) {
+                crate::i18n::tr("Internal")
+            } else {
+                crate::i18n::tr("External")
+            },
             presence,
             phone,
             avatar_file_id: None,
@@ -481,7 +484,7 @@ pub fn parse_swyx_journal(json: &serde_json::Value) -> Vec<CallJournalEntry> {
         } else if !dialed_number.is_empty() {
             dialed_number.clone()
         } else {
-            "Unbekannt".to_string()
+            crate::i18n::tr("Unknown")
         };
 
         let name = if !raw_name.is_empty() {
@@ -497,7 +500,7 @@ pub fn parse_swyx_journal(json: &serde_json::Value) -> Vec<CallJournalEntry> {
         } else if !dialed_number.is_empty() {
             dialed_number
         } else {
-            "Eigene Leitung".to_string()
+            crate::i18n::tr("Own Line")
         };
 
         let connected_with = if !connected_name.is_empty() {
@@ -536,6 +539,7 @@ pub fn parse_swyx_journal(json: &serde_json::Value) -> Vec<CallJournalEntry> {
     result
 }
 
+#[allow(dead_code)]
 pub fn initial_mock_journal() -> Vec<CallJournalEntry> {
     let now = Local::now();
 
@@ -603,6 +607,7 @@ pub fn initial_mock_journal() -> Vec<CallJournalEntry> {
     ]
 }
 
+#[allow(dead_code)]
 pub fn initial_mock_contacts() -> Vec<Contact> {
     vec![
         Contact {

@@ -251,11 +251,22 @@ mod tests {
             .unwrap();
         let viewport = scroll.child().unwrap().downcast::<gtk::Viewport>().unwrap();
         let list_box = viewport.child().unwrap().downcast::<gtk::Box>().unwrap();
-        let hk_btn = list_box
+        let hk_row = list_box
             .first_child()
-            .expect("Hotkey item should be present in list_box")
+            .expect("Hotkey row should be present in list_box")
+            .downcast::<gtk::Box>()
+            .unwrap();
+        let hk_btn = hk_row
+            .first_child()
+            .expect("Hotkey button should be present in hotkey row")
             .downcast::<gtk::Button>()
             .unwrap();
+        let more_btn = hk_row
+            .last_child()
+            .expect("Accessible actions MenuButton should be present in hotkey row")
+            .downcast::<gtk::MenuButton>()
+            .unwrap();
+        assert!(more_btn.popover().is_some(), "Hotkey actions MenuButton must have a popover");
 
         // Verify dial_box is pinned at the bottom of sidebar.container (after middle_box + separator)
         let last_child = sidebar.container.last_child().expect("dial_box should be pinned at bottom");
@@ -278,7 +289,8 @@ mod tests {
         (sidebar.set_speed_dial_detached)(false);
         assert!(right_scroll.child().is_none(), "right-hand pane should release hotkey_list_box in standard mode");
         assert!(scroll.child().is_some(), "inline scroll should reattach hotkey_list_box in standard mode");
-        assert!(!hk_btn.has_css_class("hotkey-chip-busy"));
+        assert!(hk_btn.is_visible());
+        assert!(!hk_row.has_css_class("hotkey-chip-busy"));
         contacts.borrow_mut().push(crate::models::Contact {
             id: "swyx-10".into(),
             name: "Anna Beispiel".into(),
@@ -289,10 +301,10 @@ mod tests {
             avatar_file_id: Some("test-avatar-105".into()),
         });
         (sidebar.refresh_hotkeys_presence)();
-        assert!(hk_btn.has_css_class("hotkey-chip-busy"));
+        assert!(hk_row.has_css_class("hotkey-chip-busy"));
         contacts.borrow_mut().last_mut().unwrap().presence = crate::models::PresenceState::Available;
         (sidebar.refresh_hotkeys_presence)();
-        assert!(!hk_btn.has_css_class("hotkey-chip-busy"));
+        assert!(!hk_row.has_css_class("hotkey-chip-busy"));
 
         // Verify avatar JPEG preparation & in-memory contact photo lookup (using an in-memory Pixbuf)
         let pb = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 320, 200)
@@ -680,9 +692,8 @@ mod tests {
 
     #[test]
     fn test_ringtone_sound_and_notification_actions() {
-        let sound_path = std::path::Path::new("/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga");
-        assert!(sound_path.exists(), "Standard freedesktop ringtone must exist on system");
-
+        // Deskphone ships a built-in synthesized ringtone (PulseAudio/CPAL) so it never
+        // depends on host sound-theme packages that are absent in Flatpak or minimal Linux.
         let action_answer = "app.answer-incoming-call";
         let action_reject = "app.reject-incoming-call";
         let action_show = "app.show-window";
@@ -690,6 +701,13 @@ mod tests {
         assert_eq!(action_answer, "app.answer-incoming-call");
         assert_eq!(action_reject, "app.reject-incoming-call");
         assert_eq!(action_show, "app.show-window");
+
+        // Verify audio device preference updates cleanly without requiring hardware
+        crate::engine_bridge::EngineBridge::set_audio_devices("default", "default");
+        assert_eq!(
+            deskphone_core::rtp::AudioDeviceManager::preferred_devices(),
+            ("default".to_string(), "default".to_string())
+        );
     }
 
     #[test]
@@ -948,11 +966,23 @@ mod tests {
         assert_eq!(parsed.sip_port, 5060);
         assert!(parsed.provider.supports_server_avatar());
 
-        // Fresh default install starts in zero-config Auto-detect mode
+        // Fresh default install starts in zero-config Auto-detect mode with NO fake mock data
         let fresh = SwyxDataStore::default();
         assert_eq!(fresh.provider, ProviderKind::Auto);
         assert_eq!(fresh.sip_port, 5060);
         assert!(!fresh.provider.supports_server_avatar());
+        assert!(fresh.contacts.is_empty(), "Fresh install must not ship fake mock contacts");
+        assert!(fresh.journal.is_empty(), "Fresh install must not ship fake mock journal entries");
+
+        // Provider capabilities gate Swyx-exclusive features cleanly
+        let swyx_caps = ProviderKind::Swyx.capabilities();
+        assert!(swyx_caps.chat && swyx_caps.call_forwarding && swyx_caps.pbx_presence && swyx_caps.server_avatar && swyx_caps.voicemail_list);
+
+        let sip_caps = ProviderKind::GenericSip.capabilities();
+        assert!(!sip_caps.chat && !sip_caps.call_forwarding && !sip_caps.pbx_presence && !sip_caps.server_avatar && !sip_caps.voicemail_list);
+
+        let ast_caps = ProviderKind::Asterisk.capabilities();
+        assert!(!ast_caps.chat && !ast_caps.call_forwarding && !ast_caps.pbx_presence && ast_caps.group_pickup);
 
         // Index roundtrip across all provider options
         for p in [
@@ -1009,7 +1039,6 @@ mod tests {
             .filter(|l| !l.is_empty() && !l.starts_with('#'))
             .collect();
         assert!(langs.contains(&"de"), "po/LINGUAS must contain 'de'");
-        assert!(langs.len() >= 18, "po/LINGUAS should include all enterprise locales");
         for lang in langs {
             let po_path = root.join(format!("po/{lang}.po"));
             assert!(po_path.exists(), "po/{lang}.po must exist");

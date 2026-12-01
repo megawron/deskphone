@@ -2,10 +2,11 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use libadwaita as adw;
 use adw::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 use crate::models::{CallDirection, CallJournalEntry};
+use crate::swyx_bridge::ProviderCapabilities;
 
 #[derive(Clone)]
 pub struct JournalViewComponents {
@@ -21,6 +22,7 @@ pub fn create_journal_view<FCall, FTransfer, FSelectNum, FChat, FFavToggle, FSee
     entries: Rc<RefCell<Vec<CallJournalEntry>>>,
     contacts: Rc<RefCell<Vec<crate::models::Contact>>>,
     speed_dials: Rc<RefCell<Vec<crate::models::SpeedDialEntry>>>,
+    provider_caps: Rc<Cell<ProviderCapabilities>>,
     toast_overlay: adw::ToastOverlay,
     initial_seen_ids: Vec<String>,
     on_trigger_call: FCall,
@@ -137,6 +139,7 @@ where
     let entries_for_filter = entries.clone();
     let contacts_for_filter = contacts.clone();
     let speed_dials_for_filter = speed_dials.clone();
+    let caps_for_filter = provider_caps.clone();
     let toast_overlay_for_filter = toast_overlay.clone();
     let on_fav_toggle_action = on_fav_toggle.clone();
     let seen_missed_ids_for_filter = seen_missed_ids.clone();
@@ -306,15 +309,9 @@ where
                 format!("{} • {}: {}", entry.formatted_full(), crate::i18n::tr("Duration"), entry.duration)
             };
 
-            let status_info = if let Some(ref c) = matching_contact.as_ref().filter(|c| c.has_pbx_presence()) {
-                let color = match c.presence {
-                    crate::models::PresenceState::Available => "#2ec27e",
-                    crate::models::PresenceState::Busy => "#e01b24",
-                    crate::models::PresenceState::Away => "#f6d32d",
-                    crate::models::PresenceState::LoggedOut => "#77767b",
-                    crate::models::PresenceState::Ringing => "#ff7800",
-                };
-                format!("\n{}: <span foreground=\"{}\">{}</span>", crate::i18n::tr("Status"), color, c.presence.label())
+            let caps = caps_for_filter.get();
+            let status_info = if let Some(ref c) = matching_contact.as_ref().filter(|c| caps.pbx_presence && c.has_pbx_presence()) {
+                format!("\n{}: <b>{}</b>", crate::i18n::tr("Status"), gtk::glib::markup_escape_text(&c.presence.label()))
             } else {
                 String::new()
             };
@@ -352,7 +349,7 @@ where
 
             let presence = matching_contact
                 .as_ref()
-                .filter(|c| c.has_pbx_presence())
+                .filter(|c| caps.pbx_presence && c.has_pbx_presence())
                 .map(|c| c.presence);
             let (avatar, dot) = crate::ui::create_presence_avatar_with_dot(avatar_name, presence, 32);
             presence_bindings_for_list.borrow_mut().push(JournalPresenceBinding {
@@ -412,17 +409,27 @@ where
             });
 
             suffix_box.append(&cb_btn);
-            row.add_suffix(&suffix_box);
 
-            // 5. Kontextmenü per Rechtsklick (sauber an suffix_box angehängt statt direkt an AdwActionRow)
+            // 5. Keyboard- and touch-accessible actions menu (also triggered via right-click or Menu/Shift+F10)
             let popover = gtk::Popover::new();
-            popover.set_parent(&suffix_box);
             popover.set_has_arrow(true);
             popover.set_position(gtk::PositionType::Bottom);
-            let pop_unparent = popover.clone();
-            suffix_box.connect_destroy(move |_| {
-                pop_unparent.unparent();
-            });
+
+            let more_btn = gtk::MenuButton::builder()
+                .icon_name("view-more-symbolic")
+                .popover(&popover)
+                .tooltip_text(&crate::i18n::tr("More actions"))
+                .valign(gtk::Align::Center)
+                .build();
+            more_btn.add_css_class("flat");
+            more_btn.add_css_class("circular");
+            more_btn.add_css_class("row-more-btn");
+            more_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                "More actions for {name}",
+                &[("name", &entry.name)],
+            ))]);
+            suffix_box.append(&more_btn);
+            row.add_suffix(&suffix_box);
 
             let menu_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             menu_box.set_margin_top(4);
@@ -539,15 +546,16 @@ where
             });
             menu_box.append(&fav_btn);
 
-            // 2. Chat (internal colleagues)
+            // 2. Chat (only when provider supports chat and contact/number is internal)
             let is_swyx_internal = crate::models::is_internal_extension(&entry.number)
                 || matching_contact.as_ref().map(|c| c.is_internal()).unwrap_or(false);
 
-            if is_swyx_internal {
+            if caps.chat && is_swyx_internal {
                 let chat_menu_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_menu_btn.add_css_class("flat");
                 chat_menu_btn.add_css_class("circular");
                 chat_menu_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &target_display_name)])));
+                chat_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Send instant message to {name}", &[("name", &target_display_name)]))]);
 
                 let pop_chat = popover.clone();
                 let on_chat_m = on_chat_action.clone();
@@ -565,6 +573,7 @@ where
             copy_menu_btn.add_css_class("flat");
             copy_menu_btn.add_css_class("circular");
             copy_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy number")));
+            copy_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy number"))]);
 
             let pop_copy = popover.clone();
             let on_sel_m = on_select_num_action.clone();
@@ -577,14 +586,28 @@ where
 
             popover.set_child(Some(&menu_box));
 
-            let pop_click = popover.clone();
+            let mb_click = more_btn.clone();
             let right_click = gtk::GestureClick::new();
             right_click.set_button(3); // Sekundäre Maustaste = Rechtsklick
             right_click.connect_pressed(move |gesture, _, _, _| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                pop_click.popup();
+                mb_click.popup();
             });
             row.add_controller(right_click);
+
+            let mb_key = more_btn.clone();
+            let row_key_ctrl = gtk::EventControllerKey::new();
+            row_key_ctrl.connect_key_pressed(move |_, keyval, _, state| {
+                let is_menu_key = keyval == gtk::gdk::Key::Menu
+                    || (keyval == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+                if is_menu_key {
+                    mb_key.popup();
+                    gtk::glib::Propagation::Stop
+                } else {
+                    gtk::glib::Propagation::Proceed
+                }
+            });
+            row.add_controller(row_key_ctrl);
             list_box_ref.append(&row);
             rendered_count += 1;
         }
@@ -726,21 +749,26 @@ where
     let refresh_presence: Rc<dyn Fn()> = {
         let bindings_ref = presence_bindings.clone();
         let contacts_ref = contacts.clone();
+        let caps_ref = provider_caps.clone();
         Rc::new(move || {
+            let show_pbx = caps_ref.get().pbx_presence;
             let cs = contacts_ref.borrow();
             for b in bindings_ref.borrow().iter() {
                 let b_fmt_name = crate::ui::sidebar::format_hotkey_display_name(&b.name);
-                let presence = cs
-                    .iter()
-                    .find(|c| {
-                        (!c.extension.is_empty() && c.extension == b.number)
-                            || (!c.phone.is_empty() && c.phone == b.number)
-                            || (!b.name.is_empty()
-                                && (c.name == b.name
-                                    || crate::ui::sidebar::format_hotkey_display_name(&c.name) == b_fmt_name))
-                    })
-                    .filter(|c| c.has_pbx_presence())
-                    .map(|c| c.presence);
+                let presence = if show_pbx {
+                    cs.iter()
+                        .find(|c| {
+                            (!c.extension.is_empty() && c.extension == b.number)
+                                || (!c.phone.is_empty() && c.phone == b.number)
+                                || (!b.name.is_empty()
+                                    && (c.name == b.name
+                                        || crate::ui::sidebar::format_hotkey_display_name(&c.name) == b_fmt_name))
+                        })
+                        .filter(|c| c.has_pbx_presence())
+                        .map(|c| c.presence)
+                } else {
+                    None
+                };
                 crate::ui::update_presence_dot(&b.dot, presence);
             }
         })

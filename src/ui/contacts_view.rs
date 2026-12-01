@@ -2,9 +2,10 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use libadwaita as adw;
 use adw::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use crate::models::Contact;
+use crate::swyx_bridge::ProviderCapabilities;
 
 #[derive(Clone)]
 pub struct ContactsViewComponents {
@@ -17,6 +18,7 @@ pub struct ContactsViewComponents {
 pub fn create_contacts_view<FCall, FTransfer, FSelectNum, FChat, FFavToggle>(
     contacts: Rc<RefCell<Vec<Contact>>>,
     speed_dials: Rc<RefCell<Vec<crate::models::SpeedDialEntry>>>,
+    provider_caps: Rc<Cell<ProviderCapabilities>>,
     toast_overlay: adw::ToastOverlay,
     on_trigger_call: FCall,
     on_transfer_call: FTransfer,
@@ -74,6 +76,7 @@ where
     let lb_pop = list_box.clone();
     let contacts_pop = contacts.clone();
     let speed_dials_pop = speed_dials.clone();
+    let caps_pop = provider_caps.clone();
     let toast_pop = toast_overlay.clone();
     let on_fav_toggle_pop = on_fav_toggle.clone();
     let on_call_pop = on_trigger_call.clone();
@@ -100,9 +103,9 @@ where
         row_items_pop.borrow_mut().clear();
 
         let prefix_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-        let suffix_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let is_dark = adw::StyleManager::default().is_dark();
         let star_color = if is_dark { "#f6d32d" } else { "#e5a50a" };
+        let caps = caps_pop.get();
         let mut count = 0usize;
 
         for c in contacts_pop.borrow().iter() {
@@ -141,40 +144,43 @@ where
                 row.set_subtitle(&c.phone);
             }
 
-            let status_color = match c.presence {
-                crate::models::PresenceState::Available => "#2ec27e",
-                crate::models::PresenceState::Busy => "#e01b24",
-                crate::models::PresenceState::Away => "#f6d32d",
-                crate::models::PresenceState::LoggedOut => "#77767b",
-                crate::models::PresenceState::Ringing => "#ff7800",
-            };
-
+            let show_presence = caps.pbx_presence && c.has_pbx_presence();
             let fav_text = if is_fav {
                 format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
             } else {
                 String::new()
             };
-            let ext_lbl = crate::i18n::tr("Extension");
-            let direct_lbl = crate::i18n::tr("Direct");
-            let status_lbl = crate::i18n::tr("Status");
-            let hint_lbl = crate::i18n::tr("Drag line here or right-click to transfer call");
-            let tooltip_markup = format!(
-                "<b>{}</b> • {}{}\n\
-                 {}: {} • {}: {}\n\
-                 {}: <span foreground=\"{}\">{}</span>\n\
-                 <span size=\"small\" alpha=\"75%\">{}</span>",
-                gtk::glib::markup_escape_text(&c.name),
-                gtk::glib::markup_escape_text(&c.department),
-                fav_text,
-                ext_lbl,
-                gtk::glib::markup_escape_text(&c.extension),
-                direct_lbl,
-                gtk::glib::markup_escape_text(&c.phone),
-                status_lbl,
-                status_color,
-                c.presence.label(),
-                hint_lbl
-            );
+            let tooltip_markup = if show_presence {
+                let ext_lbl = crate::i18n::tr("Extension");
+                let direct_lbl = crate::i18n::tr("Direct");
+                let status_lbl = crate::i18n::tr("Status");
+                let hint_lbl = crate::i18n::tr("Drag line here or use actions menu to transfer call");
+                format!(
+                    "<b>{}</b> • {}{}\n\
+                     {}: {} • {}: {}\n\
+                     {}: <b>{}</b>\n\
+                     <span size=\"small\" alpha=\"75%\">{}</span>",
+                    gtk::glib::markup_escape_text(&c.name),
+                    gtk::glib::markup_escape_text(&c.department),
+                    fav_text,
+                    ext_lbl,
+                    gtk::glib::markup_escape_text(&c.extension),
+                    direct_lbl,
+                    gtk::glib::markup_escape_text(&c.phone),
+                    status_lbl,
+                    gtk::glib::markup_escape_text(&c.presence.label()),
+                    hint_lbl
+                )
+            } else {
+                format!(
+                    "<b>{}</b> • {}{}\n{}: {}",
+                    gtk::glib::markup_escape_text(&c.name),
+                    gtk::glib::markup_escape_text(&c.department),
+                    fav_text,
+                    crate::i18n::tr("Number"),
+                    gtk::glib::markup_escape_text(&dial_target),
+                )
+            };
             row.set_tooltip_markup(Some(&tooltip_markup));
 
             // Drag & Drop Ziel: Leitung / Gespräch direkt auf diesen Kontakt ziehen zum Weiterleiten
@@ -185,8 +191,8 @@ where
                 on_transfer_pop.clone(),
             );
 
-            // Profilbild / Initialen-Avatar mit rundem Live-Status-Punkt (nur bei PBX-Kontakten)
-            let dot_presence = c.has_pbx_presence().then_some(c.presence);
+            // Profilbild / Initialen-Avatar mit rundem Live-Status-Punkt (nur bei PBX mit Präsenz)
+            let dot_presence = show_presence.then_some(c.presence);
             let (avatar, dot) = crate::ui::create_presence_avatar_with_dot(&c.name, dot_presence, 32);
             prefix_size_group.add_widget(&avatar);
             row.add_prefix(&avatar);
@@ -195,8 +201,8 @@ where
             suffix_box.set_valign(gtk::Align::Center);
             suffix_box.set_halign(gtk::Align::End);
 
-            // Chat button (Nur bei internen Swyx-Kollegen mit Durchwahl anzeigen)
-            if c.is_internal() {
+            // Chat button (only when provider supports chat and contact has internal extension)
+            if caps.chat && c.is_internal() {
                 let chat_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_btn.add_css_class("flat");
                 chat_btn.add_css_class("circular");
@@ -226,18 +232,28 @@ where
                 trigger(name.clone(), ext.clone());
             });
             suffix_box.append(&call_btn);
-            suffix_size_group.add_widget(&suffix_box);
-            row.add_suffix(&suffix_box);
 
-            // Kontextmenü per Rechtsklick (sauber an suffix_box statt direkt an AdwActionRow)
+            // Keyboard- and touch-accessible actions menu (also triggered via right-click or Menu/Shift+F10)
             let popover = gtk::Popover::new();
-            popover.set_parent(&suffix_box);
             popover.set_has_arrow(true);
             popover.set_position(gtk::PositionType::Bottom);
-            let pop_unparent = popover.clone();
-            suffix_box.connect_destroy(move |_| {
-                pop_unparent.unparent();
-            });
+
+            let more_btn = gtk::MenuButton::builder()
+                .icon_name("view-more-symbolic")
+                .popover(&popover)
+                .tooltip_text(&crate::i18n::tr("More actions"))
+                .valign(gtk::Align::Center)
+                .build();
+            more_btn.add_css_class("flat");
+            more_btn.add_css_class("circular");
+            more_btn.add_css_class("row-more-btn");
+            more_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                "More actions for {name}",
+                &[("name", &c.name)],
+            ))]);
+            suffix_box.append(&more_btn);
+
+            row.add_suffix(&suffix_box);
 
             let menu_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             menu_box.set_margin_top(4);
@@ -325,12 +341,13 @@ where
             });
             menu_box.append(&fav_btn);
 
-            // 2. Chat (internal colleagues)
-            if c.is_internal() {
+            // 2. Chat (only when provider supports chat and contact has internal extension)
+            if caps.chat && c.is_internal() {
                 let chat_menu_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_menu_btn.add_css_class("flat");
                 chat_menu_btn.add_css_class("circular");
                 chat_menu_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &c.name)])));
+                chat_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Send instant message to {name}", &[("name", &c.name)]))]);
 
                 let pop_chat = popover.clone();
                 let on_chat_m = on_chat_pop.clone();
@@ -347,6 +364,7 @@ where
             copy_menu_btn.add_css_class("flat");
             copy_menu_btn.add_css_class("circular");
             copy_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy number")));
+            copy_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy number"))]);
 
             let pop_copy = popover.clone();
             let on_sel_m = on_sel_num_pop.clone();
@@ -359,14 +377,28 @@ where
 
             popover.set_child(Some(&menu_box));
 
-            let pop_click = popover.clone();
+            let mb_click = more_btn.clone();
             let right_click = gtk::GestureClick::new();
             right_click.set_button(3); // Sekundäre Maustaste = Rechtsklick
             right_click.connect_pressed(move |gesture, _, _, _| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                pop_click.popup();
+                mb_click.popup();
             });
             row.add_controller(right_click);
+
+            let mb_key = more_btn.clone();
+            let row_key_ctrl = gtk::EventControllerKey::new();
+            row_key_ctrl.connect_key_pressed(move |_, keyval, _, state| {
+                let is_menu_key = keyval == gtk::gdk::Key::Menu
+                    || (keyval == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+                if is_menu_key {
+                    mb_key.popup();
+                    gtk::glib::Propagation::Stop
+                } else {
+                    gtk::glib::Propagation::Proceed
+                }
+            });
+            row.add_controller(row_key_ctrl);
 
             lb_pop.append(&row);
 
@@ -482,30 +514,26 @@ where
     let refresh_presence: Rc<dyn Fn()> = {
         let items_ref = row_items.clone();
         let contacts_ref = contacts.clone();
+        let caps_ref = provider_caps.clone();
         Rc::new(move || {
+            let show_pbx = caps_ref.get().pbx_presence;
             let cs = contacts_ref.borrow();
             for item in items_ref.borrow().iter() {
                 if let Some(c) = cs.iter().find(|c| {
                     (!item.extension.is_empty() && c.extension == item.extension) || c.id == item.id
                 }) {
-                    crate::ui::update_presence_dot(&item.dot, c.has_pbx_presence().then_some(c.presence));
-                    let status_color = match c.presence {
-                        crate::models::PresenceState::Available => "#2ec27e",
-                        crate::models::PresenceState::Busy => "#e01b24",
-                        crate::models::PresenceState::Away => "#f6d32d",
-                        crate::models::PresenceState::LoggedOut => "#77767b",
-                        crate::models::PresenceState::Ringing => "#ff7800",
-                    };
+                    let show_dot = show_pbx && c.has_pbx_presence();
+                    crate::ui::update_presence_dot(&item.dot, show_dot.then_some(c.presence));
                     let fav_text = if item.is_fav {
                         format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
                     } else {
                         String::new()
                     };
-                    let tooltip_markup = if c.has_pbx_presence() {
+                    let tooltip_markup = if show_dot {
                         format!(
                             "<b>{}</b> • {}{}\n\
                              {}: {} • {}: {}\n\
-                             {}: <span foreground=\"{}\">{}</span>\n\
+                             {}: <b>{}</b>\n\
                              <span size=\"small\" alpha=\"75%\">{}</span>",
                             gtk::glib::markup_escape_text(&c.name),
                             gtk::glib::markup_escape_text(&c.department),
@@ -515,9 +543,8 @@ where
                             crate::i18n::tr("Direct"),
                             gtk::glib::markup_escape_text(&c.phone),
                             crate::i18n::tr("Status"),
-                            status_color,
-                            c.presence.label(),
-                            crate::i18n::tr("Drag line onto a contact or right-click → Transfer Call"),
+                            gtk::glib::markup_escape_text(&c.presence.label()),
+                            crate::i18n::tr("Drag line here or use actions menu to transfer call"),
                         )
                     } else {
                         format!(

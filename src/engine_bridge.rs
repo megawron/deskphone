@@ -87,6 +87,14 @@ impl EngineBridge {
             .unwrap_or(ProviderKind::Auto)
     }
 
+    pub fn capabilities(&self) -> crate::swyx_bridge::ProviderCapabilities {
+        self.resolved_provider().capabilities()
+    }
+
+    pub fn set_audio_devices(output_id: &str, input_id: &str) {
+        deskphone_core::rtp::AudioDeviceManager::set_preferred_devices(output_id, input_id);
+    }
+
     /// Loads GNOME Contacts / GNOME Online Accounts contacts read-only from Evolution Data Server.
     pub async fn fetch_gnome_contacts(&self) -> Vec<crate::models::Contact> {
         let (tx, rx) = async_channel::bounded(1);
@@ -499,7 +507,7 @@ impl EngineBridge {
                         let phone = if !entry.number.is_empty() {
                             entry.number
                         } else if !ext.is_empty() {
-                            format!("DW {}", ext)
+                            ext.clone()
                         } else {
                             String::new()
                         };
@@ -507,7 +515,9 @@ impl EngineBridge {
                             id: entry.id.unwrap_or_else(|| format!("pb-idx-{}", i)),
                             name: entry.name,
                             extension: ext,
-                            department: entry.department.unwrap_or_else(|| "Swyx Intern".into()),
+                            department: entry
+                                .department
+                                .unwrap_or_else(|| crate::i18n::tr("Internal")),
                             presence,
                             phone,
                             avatar_file_id: entry.avatar_file_id,

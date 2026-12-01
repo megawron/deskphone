@@ -1,7 +1,6 @@
 pub mod chat_window;
 pub mod contacts_view;
 pub mod dialer_view;
-pub mod header;
 pub mod incall_view;
 pub mod journal_view;
 pub mod settings_dialog;
@@ -194,12 +193,12 @@ pub fn clear_own_avatar_cache(own_aliases: &[String]) {
 /// (inkl. automatischer EXIF-Drehung), das SwyxWare direkt per `PUT /user/{id}/image` akzeptiert.
 pub fn prepare_avatar_jpeg_bytes(path: &Path) -> anyhow::Result<Vec<u8>> {
     let raw = gtk::gdk_pixbuf::Pixbuf::from_file(path)
-        .map_err(|e| anyhow::anyhow!("Bild konnte nicht geladen werden: {}", e))?;
+        .map_err(|e| anyhow::anyhow!("Could not load image: {}", e))?;
     let oriented = raw.apply_embedded_orientation().unwrap_or(raw);
     let w = oriented.width();
     let h = oriented.height();
     if w <= 0 || h <= 0 {
-        return Err(anyhow::anyhow!("Ungültige Bildgröße"));
+        return Err(anyhow::anyhow!("Invalid image dimensions"));
     }
 
     let side = w.min(h);
@@ -222,7 +221,7 @@ pub fn prepare_avatar_jpeg_bytes(path: &Path) -> anyhow::Result<Vec<u8>> {
 
     let bytes = scaled
         .save_to_bufferv("jpeg", &[("quality", "88")])
-        .map_err(|e| anyhow::anyhow!("JPEG-Kodierung fehlgeschlagen: {}", e))?;
+        .map_err(|e| anyhow::anyhow!("JPEG encoding failed: {}", e))?;
     Ok(bytes)
 }
 

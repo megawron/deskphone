@@ -1,7 +1,7 @@
 use async_channel::{Receiver, Sender};
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::menu::*;
-use ksni::{Category, MenuItem, Status, ToolTip, Tray};
+use ksni::{Category, Icon, MenuItem, Status, ToolTip, Tray};
 use libadwaita as adw;
 
 use crate::models::PresenceState;
@@ -20,6 +20,7 @@ pub enum TrayAction {
 pub struct DeskphoneTray {
     tx: Sender<TrayAction>,
     pub presence: PresenceState,
+    pub pbx_presence: bool,
     pub call_info: Option<String>,
     pub has_incoming_call: bool,
     pub icon_theme_path: String,
@@ -27,10 +28,15 @@ pub struct DeskphoneTray {
 
 impl DeskphoneTray {
     pub fn new(tx: Sender<TrayAction>, presence: PresenceState) -> Self {
-        let icon_path = format!("{}/icons", adw::glib::user_data_dir().to_string_lossy());
+        let icon_path = if std::path::Path::new("/app/share/icons").exists() {
+            "/app/share/icons".to_string()
+        } else {
+            format!("{}/icons", adw::glib::user_data_dir().to_string_lossy())
+        };
         Self {
             tx,
             presence,
+            pbx_presence: true,
             call_info: None,
             has_incoming_call: false,
             icon_theme_path: icon_path,
@@ -84,8 +90,16 @@ impl Tray for DeskphoneTray {
         "call-start-symbolic".into()
     }
 
+    fn icon_pixmap(&self) -> Vec<Icon> {
+        vec![render_handset_icon(24, [0xee, 0xee, 0xec])]
+    }
+
     fn attention_icon_name(&self) -> String {
         "call-incoming-symbolic".into()
+    }
+
+    fn attention_icon_pixmap(&self) -> Vec<Icon> {
+        vec![render_handset_icon(24, [0x2e, 0xc2, 0x7e])]
     }
 
     fn icon_theme_path(&self) -> String {
@@ -187,31 +201,21 @@ impl Tray for DeskphoneTray {
 
         items.push(MenuItem::Separator);
 
-        // Flache RadioGroup direkt im Menü statt verschachteltem SubMenu:
-        // vermeidet den ruckelnden Breiten-/Layout-Sprung der GNOME-Shell-Submenu-Animation
-        // und erlaubt 1-Klick-Statuswechsel im nativen Libadwaita/GNOME-Shell-Stil.
+        // Flat RadioGroup directly in the menu for 1-click status changes.
+        // Only show "Away" when connected to a PBX that supports server-side presence;
+        // "Available" and "Do Not Disturb" (local DND) work across all providers.
         let tx_pres = self.tx.clone();
-        let selected_idx = match self.presence {
-            PresenceState::Available => 0,
-            PresenceState::Away => 1,
-            PresenceState::Busy => 2,
-            _ => usize::MAX,
-        };
-
-        items.push(
-            RadioGroup {
-                selected: selected_idx,
-                select: Box::new(move |tray: &mut Self, idx: usize| {
-                    let next = match idx {
-                        0 => PresenceState::Available,
-                        1 => PresenceState::Away,
-                        2 => PresenceState::Busy,
-                        _ => return,
-                    };
-                    tray.presence = next;
-                    let _ = tx_pres.try_send(TrayAction::SetPresence(next));
-                }),
-                options: vec![
+        let show_away = self.pbx_presence;
+        let (selected_idx, options) = if show_away {
+            let sel = match self.presence {
+                PresenceState::Available => 0,
+                PresenceState::Away => 1,
+                PresenceState::Busy => 2,
+                _ => usize::MAX,
+            };
+            (
+                sel,
+                vec![
                     RadioItem {
                         label: tr("Available"),
                         icon_name: "user-available-symbolic".into(),
@@ -228,6 +232,52 @@ impl Tray for DeskphoneTray {
                         ..Default::default()
                     },
                 ],
+            )
+        } else {
+            let sel = match self.presence {
+                PresenceState::Available => 0,
+                PresenceState::Busy => 1,
+                _ => usize::MAX,
+            };
+            (
+                sel,
+                vec![
+                    RadioItem {
+                        label: tr("Available"),
+                        icon_name: "user-available-symbolic".into(),
+                        ..Default::default()
+                    },
+                    RadioItem {
+                        label: tr("Do Not Disturb"),
+                        icon_name: "user-busy-symbolic".into(),
+                        ..Default::default()
+                    },
+                ],
+            )
+        };
+
+        items.push(
+            RadioGroup {
+                selected: selected_idx,
+                select: Box::new(move |tray: &mut Self, idx: usize| {
+                    let next = if tray.pbx_presence {
+                        match idx {
+                            0 => PresenceState::Available,
+                            1 => PresenceState::Away,
+                            2 => PresenceState::Busy,
+                            _ => return,
+                        }
+                    } else {
+                        match idx {
+                            0 => PresenceState::Available,
+                            1 => PresenceState::Busy,
+                            _ => return,
+                        }
+                    };
+                    tray.presence = next;
+                    let _ = tx_pres.try_send(TrayAction::SetPresence(next));
+                }),
+                options,
             }
             .into(),
         );
@@ -248,5 +298,48 @@ impl Tray for DeskphoneTray {
         );
 
         items
+    }
+}
+
+/// Renders a crisp, clean fallback ARGB32 handset icon for desktop environments whose icon theme
+/// does not ship `call-start-symbolic` (e.g. minimal Waybar / KDE / XFCE themes).
+fn render_handset_icon(size: i32, rgb: [u8; 3]) -> Icon {
+    let s = size as usize;
+    let mut data = vec![0u8; s * s * 4];
+    let cx = (size as f32 - 1.0) * 0.5;
+    let cy = (size as f32 - 1.0) * 0.5;
+    let r_outer = size as f32 * 0.44;
+    let r_inner = size as f32 * 0.27;
+
+    for y in 0..s {
+        for x in 0..s {
+            let fx = x as f32 - cx;
+            let fy = y as f32 - cy;
+            let dist = (fx * fx + fy * fy).sqrt();
+            // Curved phone receiver arc in lower-left / diagonal quadrant + rounded earpieces
+            let angle = fy.atan2(fx); // radians
+            let in_arc = dist >= r_inner && dist <= r_outer && (0.45..=2.68).contains(&angle);
+            let ear1 = ((fx - (-size as f32 * 0.24)).powi(2) + (fy - (-size as f32 * 0.14)).powi(2)).sqrt()
+                <= size as f32 * 0.16;
+            let ear2 = ((fx - (size as f32 * 0.22)).powi(2) + (fy - (size as f32 * 0.24)).powi(2)).sqrt()
+                <= size as f32 * 0.16;
+            let stem = dist >= r_inner * 0.85
+                && dist <= r_outer * 1.02
+                && (angle >= 2.25 || angle <= -2.25 || (0.25..=1.15).contains(&angle));
+            if in_arc || ear1 || ear2 || stem {
+                let idx = (y * s + x) * 4;
+                // StatusNotifierItem expects network byte order ARGB32
+                data[idx] = 0xff;
+                data[idx + 1] = rgb[0];
+                data[idx + 2] = rgb[1];
+                data[idx + 3] = rgb[2];
+            }
+        }
+    }
+
+    Icon {
+        width: size,
+        height: size,
+        data,
     }
 }
