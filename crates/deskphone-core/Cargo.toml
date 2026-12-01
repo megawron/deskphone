@@ -27,3 +27,10 @@ async-trait = "0.1"
 cpal = "0.15"
 tokio-tungstenite = "0.23"
 futures-util = "0.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-pki-types = "1"
+webpki-roots = "1"
+aes = "0.9"
+ring = "0.17"
+base64 = "0.22"

@@ -1,5 +1,5 @@
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use anyhow::{anyhow, Result};
@@ -14,6 +14,7 @@ use super::codec::{AudioCodec, G711};
 use super::g722::{G722Decoder, G722Encoder};
 use super::opus::{OpusDecoder, OpusEncoder};
 use super::packet::RtpPacket;
+use super::srtp::SrtpContext;
 
 #[derive(Clone, Debug)]
 pub struct RtpSession {
@@ -23,23 +24,40 @@ pub struct RtpSession {
     is_running: Arc<AtomicBool>,
     is_paused: Arc<AtomicBool>,
     ssrc: u32,
+    /// Shared monotonic RTP sequence counter across audio frames and RFC 4733 DTMF
+    /// (essential for SRTP ROC & anti-replay consistency).
+    tx_seq: Arc<AtomicU16>,
+    /// Last RTP timestamp emitted by the audio transmitter (reused for DTMF alignment)
+    tx_timestamp: Arc<AtomicU32>,
     codec: Arc<Mutex<AudioCodec>>,
     dtmf_payload_type: Arc<AtomicU8>,
     dtmf_clock_rate: Arc<AtomicU32>,
+    srtp_tx: Arc<Mutex<Option<SrtpContext>>>,
+    srtp_rx: Arc<Mutex<Option<SrtpContext>>>,
+    symmetric_rtp: Arc<AtomicBool>,
     audio_device: Arc<Mutex<Option<Arc<AudioDeviceManager>>>>,
     shutdown: Arc<watch::Sender<bool>>,
     muted: Arc<AtomicBool>,
 }
 
 impl RtpSession {
-    /// Binds an RTP UDP socket on an available (even) port WITHOUT a remote target yet.
+    /// Binds an IPv4 RTP UDP socket on an available (even) port WITHOUT a remote target yet.
+    pub async fn bind() -> Result<Self> {
+        Self::bind_for_ip(false).await
+    }
+
+    /// Binds an IPv4 (`0.0.0.0`) or IPv6 (`[::]`) RTP UDP socket on an available (even) port.
     /// The local port can be placed into an SDP offer; the remote endpoint is set later
     /// via [`RtpSession::set_remote_codec`] once the SDP answer arrives.
     /// Audio hardware is only opened when [`RtpSession::start`] is called.
-    pub async fn bind() -> Result<Self> {
+    pub async fn bind_for_ip(is_ipv6: bool) -> Result<Self> {
         let mut port = 10000;
         let socket = loop {
-            let addr = format!("0.0.0.0:{}", port);
+            let addr = if is_ipv6 {
+                format!("[::]:{}", port)
+            } else {
+                format!("0.0.0.0:{}", port)
+            };
             match UdpSocket::bind(&addr).await {
                 Ok(s) => break s,
                 Err(_) => {
@@ -50,7 +68,11 @@ impl RtpSession {
                 }
             }
         };
-        info!("RTP session bound to local port {}", port);
+        info!(
+            "RTP session bound to local {} port {}",
+            if is_ipv6 { "IPv6" } else { "IPv4" },
+            port
+        );
         let (shutdown, _) = watch::channel(false);
 
         Ok(Self {
@@ -60,18 +82,84 @@ impl RtpSession {
             is_running: Arc::new(AtomicBool::new(false)),
             is_paused: Arc::new(AtomicBool::new(false)),
             ssrc: rand::random::<u32>(),
+            tx_seq: Arc::new(AtomicU16::new(rand::random::<u16>())),
+            tx_timestamp: Arc::new(AtomicU32::new(rand::random::<u32>())),
             codec: Arc::new(Mutex::new(AudioCodec::Pcma)),
             dtmf_payload_type: Arc::new(AtomicU8::new(super::super::sip::sdp::DEFAULT_DTMF_PT)),
             dtmf_clock_rate: Arc::new(AtomicU32::new(8_000)),
+            srtp_tx: Arc::new(Mutex::new(None)),
+            srtp_rx: Arc::new(Mutex::new(None)),
+            symmetric_rtp: Arc::new(AtomicBool::new(true)),
             audio_device: Arc::new(Mutex::new(None)),
             shutdown: Arc::new(shutdown),
             muted: Arc::new(AtomicBool::new(false)),
         })
     }
 
+    /// Runs RFC 5389 STUN discovery on this bound RTP UDP socket before [`RtpSession::start`]
+    /// so the exact public NAT IP & port can be advertised in SDP.
+    pub async fn discover_public_addr(
+        &self,
+        stun_server: &str,
+        timeout: Duration,
+    ) -> Option<SocketAddr> {
+        if self.is_running.load(Ordering::SeqCst) {
+            return None;
+        }
+        match crate::sip::stun::stun_discover_on_socket(&self.socket, stun_server, timeout).await {
+            Ok(mapped) => {
+                info!(
+                    "STUN discovered RTP public address {} for local port {}",
+                    mapped, self.local_port
+                );
+                Some(mapped)
+            }
+            Err(e) => {
+                debug!("STUN RTP discovery skipped/failed ({}): {}", stun_server, e);
+                None
+            }
+        }
+    }
+
+    /// Enables SDES-SRTP encryption/authentication for outbound (`tx`) and inbound (`rx`) packets.
+    pub fn set_srtp(&self, tx: SrtpContext, rx: SrtpContext) {
+        let suite = tx.suite();
+        if let Ok(mut g) = self.srtp_tx.lock() {
+            *g = Some(tx);
+        }
+        if let Ok(mut g) = self.srtp_rx.lock() {
+            *g = Some(rx);
+        }
+        info!(
+            "SRTP enabled on RTP port {} ({})",
+            self.local_port,
+            suite.sdp_name()
+        );
+    }
+
+    /// Disables SRTP on this session (plain RTP).
+    pub fn clear_srtp(&self) {
+        if let Ok(mut g) = self.srtp_tx.lock() {
+            *g = None;
+        }
+        if let Ok(mut g) = self.srtp_rx.lock() {
+            *g = None;
+        }
+    }
+
+    /// Returns `true` if SRTP media encryption is active on this session.
+    pub fn is_encrypted(&self) -> bool {
+        self.srtp_tx.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
+    /// Enables or disables Symmetric RTP (RFC 4961, enabled by default).
+    pub fn set_symmetric_rtp(&self, enabled: bool) {
+        self.symmetric_rtp.store(enabled, Ordering::SeqCst);
+    }
+
     /// Binds an RTP UDP socket on an available port and targets the remote endpoint.
     pub async fn new(remote_addr: SocketAddr, payload_type: u8) -> Result<Self> {
-        let s = Self::bind().await?;
+        let s = Self::bind_for_ip(remote_addr.is_ipv6()).await?;
         s.set_remote(remote_addr, payload_type);
         Ok(s)
     }
@@ -154,16 +242,16 @@ impl RtpSession {
 
         let initial_rate = self.codec().audio_sample_rate();
 
-        // Audio-Hardware erst jetzt öffnen (nicht schon beim Port-Reservieren)
+        // Open audio hardware only when media actually starts (not while reserving the port)
         let audio = {
             let mut guard = self.audio_device.lock().unwrap_or_else(|e| e.into_inner());
             if guard.is_none() {
-                // In Tests (oder per DESKPHONE_NO_AUDIO=1) keine echte Audio-Hardware öffnen
+                // Skip real audio hardware in tests or when DESKPHONE_NO_AUDIO=1 is set
                 let audio_disabled = cfg!(test) || std::env::var_os("DESKPHONE_NO_AUDIO").is_some();
                 if !audio_disabled {
                     *guard = AudioDeviceManager::try_init_with_rate(initial_rate).map(Arc::new);
                     if guard.is_none() {
-                        warn!("Keine Audio-Hardware verfügbar - Gespräch läuft ohne Ton");
+                        warn!("No audio hardware available - call will continue without audio");
                     }
                 }
             }
@@ -174,10 +262,13 @@ impl RtpSession {
             dev.set_muted(self.muted.load(Ordering::SeqCst));
         }
 
-        // Receiver Task (supports Opus 48 kHz, G.722 16 kHz HD, G.711 PCMA/PCMU 8 kHz)
+        // Receiver Task (supports SRTP, Symmetric RTP, Opus 48 kHz, G.722 16 kHz HD, G.711 PCMA/PCMU)
         let rx_socket = self.socket.clone();
         let rx_audio = audio.clone();
         let rx_codec = self.codec.clone();
+        let rx_remote = self.remote_addr.clone();
+        let rx_srtp = self.srtp_rx.clone();
+        let rx_symmetric = self.symmetric_rtp.clone();
         let mut rx_shutdown = self.shutdown.subscribe();
         let local_port = self.local_port;
 
@@ -198,13 +289,48 @@ impl RtpSession {
                                 continue;
                             }
                         };
-                        let Ok(pkt) = RtpPacket::parse(Bytes::copy_from_slice(&buf[..len])) else {
+
+                        // Decrypt & authenticate if SRTP is enabled on this session
+                        let plain_bytes = {
+                            let mut guard = rx_srtp.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(ref mut ctx) = *guard {
+                                match ctx.unprotect(&buf[..len]) {
+                                    Ok(plain) => Bytes::from(plain),
+                                    Err(e) => {
+                                        debug!("SRTP packet dropped from {}: {}", src, e);
+                                        continue;
+                                    }
+                                }
+                            } else {
+                                Bytes::copy_from_slice(&buf[..len])
+                            }
+                        };
+
+                        let Ok(pkt) = RtpPacket::parse(plain_bytes) else {
                             continue;
                         };
+
+                        // Symmetric RTP (RFC 4961): adapt outbound target to the actual NAT source
+                        // address/port once a valid RTP (or authenticated SRTP) packet arrives.
+                        if rx_symmetric.load(Ordering::SeqCst)
+                            && !src.ip().is_unspecified()
+                            && src.port() != 0
+                        {
+                            if let Ok(mut rem) = rx_remote.lock() {
+                                if *rem != Some(src) {
+                                    info!(
+                                        "Symmetric RTP on port {}: switching remote target {:?} -> {}",
+                                        local_port, *rem, src
+                                    );
+                                    *rem = Some(src);
+                                }
+                            }
+                        }
+
                         let active = rx_codec.lock().map(|c| *c).unwrap_or(AudioCodec::Pcma);
                         if first_packet {
                             info!(
-                                "Erstes RTP-Paket auf Port {} von {} (PT {}, ausgehandelt: {})",
+                                "First RTP packet on port {} from {} (PT {}, negotiated: {})",
                                 local_port,
                                 src,
                                 pkt.payload_type,
@@ -271,12 +397,13 @@ impl RtpSession {
         let tx_audio = audio;
         let tx_remote = self.remote_addr.clone();
         let tx_codec = self.codec.clone();
+        let tx_srtp = self.srtp_tx.clone();
+        let tx_seq = self.tx_seq.clone();
+        let tx_ts = self.tx_timestamp.clone();
         let mut tx_shutdown = self.shutdown.subscribe();
         let ssrc = self.ssrc;
 
         tokio::spawn(async move {
-            let mut seq = rand::random::<u16>();
-            let mut timestamp = rand::random::<u32>();
             let mut marker = true;
             let mut g722_enc = G722Encoder::new();
             let mut opus_enc: Option<OpusEncoder> = None;
@@ -291,14 +418,13 @@ impl RtpSession {
 
                 let active = tx_codec.lock().map(|c| *c).unwrap_or(AudioCodec::Pcma);
                 let ts_step = active.rtp_timestamp_step();
+                let timestamp = tx_ts.fetch_add(ts_step, Ordering::SeqCst);
 
                 let remote = tx_remote.lock().ok().and_then(|r| *r);
                 let Some(remote) = remote else {
-                    timestamp = timestamp.wrapping_add(ts_step);
                     continue;
                 };
                 if remote.port() == 0 || remote.ip().is_unspecified() || tx_paused.load(Ordering::SeqCst) {
-                    timestamp = timestamp.wrapping_add(ts_step);
                     continue;
                 }
 
@@ -318,7 +444,6 @@ impl RtpSession {
                                 Ok(e) => opus_enc = Some(e),
                                 Err(e) => {
                                     warn!("OpusEncoder init failed: {}", e);
-                                    timestamp = timestamp.wrapping_add(ts_step);
                                     continue;
                                 }
                             }
@@ -327,7 +452,6 @@ impl RtpSession {
                             Ok(bytes) => bytes,
                             Err(e) => {
                                 debug!("Opus encode error: {}", e);
-                                timestamp = timestamp.wrapping_add(ts_step);
                                 continue;
                             }
                         }
@@ -337,6 +461,7 @@ impl RtpSession {
                     AudioCodec::Pcma => samples.into_iter().map(G711::linear_to_alaw).collect(),
                 };
 
+                let seq = tx_seq.fetch_add(1, Ordering::SeqCst);
                 let mut packet = RtpPacket::new(
                     active.payload_type(),
                     seq,
@@ -346,12 +471,26 @@ impl RtpSession {
                 );
                 packet.marker = marker;
                 marker = false;
-                if let Err(e) = tx_socket.send_to(&packet.serialize(), remote).await {
+
+                let raw = packet.serialize();
+                let wire: Vec<u8> = {
+                    let mut guard = tx_srtp.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(ref mut ctx) = *guard {
+                        match ctx.protect(&raw) {
+                            Ok(protected) => protected,
+                            Err(e) => {
+                                debug!("SRTP protect error: {}", e);
+                                continue;
+                            }
+                        }
+                    } else {
+                        raw.to_vec()
+                    }
+                };
+
+                if let Err(e) = tx_socket.send_to(&wire, remote).await {
                     debug!("RTP send error: {}", e);
                 }
-
-                seq = seq.wrapping_add(1);
-                timestamp = timestamp.wrapping_add(ts_step);
             }
             debug!("RTP transmitter stopped");
         });
@@ -401,7 +540,7 @@ impl RtpSession {
         self.muted.load(Ordering::SeqCst)
     }
 
-    /// Sends an RFC 4733 DTMF tone sequence over the active RTP session
+    /// Sends an RFC 4733 DTMF tone sequence over the active RTP/SRTP session
     pub async fn send_dtmf(&self, digit: char) -> Result<()> {
         let clock_rate = self.dtmf_clock_rate.load(Ordering::SeqCst);
         let sequence = super::dtmf::DtmfEvent::generate_keypress_sequence_with_clock(digit, clock_rate)
@@ -412,17 +551,24 @@ impl RtpSession {
 
         info!("Sending DTMF tone '{}' over RTP ({} Hz)", digit, clock_rate);
 
-        let mut seq = rand::random::<u16>();
-        let timestamp = rand::random::<u32>();
+        let timestamp = self.tx_timestamp.load(Ordering::SeqCst);
         let ssrc = self.ssrc;
         let pt = self.dtmf_payload_type.load(Ordering::SeqCst);
 
         for (i, payload) in sequence.into_iter().enumerate() {
+            let seq = self.tx_seq.fetch_add(1, Ordering::SeqCst);
             let mut pkt = RtpPacket::new(pt, seq, timestamp, ssrc, payload);
             pkt.marker = i == 0;
             let raw = pkt.serialize();
-            let _ = self.socket.send_to(&raw, remote).await;
-            seq = seq.wrapping_add(1);
+            let wire: Vec<u8> = {
+                let mut guard = self.srtp_tx.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(ref mut ctx) = *guard {
+                    ctx.protect(&raw)?
+                } else {
+                    raw.to_vec()
+                }
+            };
+            let _ = self.socket.send_to(&wire, remote).await;
             sleep(Duration::from_millis(20)).await;
         }
 

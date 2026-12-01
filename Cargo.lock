@@ -639,8 +639,10 @@ dependencies = [
 name = "deskphone-core"
 version = "1.0.0"
 dependencies = [
+ "aes",
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "bytes",
  "chrono",
  "cpal",
@@ -650,14 +652,19 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "reqwest",
+ "ring",
+ "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "thiserror 1.0.69",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "webpki-roots",
 ]
 
 [[package]]
