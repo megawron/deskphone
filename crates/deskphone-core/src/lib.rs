@@ -651,6 +651,12 @@ mod tests {
             local_port: 50646,
         };
         let (client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
+        client.set_swyx_context(crate::sip::SwyxLineContext {
+            own_extension: "100".into(),
+            display_name: Some("Mustermann M. 100".into()),
+            user_id: 42,
+            site_id: 1,
+        });
 
         // Mock Swyx PBX responding with 407 challenge then 200 OK
         tokio::spawn(async move {
@@ -662,6 +668,16 @@ mod tests {
             assert_eq!(req1.method(), Some("MESSAGE"));
             assert_eq!(req1.get_header("X-IPPBXOrigUserID"), Some("42"));
             assert_eq!(req1.get_header("X-IPPBXDestUserID"), Some("43"));
+            let from_hdr = req1.get_header("From").unwrap_or("");
+            assert!(
+                from_hdr.starts_with("\"Mustermann M. 100\" <"),
+                "Swyx IM From header must include sender display name: {from_hdr}"
+            );
+            let body_str = String::from_utf8_lossy(&req1.body);
+            assert!(
+                body_str.starts_with("<IpPbxIM>"),
+                "Swyx IM body must not include XML encoding prolog: {body_str}"
+            );
             let user_agent = req1.get_header("User-Agent").unwrap_or("");
             assert!(user_agent.contains("SwyxIt!/14.20.0"));
 

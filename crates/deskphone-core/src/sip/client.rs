@@ -832,7 +832,7 @@ impl SipClient {
 
                             info!("Incoming SIP MESSAGE from {}: {}", from, body_text);
 
-                            // Reply 200 OK immediately
+                            // Reply 200 OK immediately (with To-tag and echoed Swyx routing headers like CLMgr.exe)
                             let mut ok = SipMessage::new_response(200, "OK");
                             if !via.is_empty() {
                                 ok.set_header("Via", &via);
@@ -841,10 +841,21 @@ impl SipClient {
                                 ok.set_header("From", &from);
                             }
                             if !to.is_empty() {
-                                ok.set_header("To", &to);
+                                let to_with_tag = if to.contains(";tag=") {
+                                    to.clone()
+                                } else {
+                                    format!("{};tag={:x}", to, rand::random::<u32>())
+                                };
+                                ok.set_header("To", &to_with_tag);
                             }
                             ok.set_header("Call-ID", &call_id);
                             ok.set_header("CSeq", &cseq);
+                            if let Some(orig_uid) = msg.get_header("X-IPPBXOrigUserID") {
+                                ok.set_header("X-IPPBXOrigUserID", orig_uid);
+                            }
+                            if let Some(orig_sid) = msg.get_header("X-IPPBXOrigSessionID") {
+                                ok.set_header("X-IPPBXOrigSessionID", orig_sid);
+                            }
                             let _ = rx_socket.send_to(&ok.serialize(), src).await;
 
                             let content_type = msg
@@ -934,6 +945,11 @@ impl SipClient {
                                         let cseq_ack = rx_cseq.clone();
                                         let pending_ack = rx_pending.clone();
                                         let peer_uri_log = peer_uri.clone();
+                                        let own_display_name = ctx
+                                            .swyx_context
+                                            .read()
+                                            .ok()
+                                            .and_then(|g| g.as_ref().and_then(|c| c.display_name.clone()));
                                         tokio::spawn(async move {
                                             if let Err(e) = do_send_message_with_auth(
                                                 &sock_ack,
@@ -942,6 +958,7 @@ impl SipClient {
                                                 &cseq_ack,
                                                 &pending_ack,
                                                 &peer_uri,
+                                                own_display_name.as_deref(),
                                                 super::ippbx_im::CONTENT_TYPE,
                                                 ack_body.into_bytes(),
                                                 &ack_headers,
@@ -2413,6 +2430,7 @@ impl SipClient {
         extra_headers: &[(String, String)],
     ) -> Result<()> {
         let server_addr = self.server_addr();
+        let own_display_name = self.swyx_context().and_then(|c| c.display_name);
         do_send_message_with_auth(
             &self.socket,
             server_addr,
@@ -2420,6 +2438,7 @@ impl SipClient {
             &self.cseq,
             &self.pending_transactions,
             target_number,
+            own_display_name.as_deref(),
             content_type,
             body,
             extra_headers,
@@ -2515,6 +2534,7 @@ pub async fn do_send_message_with_auth(
     cseq_gen: &AtomicU32,
     pending_transactions: &Mutex<HashMap<String, mpsc::Sender<SipMessage>>>,
     target_uri: &str,
+    from_display_name: Option<&str>,
     content_type: &str,
     body: Vec<u8>,
     extra_headers: &[(String, String)],
@@ -2528,13 +2548,10 @@ pub async fn do_send_message_with_auth(
     let (to_uri, to_header) = if is_swyx_guid_binding {
         // CLMgr.exe (0xac78dc..0xac7913 -> SwSIPEndp::SendMessageRequest 0x9e7e69)
         // addresses Request-URI, From, and To to the client's registered SwSIPBinding
-        // (`sip:%7b<SipRegisterId>%7d@<realm>`), while routing to the peer via X-IPPBXDestUserID.
+        // (`sip:%7b<SipRegisterId>%7d@<realm>`), without any display name on To,
+        // while routing to the peer via X-IPPBXDestUserID / X-IPPBXDestSiteID.
         let binding_uri = format!("sip:{}@{}", uri_user, config.realm);
-        let hdr = if !target_uri.starts_with("sip:") && !target_uri.is_empty() {
-            format!("\"{}\" <{}>", target_uri, binding_uri)
-        } else {
-            format!("<{}>", binding_uri)
-        };
+        let hdr = format!("<{}>", binding_uri);
         (binding_uri, hdr)
     } else {
         let u = if target_uri.starts_with("sip:") {
@@ -2546,12 +2563,26 @@ pub async fn do_send_message_with_auth(
         (u, hdr)
     };
 
-    let from_header = format!(
-        "<sip:{}@{}>;tag={:x}",
-        uri_user,
-        config.realm,
-        rand::random::<u32>()
-    );
+    // CLMgr.exe (`0x9e8554..0x9e85b5`) populates From.displayName with the sender's
+    // Swyx display name so the peer's SwyxIt! Messenger shows the sender name.
+    let from_header = match from_display_name
+        .map(|s| s.trim().replace('"', ""))
+        .filter(|s| !s.is_empty())
+    {
+        Some(name) => format!(
+            "\"{}\" <sip:{}@{}>;tag={:x}",
+            name,
+            uri_user,
+            config.realm,
+            rand::random::<u32>()
+        ),
+        None => format!(
+            "<sip:{}@{}>;tag={:x}",
+            uri_user,
+            config.realm,
+            rand::random::<u32>()
+        ),
+    };
 
     let cseq = cseq_gen.fetch_add(1, Ordering::SeqCst);
     let (tx, mut rx) = mpsc::channel(16);
@@ -2581,7 +2612,13 @@ pub async fn do_send_message_with_auth(
     msg1.set_header("User-Agent", &user_agent);
     msg1.body = body.clone();
 
-    socket.send_to(&msg1.serialize(), server_addr).await?;
+    let msg1_bytes = msg1.serialize();
+    debug!(
+        "Sending SIP MESSAGE to {}:\n{}",
+        server_addr,
+        String::from_utf8_lossy(&msg1_bytes)
+    );
+    socket.send_to(&msg1_bytes, server_addr).await?;
 
     // 2. Wait for final response (200/202, 401 or 407), skipping provisional 1xx
     let resp1 = loop {
@@ -2669,7 +2706,13 @@ pub async fn do_send_message_with_auth(
     msg2.set_header("User-Agent", &user_agent);
     msg2.body = body;
 
-    socket.send_to(&msg2.serialize(), server_addr).await?;
+    let msg2_bytes = msg2.serialize();
+    debug!(
+        "Sending authenticated SIP MESSAGE to {}:\n{}",
+        server_addr,
+        String::from_utf8_lossy(&msg2_bytes)
+    );
+    socket.send_to(&msg2_bytes, server_addr).await?;
 
     let resp2 = match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
         Ok(Some(m)) => m,
