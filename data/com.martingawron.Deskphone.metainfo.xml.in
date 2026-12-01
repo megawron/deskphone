@@ -4,33 +4,29 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
-  <name>Deskphone</name>
+  <name translatable="no">Deskphone</name>
   <summary>Modern SIP and PBX softphone</summary>
-  <summary xml:lang="de">Modernes SIP- und Telefonanlagen-Softphone</summary>
 
   <description>
     <p>
-      Deskphone is a native Linux softphone designed for GNOME. Make and
-      receive calls using standard SIP accounts (such as FRITZ!Box or Sipgate),
-      Asterisk / FreePBX servers, and SwyxWare / Enreach office phone systems.
-    </p>
-    <p xml:lang="de">
-      Deskphone ist ein natives Linux-Softphone für GNOME. Telefonieren Sie über
-      Standard-SIP-Konten (wie FRITZ!Box oder Sipgate), Asterisk / FreePBX sowie
-      SwyxWare- und Enreach-Telefonanlagen.
+      Deskphone is a native Linux softphone designed for GNOME. Originally built
+      as a native Linux replacement for SwyxIt! (SwyxWare / Enreach), its pure-Rust
+      SIP engine also works with standard SIP servers and PBXs such as FRITZ!Box
+      and Asterisk / FreePBX.
     </p>
     <p>Features:</p>
     <ul>
+      <li>HD Voice audio (Opus 48 kHz and G.722 16 kHz) with automatic G.711 fallback</li>
       <li>Two phone lines with hold, swap, attended merge, and quick call transfers</li>
-      <li>Call journal with filters, searchable contacts, and voicemail overview</li>
-      <li>Speed dial sidebar with live colleague status and group call pickup</li>
+      <li>Call journal with filters, searchable contacts, and voicemail access</li>
+      <li>SwyxWare integration: live colleague presence, speed-dial BLF, avatars, voicemail list, and instant messaging</li>
       <li>Optional read-only GNOME Contacts &amp; Online Accounts sync and safe tel: link handling</li>
       <li>Secure password storage in your system keyring and background call notifications</li>
     </ul>
   </description>
 
   <developer id="com.martingawron">
-    <name>Martin Gawron</name>
+    <name translatable="no">Martin Gawron</name>
   </developer>
 
   <url type="homepage">https://deskphone.martingawron.com</url>
@@ -39,14 +35,20 @@
 
   <screenshots>
     <screenshot type="default" environment="gnome">
-      <image type="source" width="680" height="530">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-light.png</image>
       <caption>Call journal, speed dial presence, and dialpad in light mode</caption>
-      <caption xml:lang="de">Rufjournal, Kurzwahl-Präsenz und Wählfeld im hellen Modus</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="680" height="530">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-dark.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-dark.png</image>
       <caption>Call journal, speed dial presence, and dialpad in dark mode</caption>
-      <caption xml:lang="de">Rufjournal, Kurzwahl-Präsenz und Wählfeld im dunklen Modus</caption>
+    </screenshot>
+    <screenshot environment="gnome">
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-call-light.png</image>
+      <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
+    </screenshot>
+    <screenshot environment="gnome">
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-contacts-light.png</image>
+      <caption>Searchable colleague directory and GNOME Contacts integration</caption>
     </screenshot>
   </screenshots>
 
@@ -80,6 +82,7 @@
         <p>First public release.</p>
         <ul>
           <li>Calls over standard SIP, Asterisk / FreePBX and SwyxWare, with automatic phone system detection</li>
+          <li>HD Voice (Opus &amp; G.722) with automatic G.711 fallback</li>
           <li>Two lines with hold, swap, merge and call transfers</li>
           <li>Call journal, contacts, voicemail and speed dial with live presence</li>
           <li>Optional GNOME Contacts sync including contact photos</li>

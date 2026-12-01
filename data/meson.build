@@ -1,5 +1,9 @@
-install_data(
-  'com.martingawron.Deskphone.desktop',
+desktop_file = i18n.merge_file(
+  input: 'com.martingawron.Deskphone.desktop.in',
+  output: 'com.martingawron.Deskphone.desktop',
+  type: 'desktop',
+  po_dir: meson.project_source_root() / 'po',
+  install: true,
   install_dir: datadir / 'applications',
 )
 
@@ -8,12 +12,15 @@ if desktop_utils.found()
   test(
     'validate-desktop',
     desktop_utils,
-    args: [files('com.martingawron.Deskphone.desktop')],
+    args: [desktop_file],
   )
 endif
 
-install_data(
-  'com.martingawron.Deskphone.metainfo.xml',
+appstream_file = i18n.merge_file(
+  input: 'com.martingawron.Deskphone.metainfo.xml.in',
+  output: 'com.martingawron.Deskphone.metainfo.xml',
+  po_dir: meson.project_source_root() / 'po',
+  install: true,
   install_dir: datadir / 'metainfo',
 )
 
@@ -22,7 +29,7 @@ if appstreamcli.found()
   test(
     'validate-metainfo',
     appstreamcli,
-    args: ['validate', '--no-net', '--explain', files('com.martingawron.Deskphone.metainfo.xml')],
+    args: ['validate', '--no-net', '--explain', appstream_file],
   )
 endif
 
