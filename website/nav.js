@@ -81,6 +81,14 @@ if (header && inner && menu) {
   syncNavLayout();
 }
 
+if (header) {
+  const syncHeaderScrolled = () => {
+    header.classList.toggle("is-scrolled", window.scrollY > 8);
+  };
+  syncHeaderScrolled();
+  window.addEventListener("scroll", syncHeaderScrolled, { passive: true });
+}
+
 // Hero Demo Video: theme-aware sources + WCAG Pause/Play + reduced motion
 const demoVideo = document.getElementById("demo-video");
 const demoToggle = document.getElementById("demo-toggle");

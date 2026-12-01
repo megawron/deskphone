@@ -26,6 +26,8 @@
   --hover-bg-dark: rgba(255, 255, 255, 0.11);
   --card-shadow-light: 0 2px 12px rgba(0, 0, 0, 0.045);
   --card-shadow-dark: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --header-scrolled-shadow-light: 0 1px 14px rgba(0, 0, 0, 0.06);
+  --header-scrolled-shadow-dark: 0 1px 16px rgba(0, 0, 0, 0.32);
   --shadow-light: 0 12px 32px rgba(0, 0, 0, 0.14);
   --shadow-dark: 0 12px 32px rgba(0, 0, 0, 0.45);
 
@@ -42,6 +44,7 @@
   --code-bg: var(--code-bg-light);
   --hover-bg: var(--hover-bg-light);
   --card-shadow: var(--card-shadow-light);
+  --header-scrolled-shadow: var(--header-scrolled-shadow-light);
   --menu-shadow: var(--shadow-light);
 
   /* Touch-friendly target size (WCAG 2.5.8 / 2.5.5) */
@@ -63,6 +66,7 @@
     --code-bg: var(--code-bg-dark);
     --hover-bg: var(--hover-bg-dark);
     --card-shadow: var(--card-shadow-dark);
+    --header-scrolled-shadow: var(--header-scrolled-shadow-dark);
     --menu-shadow: var(--shadow-dark);
   }
 
@@ -113,7 +117,8 @@ body {
   margin: 0;
   font-family: "Adwaita Sans", "Cantarell", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.6;
-  background-color: var(--bg);
+  background: radial-gradient(75% 560px at 50% 0%, var(--hero-tint), transparent 72%), var(--bg);
+  background-repeat: no-repeat;
   color: var(--text);
   overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
@@ -175,9 +180,21 @@ a:hover {
   position: sticky;
   inset-block-start: 0;
   z-index: 10;
-  background-color: var(--header-bg);
-  backdrop-filter: blur(14px) saturate(1.2);
+  background-color: transparent;
   padding-block-start: env(safe-area-inset-top, 0px);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.site-header.is-scrolled {
+  background-color: var(--header-bg);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: var(--header-scrolled-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-header {
+    transition: none;
+  }
 }
 
 .site-header.is-measuring * {
@@ -363,10 +380,6 @@ a:hover {
 }
 
 /* Hero */
-.hero-band {
-  background: radial-gradient(75% 85% at 50% 0%, var(--hero-tint), transparent 72%);
-}
-
 .hero-wrap {
   container: hero / inline-size;
 }
@@ -679,7 +692,7 @@ pre code {
 }
 
 .gallery-figure--compact {
-  max-inline-size: 360px;
+  max-inline-size: 300px;
 }
 
 .gallery-figure img {
