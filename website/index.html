@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Deskphone - Native SIP &amp; PBX Softphone for GNOME</title>
-  <meta name="description" content="Deskphone is a modern, native SIP and PBX softphone for GNOME built with GTK 4, Libadwaita, and a pure-Rust telephony engine.">
+  <title>Deskphone - A Simple SIP Deskphone for GNOME</title>
+  <meta name="description" content="Deskphone is a simple SIP deskphone for GNOME. Make clear, encrypted calls right from your desktop.">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="nav.js"></script>
@@ -36,7 +36,8 @@
 
         <ul id="site-menu" class="site-menu" popover="auto">
           <li><a href="#features">Features</a></li>
-          <li><a href="#providers">Providers</a></li>
+          <li><a href="#screenshots">Screenshots</a></li>
+          <li><a href="#systems">Systems</a></li>
           <li><a href="#install">Install</a></li>
           <li><a href="https://github.com/megawron/deskphone" rel="noopener">GitHub</a></li>
         </ul>
@@ -50,98 +51,167 @@
         <img class="hero-icon" src="icon.svg" alt="Deskphone app icon" width="128" height="128">
         <h1>Deskphone</h1>
         <p class="hero-lead">
-          A modern, native SIP and PBX softphone for GNOME - clean, fast, and built for the Linux desktop.
+          A simple SIP deskphone for GNOME. Make clear, encrypted calls right from your desktop.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="https://github.com/megawron/deskphone" rel="noopener">View on GitHub</a>
-          <a class="btn btn-secondary" href="#install">Build &amp; Install</a>
+          <a class="btn btn-secondary" href="#install">Installation</a>
         </div>
         <p class="hero-meta">
-          App ID <code>com.martingawron.<wbr>Deskphone</code> &middot; Free Software (<a href="https://github.com/megawron/deskphone/blob/main/LICENSE" rel="noopener">GPL-3.0-or-later</a>)
+          App ID <code>com.martingawron.<wbr>Deskphone</code> &middot; Free Software (<a href="https://github.com/megawron/deskphone/blob/main/LICENSE" rel="noopener">GPL-3.0-or-later</a>) &middot; Coming to Flathub soon
         </p>
         <figure class="hero-showcase">
-          <picture>
-            <source srcset="screenshots/deskphone-dark.png" media="(prefers-color-scheme: dark)">
-            <img src="screenshots/deskphone-light.png" alt="Deskphone showing call journal, live colleague speed dial, and dialpad" width="680" height="530" fetchpriority="high">
-          </picture>
+          <video
+            id="demo-video"
+            class="hero-video"
+            width="680"
+            height="530"
+            autoplay
+            loop
+            muted
+            playsinline
+            preload="metadata"
+            poster="screenshots/deskphone-light.png"
+            aria-label="Animated preview of Deskphone showing call journal, contacts, and an active call"
+          >
+            <source src="screenshots/deskphone-demo-light.webm" type="video/webm">
+            <source src="screenshots/deskphone-demo-light.mp4" type="video/mp4">
+            <picture>
+              <source srcset="screenshots/deskphone-dark.png" media="(prefers-color-scheme: dark)">
+              <img src="screenshots/deskphone-light.png" alt="Deskphone showing call journal, live colleague speed dial, and dialpad" width="680" height="530" fetchpriority="high">
+            </picture>
+          </video>
+          <div class="demo-controls">
+            <button type="button" id="demo-toggle" class="demo-toggle">Pause demo</button>
+          </div>
         </figure>
       </section>
     </div>
 
     <section id="features" class="section container">
-      <h2>Designed for GNOME</h2>
+      <h2>Highlights</h2>
       <div class="grid">
         <article class="card">
-          <h3>Native GNOME Experience</h3>
+          <h3>Clear &amp; Encrypted</h3>
           <p>
-            Adaptive layout with call journal, searchable contacts, voicemail overview,
-            speed dial, and automatic light &amp; dark styling.
+            HD voice (Opus &amp; G.722), TLS and SRTP call encryption, and separate output
+            routing for ringtones and headset audio.
           </p>
         </article>
         <article class="card">
-          <h3>Two Lines &amp; Call Transfers</h3>
+          <h3>Two Lines</h3>
           <p>
-            Manage two simultaneous phone lines with hold, instant swap, attended merge,
-            or drag-and-drop transfer directly onto a colleague.
+            Manage two simultaneous calls with hold, instant swap, attended merge,
+            or drag-and-drop transfer directly from the main window.
           </p>
         </article>
         <article class="card">
-          <h3>Self-Contained Engine</h3>
+          <h3>Live Status &amp; Speed Dial</h3>
           <p>
-            Built-in calling, audio, keypad tones, and instant messaging written in Rust -
-            no Wine, no browser wrappers, and no proprietary plugins.
+            See when colleagues are busy or ringing and pick up incoming calls in
+            one click via standard SIP BLF or SwyxWare.
           </p>
         </article>
         <article class="card">
-          <h3>Privacy &amp; GNOME Integration</h3>
+          <h3>All in One Place</h3>
           <p>
-            Credentials stay safely in your GNOME Keyring, with optional read-only GNOME Contacts
-            sync, background mode, and Flatpak sandboxing.
+            Call history with filters, searchable contacts, GNOME Contacts sync,
+            voicemail overview, and GNOME Keyring credential storage.
           </p>
         </article>
       </div>
     </section>
 
-    <section id="providers" class="section container">
-      <h2>Works With Your Phone System</h2>
+    <section id="screenshots" class="section container">
+      <h2>Screenshots</h2>
+      <div class="gallery-tabs">
+        <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Deskphone screenshots">
+          <button type="button" role="tab" id="tab-journal" aria-selected="true" focusgroupstart>Call Journal</button>
+          <button type="button" role="tab" id="tab-call" aria-selected="false" tabindex="-1">Active Call</button>
+          <button type="button" role="tab" id="tab-contacts" aria-selected="false" tabindex="-1">Contacts</button>
+        </div>
+
+        <div class="tab-panels">
+          <div role="tabpanel" aria-labelledby="tab-journal" tabindex="0">
+            <figure class="gallery-figure">
+              <picture>
+                <source srcset="screenshots/deskphone-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="screenshots/deskphone-light.png" alt="Deskphone call journal, speed dial status list, and quick dialer" width="680" height="530" loading="lazy">
+              </picture>
+              <figcaption>Call journal with filters, live speed dial presence, and compact dialer.</figcaption>
+            </figure>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-call" hidden="until-found">
+            <figure class="gallery-figure">
+              <picture>
+                <source srcset="screenshots/deskphone-call-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="screenshots/deskphone-call-light.png" alt="Deskphone active call screen with mute, keypad, transfer, and hold buttons" width="680" height="530" loading="lazy" fetchpriority="low">
+              </picture>
+              <figcaption>Clean active-call view with mute, keypad, direct transfer, and hold controls.</figcaption>
+            </figure>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-contacts" hidden="until-found">
+            <figure class="gallery-figure">
+              <picture>
+                <source srcset="screenshots/deskphone-contacts-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="screenshots/deskphone-contacts-light.png" alt="Deskphone searchable contacts directory with colleague extensions and GNOME Contacts entries" width="680" height="530" loading="lazy" fetchpriority="low">
+              </picture>
+              <figcaption>Searchable colleague directory combined with read-only GNOME Contacts integration.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="systems" class="section container">
+      <h2>Supported Systems</h2>
       <div class="grid grid-three">
         <article class="card">
           <h3>Standard SIP</h3>
           <p>
-            Connect directly to FRITZ!Box, Sipgate, or any standard SIP account
-            with custom port and realm support.
+            Works with Asterisk / FreePBX, FRITZ!Box, and any standard SIP server
+            over UDP, TCP, or TLS with IPv6, DNS-SRV, and STUN support.
           </p>
         </article>
         <article class="card">
-          <h3>SwyxWare / Enreach</h3>
+          <h3>Extended Features (SwyxWare)</h3>
           <p>
-            Full Swyx support with live colleague status, speed dials, group call
-            pickup, voicemail notifications, profile avatars, and instant messages.
+            Adds call forwarding, team instant messaging, live colleague presence,
+            and profile pictures alongside standard SIP calling.
           </p>
         </article>
         <article class="card">
-          <h3>Asterisk &amp; FreePBX</h3>
+          <h3>More Providers</h3>
           <p>
-            Direct calling, call hold, blind &amp; attended transfer, and keypad tone
-            navigation for self-hosted phone systems.
+            Deskphone uses a modular provider architecture so deeper integrations
+            can be contributed cleanly - see the
+            <a href="https://github.com/megawron/deskphone/blob/main/docs/PROVIDER_DEVELOPMENT.md" rel="noopener">Provider Guide</a>.
           </p>
         </article>
       </div>
     </section>
 
     <section id="install" class="section container">
-      <h2>Build from Source or Flatpak</h2>
-      <div class="code-card" tabindex="0" role="region" aria-label="Build and install commands">
-        <pre><code>git clone https://github.com/megawron/deskphone.git
-cd deskphone
-cargo build --release --bin deskphone</code></pre>
-      </div>
-      <p class="install-note">
-        A GNOME Meson build (<code>meson.build</code>) and Flatpak manifest
-        (<code>com.martingawron.<wbr>Deskphone.<wbr>json</code>) are included in the repository.
-        Report bugs or contribute translations on
-        <a href="https://github.com/megawron/deskphone/issues" rel="noopener">GitHub Issues</a>.
+      <h2>Installation</h2>
+      <p class="install-lead">
+        Deskphone is coming to <strong>Flathub</strong> soon.
       </p>
+      <details class="source-details">
+        <summary>Building from source</summary>
+        <div class="code-card" tabindex="0" role="region" aria-label="Build and run commands">
+          <pre><code>git clone https://github.com/megawron/deskphone.git
+cd deskphone
+cargo run --release --bin deskphone</code></pre>
+        </div>
+        <p class="install-note">
+          Pass <code>--demo</code> to explore the interface offline with sample data.
+          A Meson build (<code>meson.build</code>) and Flatpak manifest
+          (<code>com.martingawron.<wbr>Deskphone.<wbr>json</code>) are included in the
+          <a href="https://github.com/megawron/deskphone" rel="noopener">repository</a>.
+        </p>
+      </details>
     </section>
   </main>
 

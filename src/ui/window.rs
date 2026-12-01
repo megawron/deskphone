@@ -243,9 +243,13 @@ use crate::ui::sidebar::create_sidebar;
 pub struct MainWindow {
     pub window: adw::ApplicationWindow,
     pub dial_entry: gtk::SearchEntry,
-    /// Shows the in-call page with sample data (used for `--demo` screenshots).
+    /// Shows the call journal page (used for `--demo` screenshots/reels).
+    pub show_demo_journal: Rc<dyn Fn()>,
+    /// Shows the in-call page with sample data (used for `--demo` screenshots/reels).
     pub show_demo_call: Rc<dyn Fn()>,
-    /// Shows the contacts page (used for `--demo` screenshots).
+    /// Updates the in-call timer text (used for `--demo` reel captures).
+    pub set_demo_call_timer: Rc<dyn Fn(&str)>,
+    /// Shows the contacts page (used for `--demo` screenshots/reels).
     pub show_demo_contacts: Rc<dyn Fn()>,
 }
 
@@ -4268,6 +4272,17 @@ impl MainWindow {
             do_sync_gnome_contacts(true);
         }
 
+        let show_demo_journal: Rc<dyn Fn()> = {
+            let sel = on_select.clone();
+            let lb = sidebar_comps.list_box.clone();
+            Rc::new(move || {
+                if let Some(row) = lb.row_at_index(0) {
+                    lb.select_row(Some(&row));
+                }
+                sel("journal");
+            })
+        };
+
         let show_demo_call: Rc<dyn Fn()> = {
             let sel = on_select.clone();
             let name_lbl = incall_comps.caller_name_label.clone();
@@ -4281,6 +4296,13 @@ impl MainWindow {
                 ));
                 timer_lbl.set_text("04:12");
                 sel("incall");
+            })
+        };
+
+        let set_demo_call_timer: Rc<dyn Fn(&str)> = {
+            let timer_lbl = incall_comps.timer_label.clone();
+            Rc::new(move |text: &str| {
+                timer_lbl.set_text(text);
             })
         };
 
@@ -4298,7 +4320,9 @@ impl MainWindow {
         MainWindow {
             window,
             dial_entry: sidebar_comps.search_entry.clone(),
+            show_demo_journal,
             show_demo_call,
+            set_demo_call_timer,
             show_demo_contacts,
         }
     }
