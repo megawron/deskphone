@@ -112,6 +112,7 @@ impl PbxProvider for GenericSipProvider {
             realm,
             local_ip: local_ip.to_string(),
             local_port: local_sip_port,
+            swyx_compat: false,
         };
 
         let (client, rx) = SipClient::new(cfg).await?;

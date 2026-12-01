@@ -246,6 +246,7 @@ mod tests {
             realm: "127.0.0.1".into(),
             local_ip: "127.0.0.1".into(),
             local_port: 50630,
+            swyx_compat: false,
         };
         let (_client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -286,6 +287,7 @@ mod tests {
             realm: "127.0.0.1".into(),
             local_ip: "127.0.0.1".into(),
             local_port: 50632,
+            swyx_compat: false,
         };
         let (client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -359,6 +361,7 @@ mod tests {
             realm: "127.0.0.1".into(),
             local_ip: "127.0.0.1".into(),
             local_port: 50634,
+            swyx_compat: false,
         };
         let (client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -459,6 +462,7 @@ mod tests {
             realm: "127.0.0.1".into(),
             local_ip: "127.0.0.1".into(),
             local_port: 50638,
+            swyx_compat: false,
         };
         let (_client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -517,6 +521,7 @@ mod tests {
             realm: "127.0.0.1".into(),
             local_ip: "127.0.0.1".into(),
             local_port: 50641,
+            swyx_compat: false,
         };
         let (client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
 
@@ -601,10 +606,46 @@ mod tests {
             realm: "SWYXPBX01".into(),
             local_ip: "10.0.0.50".into(),
             local_port: 50600,
+            swyx_compat: true,
         };
         let ua = cfg.user_agent();
         assert!(ua.contains("(CtiMaster=No)"), "User-Agent must set CtiMaster=No so SwyxServer delivers incoming INVITEs: {ua}");
         assert!(!ua.contains("CtiMaster=Yes"));
+
+        // Standard SIP / Asterisk connections must send an honest Deskphone User-Agent without MAC/Windows spoofing
+        let mut generic_cfg = cfg.clone();
+        generic_cfg.swyx_compat = false;
+        let generic_ua = generic_cfg.user_agent();
+        assert!(generic_ua.starts_with("Deskphone/"), "Generic SIP UA should identify Deskphone: {generic_ua}");
+        assert!(!generic_ua.contains("SwyxIt!"));
+        assert!(!generic_ua.contains("MAC="));
+        assert!(!generic_ua.contains("Windows"));
+    }
+
+    #[tokio::test]
+    async fn test_sip_client_resolves_dns_hostname() {
+        let config = SipConfig {
+            server_ip: "localhost".into(),
+            server_port: 5060,
+            username: "dns_tester".into(),
+            password: "secret".into(),
+            realm: "localhost".into(),
+            local_ip: "127.0.0.1".into(),
+            local_port: 50648,
+            swyx_compat: false,
+        };
+        let res = SipClient::new(config).await;
+        assert!(res.is_ok(), "SipClient::new must resolve DNS hostnames like 'localhost', got {:?}", res.err());
+    }
+
+    #[tokio::test]
+    async fn test_asterisk_provider_has_no_dummy_phonebook_or_credentials() {
+        use crate::provider::PbxProvider;
+        let provider = crate::provider::asterisk::AsteriskProvider::new("127.0.0.1", "1001", "secret");
+        assert!(provider.ami_user.is_empty());
+        assert!(provider.ami_secret.is_empty());
+        let pb = provider.get_phonebook().await.unwrap();
+        assert!(pb.is_empty(), "AsteriskProvider must not return hardcoded test contacts");
     }
 
     #[test]
@@ -655,6 +696,7 @@ mod tests {
             realm: "127.0.0.1".into(),
             local_ip: "127.0.0.1".into(),
             local_port: 50646,
+            swyx_compat: true,
         };
         let (client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
         client.set_swyx_context(crate::sip::SwyxLineContext {

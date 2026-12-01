@@ -23,6 +23,7 @@ fn config(server_port: u16, local_port: u16) -> SipConfig {
         realm: "127.0.0.1".into(),
         local_ip: "127.0.0.1".into(),
         local_port,
+        swyx_compat: true,
     }
 }
 

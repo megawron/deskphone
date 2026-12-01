@@ -25,7 +25,9 @@ async fn test_asterisk_probe() {
 
 #[tokio::test]
 async fn test_asterisk_sip_register_and_echo_call() {
-    let mut provider = AsteriskProvider::new("127.0.0.1", "1001", "secret1001");
+    let mut provider = AsteriskProvider::new("127.0.0.1", "1001", "secret1001")
+        .with_ami(5038, "admin", "adminpass")
+        .with_context("deskphone-test");
 
     // 1. Connect & Register SIP (bind to ephemeral port 50602 for test isolation)
     if let Err(e) = provider.connect("127.0.0.1", 50602).await {
