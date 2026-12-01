@@ -2,8 +2,10 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use anyhow::{anyhow, Result};
 
+use crate::provider::network::strip_ipv6_brackets;
 use crate::rtp::codec::AudioCodec;
 use crate::rtp::opus::{is_opus_available, DEFAULT_OPUS_PT};
+use crate::rtp::srtp::SdesCryptoAttribute;
 
 /// Static RTP payload types always supported in pure Rust (G.722 = 9, G.711 A-law = 8, µ-law = 0).
 /// Opus (dynamic PT 111 by default) is additionally offered and accepted whenever `libopus` is loaded.
@@ -52,6 +54,16 @@ impl MediaDirection {
     }
 }
 
+/// Returns `("IP6", bare_ip)` for IPv6 addresses or `("IP4", bare_ip)` for IPv4 addresses.
+fn sdp_addr_type_and_ip(ip: &str) -> (&'static str, &str) {
+    let bare = strip_ipv6_brackets(ip);
+    if bare.parse::<std::net::Ipv6Addr>().is_ok() {
+        ("IP6", bare)
+    } else {
+        ("IP4", bare)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SdpSession {
     pub remote_ip: Option<IpAddr>,
@@ -67,19 +79,33 @@ pub struct SdpSession {
     pub dtmf_clock_rate: u32,
     /// True if the remote side offered at least one codec we support
     pub has_supported_codec: bool,
+    /// True if `m=audio` uses a secure profile (`RTP/SAVP` or `RTP/SAVPF`)
+    pub is_srtp: bool,
+    /// Supported SDES-SRTP `a=crypto:` attributes parsed from the remote SDP
+    pub crypto_attrs: Vec<SdesCryptoAttribute>,
 }
 
 impl SdpSession {
     /// Generates an SDP offer with automatic HD-Voice priority:
     /// `Opus (48 kHz, if libopus available) -> G.722 (16 kHz HD) -> G.711 A-law -> G.711 µ-law`
-    /// plus RFC 4733 DTMF telephone-events.
+    /// plus RFC 4733 DTMF telephone-events (supports IPv4 & IPv6).
     pub fn build_offer(local_ip: &str, rtp_port: u16) -> String {
         Self::build_offer_with_direction(local_ip, rtp_port, MediaDirection::SendRecv)
     }
 
     /// Generates an SDP offer with custom media direction (e.g. sendonly for Hold, sendrecv for Unhold)
     pub fn build_offer_with_direction(local_ip: &str, rtp_port: u16, direction: MediaDirection) -> String {
-        Self::build_offer_inner(local_ip, rtp_port, direction, is_opus_available())
+        Self::build_offer_inner(local_ip, rtp_port, direction, is_opus_available(), None)
+    }
+
+    /// Generates an SDP offer with optional SDES-SRTP (`RTP/SAVP` + `a=crypto:` lines).
+    pub fn build_offer_with_crypto(
+        local_ip: &str,
+        rtp_port: u16,
+        direction: MediaDirection,
+        crypto: Option<&[SdesCryptoAttribute]>,
+    ) -> String {
+        Self::build_offer_inner(local_ip, rtp_port, direction, is_opus_available(), crypto)
     }
 
     fn build_offer_inner(
@@ -87,8 +113,10 @@ impl SdpSession {
         rtp_port: u16,
         direction: MediaDirection,
         include_opus: bool,
+        crypto: Option<&[SdesCryptoAttribute]>,
     ) -> String {
         let sess_id = rand::random::<u32>() & 0x7fff_ffff;
+        let (addr_type, clean_ip) = sdp_addr_type_and_ip(local_ip);
         let (fmts, codec_attrs) = if include_opus {
             (
                 format!("{DEFAULT_OPUS_PT} 9 8 0 {DEFAULT_DTMF_PT} {DEFAULT_DTMF_48K_PT}"),
@@ -117,14 +145,27 @@ impl SdpSession {
             )
         };
 
+        let (proto, crypto_lines) = match crypto {
+            Some(list) if !list.is_empty() => {
+                let mut lines = String::new();
+                for attr in list {
+                    lines.push_str(&attr.to_sdp_line());
+                    lines.push_str("\r\n");
+                }
+                ("RTP/SAVP", lines)
+            }
+            _ => ("RTP/AVP", String::new()),
+        };
+
         format!(
             "v=0\r\n\
-            o=- {sess_id} {sess_id} IN IP4 {local_ip}\r\n\
+            o=- {sess_id} {sess_id} IN {addr_type} {clean_ip}\r\n\
             s=Deskphone\r\n\
-            c=IN IP4 {local_ip}\r\n\
+            c=IN {addr_type} {clean_ip}\r\n\
             t=0 0\r\n\
-            m=audio {rtp_port} RTP/AVP {fmts}\r\n\
+            m=audio {rtp_port} {proto} {fmts}\r\n\
             {codec_attrs}\
+            {crypto_lines}\
             a=ptime:20\r\n\
             a={}\r\n",
             direction.as_str()
@@ -161,7 +202,29 @@ impl SdpSession {
         dtmf_clock_rate: u32,
         direction: MediaDirection,
     ) -> String {
+        Self::build_answer_for_codec_with_crypto(
+            local_ip,
+            rtp_port,
+            codec,
+            dtmf_payload_type,
+            dtmf_clock_rate,
+            direction,
+            None,
+        )
+    }
+
+    /// Generates an SDP answer with optional SDES-SRTP (`RTP/SAVP` + chosen `a=crypto:` line).
+    pub fn build_answer_for_codec_with_crypto(
+        local_ip: &str,
+        rtp_port: u16,
+        codec: AudioCodec,
+        dtmf_payload_type: Option<u8>,
+        dtmf_clock_rate: u32,
+        direction: MediaDirection,
+        crypto: Option<&SdesCryptoAttribute>,
+    ) -> String {
         let sess_id = rand::random::<u32>() & 0x7fff_ffff;
+        let (addr_type, clean_ip) = sdp_addr_type_and_ip(local_ip);
         let pt = codec.payload_type();
         let mut fmts = pt.to_string();
         let mut attrs = match codec {
@@ -180,22 +243,28 @@ impl SdpSession {
                 "a=rtpmap:{dtmf} telephone-event/{clk}\r\na=fmtp:{dtmf} 0-16\r\n"
             ));
         }
+        let (proto, crypto_line) = match crypto {
+            Some(c) => ("RTP/SAVP", format!("{}\r\n", c.to_sdp_line())),
+            None => ("RTP/AVP", String::new()),
+        };
         format!(
             "v=0\r\n\
-            o=- {sess_id} {sess_id} IN IP4 {local_ip}\r\n\
+            o=- {sess_id} {sess_id} IN {addr_type} {clean_ip}\r\n\
             s=Deskphone\r\n\
-            c=IN IP4 {local_ip}\r\n\
+            c=IN {addr_type} {clean_ip}\r\n\
             t=0 0\r\n\
-            m=audio {rtp_port} RTP/AVP {fmts}\r\n\
+            m=audio {rtp_port} {proto} {fmts}\r\n\
             {attrs}\
+            {crypto_line}\
             a=ptime:20\r\n\
             a={}\r\n",
             direction.as_str()
         )
     }
 
-    /// Parses an SDP offer or answer to extract remote IP, remote audio port,
-    /// best mutually supported codec (`Opus > G.722 > G.711`), DTMF payload type, and direction.
+    /// Parses an SDP offer or answer to extract remote IP (IPv4 or IPv6), remote audio port,
+    /// best mutually supported codec (`Opus > G.722 > G.711`), DTMF payload type, direction,
+    /// and SDES-SRTP crypto attributes.
     pub fn parse_answer(sdp_text: &str) -> Result<Self> {
         Self::parse_answer_inner(sdp_text, is_opus_available())
     }
@@ -208,6 +277,8 @@ impl SdpSession {
         let mut direction = MediaDirection::SendRecv;
         let mut dtmf_8k: Option<u8> = None;
         let mut dtmf_48k: Option<u8> = None;
+        let mut is_srtp = false;
+        let mut crypto_attrs: Vec<SdesCryptoAttribute> = Vec::new();
         let mut in_audio = false;
         let mut seen_audio = false;
 
@@ -218,12 +289,16 @@ impl SdpSession {
                 in_audio = line.starts_with("m=audio") && !seen_audio;
                 if in_audio {
                     seen_audio = true;
-                    // m=audio 10000 RTP/AVP 9 8 0 101
+                    // m=audio 10000 RTP/AVP 9 8 0 101   or   m=audio 10000 RTP/SAVP 9 8 0 101
                     let parts: Vec<&str> = line.split_whitespace().collect();
                     if parts.len() >= 2 {
                         if let Ok(port) = parts[1].parse::<u16>() {
                             remote_port = Some(port);
                         }
+                    }
+                    if parts.len() >= 3 {
+                        let proto = parts[2].to_ascii_uppercase();
+                        is_srtp = proto.contains("SAVP");
                     }
                     offered_pts = parts
                         .iter()
@@ -232,13 +307,15 @@ impl SdpSession {
                         .collect();
                 }
             } else if line.starts_with("c=") {
-                // c=IN IP4 192.168.1.1 (session-level oder media-level; media-level gewinnt)
+                // c=IN IP4 192.168.1.1 or c=IN IP6 2001:db8::1 (media-level overrides session-level)
                 if !seen_audio || in_audio {
                     let parts: Vec<&str> = line.split_whitespace().collect();
                     if parts.len() >= 3 {
-                        if let Ok(ip) = parts[2].parse::<IpAddr>() {
+                        // Strip optional TTL/address-count suffix (`224.2.1.1/127`)
+                        let addr_raw = strip_ipv6_brackets(parts[2].split('/').next().unwrap_or(parts[2]));
+                        if let Ok(ip) = addr_raw.parse::<IpAddr>() {
                             if ip.is_unspecified() {
-                                // c=IN IP4 0.0.0.0 indicates hold in RFC 2543
+                                // c=IN IP4 0.0.0.0 or c=IN IP6 :: indicates hold in RFC 2543
                                 direction = MediaDirection::SendOnly;
                             }
                             remote_ip = Some(ip);
@@ -249,6 +326,10 @@ impl SdpSession {
                 if !seen_audio || in_audio {
                     if attr == "sendonly" || attr == "recvonly" || attr == "inactive" || attr == "sendrecv" {
                         direction = MediaDirection::parse(attr);
+                    } else if let Some(crypto_val) = attr.strip_prefix("crypto:") {
+                        if let Some(parsed) = SdesCryptoAttribute::parse_value(crypto_val) {
+                            crypto_attrs.push(parsed);
+                        }
                     } else if let Some(map) = attr.strip_prefix("rtpmap:") {
                         // a=rtpmap:111 opus/48000/2  or  a=rtpmap:101 telephone-event/8000
                         let mut it = map.split_whitespace();
@@ -329,6 +410,8 @@ impl SdpSession {
             dtmf_payload_type,
             dtmf_clock_rate,
             has_supported_codec: best_codec.is_some() || offered_pts.is_empty(),
+            is_srtp,
+            crypto_attrs,
         })
     }
 }
@@ -336,20 +419,47 @@ impl SdpSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rtp::srtp::SrtpSuite;
 
     #[test]
     fn offer_contains_hd_codecs_and_g711_fallback() {
-        let offer_with_opus = SdpSession::build_offer_inner("10.0.0.5", 10002, MediaDirection::SendRecv, true);
+        let offer_with_opus =
+            SdpSession::build_offer_inner("10.0.0.5", 10002, MediaDirection::SendRecv, true, None);
         assert!(offer_with_opus.contains("m=audio 10002 RTP/AVP 111 9 8 0 101 102"));
         assert!(offer_with_opus.contains("a=rtpmap:111 opus/48000/2"));
         assert!(offer_with_opus.contains("a=rtpmap:9 G722/8000"));
         assert!(offer_with_opus.contains("a=rtpmap:8 PCMA/8000"));
         assert!(offer_with_opus.contains("a=rtpmap:0 PCMU/8000"));
 
-        let offer_no_opus = SdpSession::build_offer_inner("10.0.0.5", 10002, MediaDirection::SendRecv, false);
+        let offer_no_opus =
+            SdpSession::build_offer_inner("10.0.0.5", 10002, MediaDirection::SendRecv, false, None);
         assert!(offer_no_opus.contains("m=audio 10002 RTP/AVP 9 8 0 101"));
         assert!(!offer_no_opus.contains("opus"));
         assert!(offer_no_opus.contains("a=rtpmap:9 G722/8000"));
+    }
+
+    #[test]
+    fn ipv6_and_sdes_srtp_offer_and_parse_roundtrip() {
+        let offers = SdesCryptoAttribute::generate_default_offers();
+        let sdp = SdpSession::build_offer_inner(
+            "2001:db8::42",
+            12000,
+            MediaDirection::SendRecv,
+            false,
+            Some(&offers),
+        );
+        assert!(sdp.contains("IN IP6 2001:db8::42"));
+        assert!(sdp.contains("m=audio 12000 RTP/SAVP 9 8 0 101"));
+        assert!(sdp.contains("a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:"));
+        assert!(sdp.contains("a=crypto:2 AES_CM_128_HMAC_SHA1_32 inline:"));
+
+        let parsed = SdpSession::parse_answer_inner(&sdp, false).unwrap();
+        assert_eq!(parsed.remote_ip, Some("2001:db8::42".parse().unwrap()));
+        assert_eq!(parsed.remote_port, Some(12000));
+        assert!(parsed.is_srtp);
+        assert_eq!(parsed.crypto_attrs.len(), 2);
+        assert_eq!(parsed.crypto_attrs[0].suite, SrtpSuite::AesCm128HmacSha1_80);
+        assert_eq!(parsed.crypto_attrs[1].suite, SrtpSuite::AesCm128HmacSha1_32);
     }
 
     #[test]
