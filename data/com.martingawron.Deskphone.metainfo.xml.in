@@ -5,17 +5,15 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name translatable="no">Deskphone</name>
-  <summary>Simple office and SIP deskphone</summary>
+  <summary>Make SIP calls</summary>
 
   <description>
     <p>
-      Deskphone brings your office phone system to GNOME. Make clear, encrypted
-      calls from your desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box, and
-      standard SIP).
+      Deskphone brings your SIP phone system to GNOME for clear, encrypted calls
+      from your desktop with Asterisk / FreePBX, FRITZ!Box, SwyxWare, and any standard SIP server.
     </p>
-    <p>Features:</p>
     <ul>
-      <li>Encrypted calls and automatic connection setup (UDP, TCP, TLS, SRTP, IPv6, and NAT support)</li>
+      <li>Encrypted calls with automatic network setup (TLS, SRTP, IPv6, and STUN)</li>
       <li>HD Voice audio with automatic fallback and separate ringtone output</li>
       <li>Two phone lines with hold, swap, merge, and quick call transfers</li>
       <li>Live colleague status and one-click call pickup via standard SIP BLF (RFC 4235) and SwyxWare</li>
@@ -31,23 +29,40 @@
   <url type="homepage">https://deskphone.martingawron.com</url>
   <url type="bugtracker">https://github.com/megawron/deskphone/issues</url>
   <url type="vcs-browser">https://github.com/megawron/deskphone</url>
+  <url type="contribute">https://github.com/megawron/deskphone</url>
 
   <screenshots>
     <screenshot type="default" environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-light.png</image>
-      <caption>Call journal, speed dial presence, and dialpad in light mode</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-wide-light.png</image>
+      <caption>Three-pane desktop layout with call journal, dialpad, and live colleague status</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-dark.png</image>
-      <caption>Call journal, speed dial presence, and dialpad in dark mode</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-wide-dark.png</image>
+      <caption>Three-pane desktop layout with call journal, dialpad, and live colleague status</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-call-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-call-light.png</image>
+      <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-call-dark.png</image>
       <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/main/website/screenshots/deskphone-contacts-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-contacts-light.png</image>
       <caption>Searchable colleague directory and GNOME Contacts integration</caption>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-contacts-dark.png</image>
+      <caption>Searchable colleague directory and GNOME Contacts integration</caption>
+    </screenshot>
+    <screenshot environment="gnome">
+      <image type="source" width="600" height="1040">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-compact-light.png</image>
+      <caption>Compact single-pane view with slide-out dialpad for slim desktop strips or mobile</caption>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <image type="source" width="600" height="1040">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-compact-dark.png</image>
+      <caption>Compact single-pane view with slide-out dialpad for slim desktop strips or mobile</caption>
     </screenshot>
   </screenshots>
 
@@ -75,7 +90,18 @@
   </branding>
 
   <releases>
-    <release version="1.0.0" date="2026-12-01">
+    <release version="1.2.0" date="2026-12-01">
+      <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.2.0</url>
+      <description>
+        <ul>
+          <li>Authenticated SIP MWI (RFC 3842) voicemail subscriptions with automatic refresh</li>
+          <li>Standard SIP BLF (RFC 4235) colleague presence and one-click call pickup</li>
+          <li>TLS/TCP SIP signaling, SDES-SRTP encryption, IPv6, DNS-SRV, and STUN support</li>
+          <li>Adaptive layouts for wide desktop and compact views, Ctrl+F search, and cleaner About dialog</li>
+        </ul>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-11-24">
       <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.0.0</url>
       <description>
         <p>First public release.</p>
