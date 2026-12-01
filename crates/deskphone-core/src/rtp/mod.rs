@@ -4,6 +4,7 @@ pub mod dtmf;
 pub mod g722;
 pub mod opus;
 pub mod packet;
+pub mod pulse;
 pub mod session;
 
 pub use audio_device::{AudioDeviceInfo, AudioDeviceManager};
