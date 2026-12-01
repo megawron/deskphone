@@ -700,23 +700,21 @@ banner {
 
 banner > revealer > widget {
     border-top: none;
+    border-bottom: none;
     margin-top: -1px;
 }
 
 /* Tint only the inner revealed banner box, never the outer banner container */
 banner.conn-banner-connecting > revealer > widget {
     background-color: color-mix(in srgb, var(--accent-bg-color) 15%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--accent-bg-color) 25%, transparent);
 }
 
 banner.conn-banner-success > revealer > widget {
     background-color: alpha(#2ec27e, 0.18);
-    border-bottom: 1px solid alpha(#2ec27e, 0.25);
 }
 
 banner.conn-banner-warning > revealer > widget {
     background-color: alpha(#e5a50a, 0.18);
-    border-bottom: 1px solid alpha(#e5a50a, 0.25);
 }
 
 /* Expandable dialpad in native Libadwaita style (borderless, soft surfaces) */

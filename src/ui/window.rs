@@ -1089,16 +1089,7 @@ impl MainWindow {
 
         let act_about = gtk::gio::SimpleAction::new("about", None);
         let win_about = window.clone();
-        let eb_about = engine_bridge.clone();
         act_about.connect_activate(move |_, _| {
-            let debug_info = format!(
-                "Deskphone {}\nProvider: {:?}\nSandboxed (Flatpak): {}\nDesktop: {}\nDisplay: {}\n",
-                env!("CARGO_PKG_VERSION"),
-                eb_about.resolved_provider(),
-                std::path::Path::new("/.flatpak-info").exists(),
-                std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into()),
-                std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into()),
-            );
             adw::AboutDialog::builder()
                 .application_name("Deskphone")
                 .application_icon(crate::APP_ID)
@@ -1107,7 +1098,6 @@ impl MainWindow {
                 .copyright("© 2026 Martin Gawron")
                 .website("https://deskphone.martingawron.com")
                 .issue_url("https://github.com/megawron/deskphone/issues")
-                .debug_info(&debug_info)
                 .license_type(gtk::License::Gpl30)
                 .build()
                 .present(Some(&win_about));
@@ -2569,6 +2559,31 @@ impl MainWindow {
                 }
             }
         });
+
+        let act_search = gtk::gio::SimpleAction::new("search", None);
+        let cur_page_search = cur_page.clone();
+        let sv_search = split_view.clone();
+        let j_sb_search = journal_search_bar_holder.clone();
+        let c_sb_search = contacts_search_bar_holder.clone();
+        act_search.connect_activate(move |_, _| {
+            let page = cur_page_search.borrow().clone();
+            let sbar_opt = if page == "journal" {
+                j_sb_search.borrow().clone()
+            } else if page == "contacts" {
+                c_sb_search.borrow().clone()
+            } else {
+                None
+            };
+            if let Some(sbar) = sbar_opt {
+                sv_search.set_show_content(true);
+                sbar.set_search_mode(true);
+                if let Some(entry) = sbar.child() {
+                    entry.grab_focus();
+                }
+            }
+        });
+        window.add_action(&act_search);
+        app.set_accels_for_action("win.search", &["<Primary>f"]);
 
         // 5.3 Page: Voice Box (Interaktive Swyx Voicemail & SIP MWI Ansicht)
         let vb_scroll = gtk::ScrolledWindow::builder()
