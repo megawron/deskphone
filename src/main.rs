@@ -122,8 +122,8 @@ fn main() {
     app.run_with_args(&filtered_args);
 }
 
-/// Logging: schreibt immer in `~/.cache/deskphone/deskphone.log` (und bei Start im Terminal
-/// zusätzlich nach stdout), damit SIP-/RTP-Pakete zuverlässig protokolliert werden.
+/// Logging: always writes to `~/.cache/deskphone/deskphone.log` (and also stdout when
+/// launched from a terminal) so SIP/RTP packets are reliably captured.
 fn init_logging() {
     use std::io::{IsTerminal, Write};
     use std::sync::{Arc, Mutex};

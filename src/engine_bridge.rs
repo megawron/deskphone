@@ -8,8 +8,43 @@ use deskphone_core::provider::asterisk::AsteriskProvider;
 use deskphone_core::provider::generic_sip::GenericSipProvider;
 use deskphone_core::provider::swyx::SwyxProvider;
 use deskphone_core::provider::PbxProvider;
+use deskphone_core::SipTransportKind;
 
-use crate::swyx_bridge::ProviderKind;
+use crate::swyx_bridge::{ProviderKind, SipTransportPref, SrtpPref, SwyxDataStore};
+
+/// Complete SIP/PBX connection configuration passed from the UI to [`EngineBridge::connect`].
+#[derive(Debug, Clone)]
+pub struct ConnectionSettings {
+    pub provider: ProviderKind,
+    pub server: String,
+    pub sip_port: u16,
+    pub sip_realm: String,
+    pub sip_transport: SipTransportPref,
+    pub srtp_mode: SrtpPref,
+    pub auth_username: String,
+    pub outbound_proxy: String,
+    pub stun_server: String,
+    pub user: String,
+    pub password: String,
+}
+
+impl ConnectionSettings {
+    pub fn from_store(store: &SwyxDataStore) -> Self {
+        Self {
+            provider: store.provider,
+            server: store.server_ip.clone(),
+            sip_port: store.sip_port,
+            sip_realm: store.sip_realm.clone(),
+            sip_transport: store.sip_transport,
+            srtp_mode: store.srtp_mode,
+            auth_username: store.auth_username.clone(),
+            outbound_proxy: store.outbound_proxy.clone(),
+            stun_server: store.stun_server.clone(),
+            user: store.user_name.clone(),
+            password: store.password.clone(),
+        }
+    }
+}
 
 #[allow(dead_code)]
 #[derive(Clone)]
@@ -20,28 +55,215 @@ pub struct EngineBridge {
 }
 
 /// Parses a user-entered server field such as `fritz.box`, `sip:sipgate.de:5060`,
-/// or `192.168.1.10:5062` into `(host, effective_port)`.
+/// `sips:tel.t-online.de:5061`, `[2001:db8::1]:5061`, or `192.168.1.10:5062`
+/// into `(host, effective_port)`.
 pub fn parse_server_host_and_port(raw: &str, configured_port: u16) -> (String, u16) {
-    let fallback_port = if configured_port == 0 { 5060 } else { configured_port };
+    let (host, port, _, _) = parse_server_spec(raw, configured_port);
+    (host, port)
+}
+
+/// Detailed parser returning `(clean_host, effective_port, explicit_sips_scheme, explicit_port_in_raw)`.
+fn parse_server_spec(raw: &str, configured_port: u16) -> (String, u16, bool, bool) {
     let trimmed = raw.trim();
+    let is_sips = trimmed.starts_with("sips:");
+    let fallback_port = if configured_port == 0 {
+        if is_sips { 5061 } else { 5060 }
+    } else {
+        configured_port
+    };
     let no_scheme = trimmed
         .strip_prefix("sips:")
         .or_else(|| trimmed.strip_prefix("sip:"))
         .or_else(|| trimmed.strip_prefix("https://"))
         .or_else(|| trimmed.strip_prefix("http://"))
         .unwrap_or(trimmed);
-    let host_part = no_scheme.split('/').next().unwrap_or(no_scheme).trim();
+    let host_part = no_scheme
+        .split('/')
+        .next()
+        .unwrap_or(no_scheme)
+        .split(';')
+        .next()
+        .unwrap_or(no_scheme)
+        .trim();
+
+    // Bracketed IPv6: `[::1]:5061` or `[::1]`
+    if let Some(rest) = host_part.strip_prefix('[') {
+        if let Some(end) = rest.find(']') {
+            let v6 = rest[..end].trim().to_string();
+            let after = &rest[end + 1..];
+            if let Some(p_str) = after.strip_prefix(':') {
+                if let Ok(parsed_port) = p_str.parse::<u16>() {
+                    if parsed_port > 0 {
+                        return (v6, parsed_port, is_sips, true);
+                    }
+                }
+            }
+            return (v6, fallback_port, is_sips, false);
+        }
+    }
 
     if let Some((h, p_str)) = host_part.rsplit_once(':') {
         if !h.is_empty() && !h.contains(':') {
             if let Ok(parsed_port) = p_str.parse::<u16>() {
                 if parsed_port > 0 {
-                    return (h.trim().to_string(), parsed_port);
+                    return (h.trim().to_string(), parsed_port, is_sips, true);
                 }
             }
         }
     }
-    (host_part.to_string(), fallback_port)
+    (host_part.to_string(), fallback_port, is_sips, false)
+}
+
+/// Resolves effective `(SipTransportKind, port, optional_srv_proxy)` honoring user transport
+/// preferences, `sips:` URIs, and RFC 3263 DNS SRV records (`_sips._tcp`, `_sip._tcp`, `_sip._udp`).
+async fn resolve_transport_and_srv(
+    resolved_kind: ProviderKind,
+    server: &str,
+    port: u16,
+    pref: SipTransportPref,
+    explicit_sips: bool,
+    explicit_port_in_raw: bool,
+    manual_proxy: &str,
+) -> (SipTransportKind, u16, Option<String>) {
+    use deskphone_core::provider::dns::lookup_srv;
+    use deskphone_core::provider::network::{format_host_port, is_ip_literal};
+    use std::time::Duration;
+
+    let manual_proxy_opt = {
+        let trimmed = manual_proxy.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    };
+
+    // Determine desired transport before SRV lookup
+    let initial_pref = if explicit_sips && pref == SipTransportPref::Auto {
+        SipTransportPref::Tls
+    } else {
+        pref
+    };
+
+    // SwyxWare uses UDP 5060 by default unless TLS/TCP is explicitly chosen
+    if resolved_kind == ProviderKind::Swyx && initial_pref == SipTransportPref::Auto {
+        if port == 5061 {
+            return (SipTransportKind::Tls, 5061, manual_proxy_opt);
+        }
+        return (SipTransportKind::Udp, port, manual_proxy_opt);
+    }
+
+    let can_query_srv = manual_proxy_opt.is_none()
+        && !is_ip_literal(server)
+        && !explicit_port_in_raw
+        && (port == 5060 || port == 5061);
+
+    let srv_timeout = Duration::from_millis(1200);
+
+    match initial_pref {
+        SipTransportPref::Tls => {
+            let eff_port = if port == 5060 && !explicit_port_in_raw { 5061 } else { port };
+            if can_query_srv {
+                let q = format!("_sips._tcp.{}", server);
+                if let Some(rec) = lookup_srv(&q, srv_timeout).await.into_iter().next() {
+                    println!(
+                        "[Deskphone] DNS SRV {} -> {}:{} (TLS)",
+                        q, rec.target, rec.port
+                    );
+                    return (
+                        SipTransportKind::Tls,
+                        rec.port,
+                        Some(format_host_port(&rec.target, rec.port)),
+                    );
+                }
+            }
+            (SipTransportKind::Tls, eff_port, manual_proxy_opt)
+        }
+        SipTransportPref::Tcp => {
+            if can_query_srv {
+                let q = format!("_sip._tcp.{}", server);
+                if let Some(rec) = lookup_srv(&q, srv_timeout).await.into_iter().next() {
+                    println!(
+                        "[Deskphone] DNS SRV {} -> {}:{} (TCP)",
+                        q, rec.target, rec.port
+                    );
+                    return (
+                        SipTransportKind::Tcp,
+                        rec.port,
+                        Some(format_host_port(&rec.target, rec.port)),
+                    );
+                }
+            }
+            (SipTransportKind::Tcp, port, manual_proxy_opt)
+        }
+        SipTransportPref::Udp => {
+            if can_query_srv {
+                let q = format!("_sip._udp.{}", server);
+                if let Some(rec) = lookup_srv(&q, srv_timeout).await.into_iter().next() {
+                    println!(
+                        "[Deskphone] DNS SRV {} -> {}:{} (UDP)",
+                        q, rec.target, rec.port
+                    );
+                    return (
+                        SipTransportKind::Udp,
+                        rec.port,
+                        Some(format_host_port(&rec.target, rec.port)),
+                    );
+                }
+            }
+            (SipTransportKind::Udp, port, manual_proxy_opt)
+        }
+        SipTransportPref::Auto => {
+            if port == 5061 {
+                return (SipTransportKind::Tls, 5061, manual_proxy_opt);
+            }
+            if can_query_srv {
+                // RFC 3263 preference order: SIPS/TLS -> SIP/TCP -> SIP/UDP
+                let q_sips = format!("_sips._tcp.{}", server);
+                let q_tcp = format!("_sip._tcp.{}", server);
+                let q_udp = format!("_sip._udp.{}", server);
+                let (sips_srv, tcp_srv, udp_srv) = tokio::join!(
+                    lookup_srv(&q_sips, srv_timeout),
+                    lookup_srv(&q_tcp, srv_timeout),
+                    lookup_srv(&q_udp, srv_timeout),
+                );
+                if let Some(rec) = sips_srv.into_iter().next() {
+                    println!(
+                        "[Deskphone] Auto DNS SRV _sips._tcp.{} -> {}:{} (TLS)",
+                        server, rec.target, rec.port
+                    );
+                    return (
+                        SipTransportKind::Tls,
+                        rec.port,
+                        Some(format_host_port(&rec.target, rec.port)),
+                    );
+                }
+                if let Some(rec) = tcp_srv.into_iter().next() {
+                    println!(
+                        "[Deskphone] Auto DNS SRV _sip._tcp.{} -> {}:{} (TCP)",
+                        server, rec.target, rec.port
+                    );
+                    return (
+                        SipTransportKind::Tcp,
+                        rec.port,
+                        Some(format_host_port(&rec.target, rec.port)),
+                    );
+                }
+                if let Some(rec) = udp_srv.into_iter().next() {
+                    println!(
+                        "[Deskphone] Auto DNS SRV _sip._udp.{} -> {}:{} (UDP)",
+                        server, rec.target, rec.port
+                    );
+                    return (
+                        SipTransportKind::Udp,
+                        rec.port,
+                        Some(format_host_port(&rec.target, rec.port)),
+                    );
+                }
+            }
+            (SipTransportKind::Udp, port, manual_proxy_opt)
+        }
+    }
 }
 
 /// Probes well-known PBX management ports in parallel (fast 600 ms timeout) to
@@ -105,20 +327,16 @@ impl EngineBridge {
         rx.recv().await.unwrap_or_default()
     }
 
-    /// Asynchron verbindet und registriert die SoftphoneEngine am gewählten SIP-/PBX-Server
+    /// Asynchronously connects and registers the SoftphoneEngine with the chosen SIP/PBX server
     pub fn connect(
         &self,
-        provider_kind: ProviderKind,
-        server: String,
-        sip_port: u16,
-        sip_realm: String,
-        user: String,
-        password: String,
+        settings: ConnectionSettings,
         event_sender: async_channel::Sender<SoftphoneEvent>,
     ) {
         let engine_lock = self.engine.clone();
         let active_provider_lock = self.active_provider.clone();
-        let (clean_server, effective_port) = parse_server_host_and_port(&server, sip_port);
+        let (clean_server, effective_port, explicit_sips, explicit_port_in_raw) =
+            parse_server_spec(&settings.server, settings.sip_port);
 
         self.runtime.spawn(async move {
             // Cleanly shut down any existing engine before reconnecting
@@ -134,7 +352,7 @@ impl EngineBridge {
                 .await;
             }
 
-            if clean_server.is_empty() || user.is_empty() {
+            if clean_server.is_empty() || settings.user.is_empty() {
                 let _ = event_sender
                     .send(SoftphoneEvent::RegistrationState {
                         registered: false,
@@ -148,7 +366,7 @@ impl EngineBridge {
                 return;
             }
 
-            let resolved_kind = match provider_kind {
+            let resolved_kind = match settings.provider {
                 ProviderKind::Auto => {
                     let detected = detect_provider_kind(&clean_server).await;
                     println!(
@@ -161,23 +379,64 @@ impl EngineBridge {
             };
             *active_provider_lock.write().await = resolved_kind;
 
+            let (resolved_transport, resolved_port, resolved_proxy) = resolve_transport_and_srv(
+                resolved_kind,
+                &clean_server,
+                effective_port,
+                settings.sip_transport,
+                explicit_sips,
+                explicit_port_in_raw,
+                &settings.outbound_proxy,
+            )
+            .await;
+            let srtp_mode = settings.srtp_mode.to_core();
+
             let provider: Box<dyn PbxProvider> = match resolved_kind {
                 ProviderKind::Swyx => {
-                    let mut p = SwyxProvider::new(&clean_server, &user, &password);
-                    p.sip_port = effective_port;
+                    let mut p = SwyxProvider::new(&clean_server, &settings.user, &settings.password)
+                        .with_sip_transport(resolved_transport)
+                        .with_srtp(srtp_mode);
+                    p.sip_port = resolved_port;
+                    if !settings.stun_server.trim().is_empty() {
+                        p = p.with_stun_server(&settings.stun_server);
+                    }
                     Box::new(p)
                 }
                 ProviderKind::GenericSip | ProviderKind::Auto => {
-                    let mut p = GenericSipProvider::new(&clean_server, &user, &password)
-                        .with_port(effective_port);
-                    if !sip_realm.trim().is_empty() {
-                        p = p.with_realm(sip_realm.trim());
+                    let mut p =
+                        GenericSipProvider::new(&clean_server, &settings.user, &settings.password)
+                            .with_port(resolved_port)
+                            .with_transport(resolved_transport)
+                            .with_srtp(srtp_mode);
+                    if !settings.sip_realm.trim().is_empty() {
+                        p = p.with_realm(settings.sip_realm.trim());
+                    }
+                    if !settings.auth_username.trim().is_empty() {
+                        p = p.with_auth_username(&settings.auth_username);
+                    }
+                    if let Some(ref px) = resolved_proxy {
+                        p = p.with_outbound_proxy(px);
+                    }
+                    if !settings.stun_server.trim().is_empty() {
+                        p = p.with_stun_server(&settings.stun_server);
                     }
                     Box::new(p)
                 }
                 ProviderKind::Asterisk => {
-                    let mut p = AsteriskProvider::new(&clean_server, &user, &password);
-                    p.sip_port = effective_port;
+                    let mut p =
+                        AsteriskProvider::new(&clean_server, &settings.user, &settings.password)
+                            .with_transport(resolved_transport)
+                            .with_srtp(srtp_mode);
+                    p.sip_port = resolved_port;
+                    if !settings.auth_username.trim().is_empty() {
+                        p = p.with_auth_username(&settings.auth_username);
+                    }
+                    if let Some(ref px) = resolved_proxy {
+                        p = p.with_outbound_proxy(px);
+                    }
+                    if !settings.stun_server.trim().is_empty() {
+                        p = p.with_stun_server(&settings.stun_server);
+                    }
                     Box::new(p)
                 }
             };
@@ -185,7 +444,7 @@ impl EngineBridge {
             let engine = Arc::new(SoftphoneEngine::new(provider));
             let mut sub = engine.subscribe();
 
-            // Weiterleitung aller Softphone-Events an den GTK-Event-Kanal
+            // Forward all SoftphoneEngine events to the GTK event channel
             let fwd_sender = event_sender.clone();
             tokio::spawn(async move {
                 while let Ok(ev) = sub.recv().await {
@@ -193,11 +452,17 @@ impl EngineBridge {
                 }
             });
 
+            // Detect matching IPv4 or IPv6 local address toward the actual connection target
+            let (route_host, route_port) = match resolved_proxy.as_deref() {
+                Some(px) => parse_server_host_and_port(px, resolved_port),
+                None => (clean_server.clone(), resolved_port),
+            };
             let local_ip =
-                deskphone_core::provider::network::get_local_ip_for(&clean_server, effective_port);
+                deskphone_core::provider::network::get_local_ip_for(&route_host, route_port);
             let mut local_sip_port = 50600;
             for p in 50600..50650 {
-                if std::net::UdpSocket::bind((local_ip.as_str(), p)).is_ok() {
+                let candidate = deskphone_core::provider::network::format_host_port(&local_ip, p);
+                if std::net::UdpSocket::bind(&candidate).is_ok() {
                     local_sip_port = p;
                     break;
                 }
@@ -206,7 +471,7 @@ impl EngineBridge {
             let _ = event_sender
                 .send(SoftphoneEvent::RegistrationState {
                     registered: false,
-                    account: user.clone(),
+                    account: settings.user.clone(),
                     realm: clean_server.clone(),
                     message: crate::i18n::trf(
                         "Connecting to {server}…",
@@ -218,19 +483,19 @@ impl EngineBridge {
             match engine.start(&local_ip, local_sip_port).await {
                 Ok(_) => {
                     println!(
-                        "[Deskphone] SoftphoneEngine ({:?}) erfolgreich registriert an {}",
-                        resolved_kind, clean_server
+                        "[Deskphone] SoftphoneEngine ({:?}, {:?}) registered at {}",
+                        resolved_kind, resolved_transport, clean_server
                     );
                     let mut lock = engine_lock.write().await;
                     *lock = Some(engine);
                 }
                 Err(e) => {
-                    eprintln!("[Deskphone] Hinweis bei Engine-Registrierung: {}", e);
+                    eprintln!("[Deskphone] Engine registration failed: {}", e);
                     let err_s = e.to_string();
                     let _ = event_sender
                         .send(SoftphoneEvent::RegistrationState {
                             registered: false,
-                            account: user,
+                            account: settings.user,
                             realm: clean_server,
                             message: crate::i18n::trf(
                                 "Connection error: {error}",
@@ -243,27 +508,27 @@ impl EngineBridge {
         });
     }
 
-    /// Erzeugt eine neue Call-ID für einen ausgehenden Anruf (vor dem Wählen bekannt,
-    /// damit UI-Zustand und Engine-Events eindeutig zugeordnet werden können).
+    /// Generates a new Call-ID for an outgoing call before dialing so UI state and engine
+    /// events can be correlated cleanly.
     pub fn new_call_id() -> String {
         deskphone_core::sip::client::generate_call_id()
     }
 
-    /// Startet einen ausgehenden Anruf im Hintergrund und kehrt sofort zurück.
-    /// Klingeln / Verbunden / Beendet (inkl. Fehlergrund) kommen als `SoftphoneEvent`s
-    /// mit derselben `call_id`. Während es klingelt, bricht `hangup(call_id)` den Ruf ab.
+    /// Starts an outgoing call in the background and returns immediately.
+    /// Ringing / Connected / Ended (incl. failure reason) arrive as `SoftphoneEvent`s with the
+    /// same `call_id`. Calling `hangup(call_id)` while ringing cancels the attempt.
     pub async fn dial(&self, call_id: &str, number: &str) -> Result<String> {
         let engine = {
             let lock = self.engine.read().await;
             lock.clone()
         }
-        .ok_or_else(|| anyhow!("Softphone-Engine nicht verbunden"))?;
+        .ok_or_else(|| anyhow!("Softphone engine not connected"))?;
 
         let cid = call_id.to_string();
         let num = number.to_string();
         self.runtime.spawn(async move {
             if let Err(e) = engine.dial_with_id(&cid, &num).await {
-                eprintln!("[Deskphone] Anruf an {} fehlgeschlagen: {}", num, e);
+                eprintln!("[Deskphone] Call to {} failed: {}", num, e);
             }
         });
         Ok(call_id.to_string())
@@ -275,8 +540,8 @@ impl EngineBridge {
         self.dial(&cid, &dial_str).await
     }
 
-    /// Beendet laufende Gespräche und meldet die SIP-Registrierung ab (beim Programmende),
-    /// damit die Telefonanlage keine Rufe mehr an diesen Client zustellt.
+    /// Ends active calls and removes the SIP registration on application exit so the PBX stops
+    /// routing incoming calls to this client.
     pub fn shutdown_blocking(&self) {
         let engine = self.engine.clone();
         self.runtime.block_on(async move {
@@ -308,7 +573,7 @@ impl EngineBridge {
             if let Some(ref e) = *lock {
                 e.answer(&cid).await
             } else {
-                Err(anyhow!("Softphone-Engine nicht verbunden"))
+                Err(anyhow!("Softphone engine not connected"))
             }
         }).await?
     }
@@ -334,7 +599,7 @@ impl EngineBridge {
             if let Some(ref e) = *lock {
                 e.hold(&cid).await
             } else {
-                Err(anyhow!("Softphone-Engine nicht verbunden"))
+                Err(anyhow!("Softphone engine not connected"))
             }
         }).await?
     }
@@ -347,7 +612,7 @@ impl EngineBridge {
             if let Some(ref e) = *lock {
                 e.unhold(&cid).await
             } else {
-                Err(anyhow!("Softphone-Engine nicht verbunden"))
+                Err(anyhow!("Softphone engine not connected"))
             }
         }).await?
     }
@@ -357,8 +622,8 @@ impl EngineBridge {
         if let Some(ref engine) = *lock {
             engine.send_dtmf(call_id, digit).await
         } else {
-            // Wenn offline, trotzdem als Erfolg loggen für Mock-/UI-Interaktion
-            println!("[Deskphone Mock] DTMF-Ton '{}' für Anruf '{}' simuliert", digit, call_id);
+            // Log as success when offline so mock/UI interaction keeps working
+            println!("[Deskphone Mock] Simulated DTMF tone '{}' for call '{}'", digit, call_id);
             Ok(())
         }
     }
@@ -409,6 +674,17 @@ impl EngineBridge {
         });
     }
 
+    /// Synchronizes standard SIP RFC 4235 BLF (`Event: dialog`) subscriptions for speed-dial extensions
+    pub fn sync_blf_subscriptions(&self, targets: Vec<String>) {
+        let engine = self.engine.clone();
+        self.runtime.spawn(async move {
+            let lock = engine.read().await;
+            if let Some(ref e) = *lock {
+                let _ = e.sync_blf_subscriptions(&targets).await;
+            }
+        });
+    }
+
     pub async fn fetch_voicemails(&self) -> Result<Vec<deskphone_core::cds::VoiceMessageEntry>> {
         let engine = self.engine.clone();
         self.runtime
@@ -442,7 +718,7 @@ impl EngineBridge {
                     e.transfer(&cid, &tgt).await
                 } else {
                     println!(
-                        "[Deskphone Mock] Transfer für '{}' an '{}' simuliert",
+                        "[Deskphone Mock] Simulated transfer for '{}' to '{}'",
                         cid, tgt
                     );
                     Ok(())
@@ -462,7 +738,7 @@ impl EngineBridge {
                     e.attended_transfer(&cid1, &cid2).await
                 } else {
                     println!(
-                        "[Deskphone Mock] Attended Transfer zwischen '{}' und '{}' simuliert",
+                        "[Deskphone Mock] Simulated attended transfer between '{}' and '{}'",
                         cid1, cid2
                     );
                     Ok(())
@@ -471,7 +747,7 @@ impl EngineBridge {
             .await?
     }
 
-    /// Sendet eine Swyx-Sofortnachricht (SIP MESSAGE / RFC 3428) an eine Ziel-Durchwahl
+    /// Sends a Swyx instant message (SIP MESSAGE / RFC 3428) to a target extension
     pub async fn send_chat_message(&self, target: &str, message: &str) -> Result<()> {
         let engine = self.engine.clone();
         let tgt = target.to_string();
@@ -482,7 +758,7 @@ impl EngineBridge {
                 if let Some(ref e) = *lock {
                     e.send_chat_message(&tgt, &msg).await
                 } else {
-                    Err(anyhow!("Softphone-Engine nicht verbunden"))
+                    Err(anyhow!("Softphone engine not connected"))
                 }
             })
             .await?
@@ -568,7 +844,7 @@ impl EngineBridge {
                 if let Some(ref e) = *lock {
                     e.upload_own_avatar(image_bytes).await
                 } else {
-                    Err(anyhow!("Softphone-Engine nicht verbunden"))
+                    Err(anyhow!("Softphone engine not connected"))
                 }
             })
             .await?
@@ -582,7 +858,7 @@ impl EngineBridge {
                 if let Some(ref e) = *lock {
                     e.delete_own_avatar().await
                 } else {
-                    Err(anyhow!("Softphone-Engine nicht verbunden"))
+                    Err(anyhow!("Softphone engine not connected"))
                 }
             })
             .await?
@@ -636,6 +912,53 @@ impl EngineBridge {
     }
 }
 
+/// Translates known canonical English core error messages via gettext for UI display.
+pub fn localize_error_message(msg: &str) -> String {
+    use crate::i18n::tr;
+    match msg {
+        "Number not found (404)" => tr("Number not found (404)"),
+        "Recipient unavailable (480)" => tr("Recipient unavailable (480)"),
+        "Line busy (486)" => tr("Line busy (486)"),
+        "Call canceled" => tr("Call canceled"),
+        "No answer (408)" => tr("No answer (408)"),
+        "No answer (timeout)" => tr("No answer (timeout)"),
+        "Call rejected by server (403)" => tr("Call rejected by server (403)"),
+        "No common audio codec or media profile (488)" => {
+            tr("No common audio codec or media profile (488)")
+        }
+        "Call declined (603)" => tr("Call declined (603)"),
+        "SIP server authentication failed" => tr("SIP server authentication failed"),
+        "Incomplete number (484)" => tr("Incomplete number (484)"),
+        "Phone system unavailable (503)" => tr("Phone system unavailable (503)"),
+        "No phone number provided" => tr("No phone number provided"),
+        "No response from SIP server (timeout)" => tr("No response from SIP server (timeout)"),
+        "Remote peer does not support SRTP encryption" => {
+            tr("Remote peer does not support SRTP encryption")
+        }
+        "Call setup failed" => tr("Call setup failed"),
+        "Call no longer active (already ended or answered elsewhere)" => {
+            tr("Call no longer active (already ended or answered elsewhere)")
+        }
+        "No common audio codec (Opus / G.722 / G.711 not offered)" => {
+            tr("No common audio codec (Opus / G.722 / G.711 not offered)")
+        }
+        "SRTP media encryption mismatch with remote peer (488)" => {
+            tr("SRTP media encryption mismatch with remote peer (488)")
+        }
+        "Not registered with the phone system (SIP) - please check connection" => {
+            tr("Not registered with the phone system (SIP) - please check connection")
+        }
+        "Avatar upload requires the Swyx REST API" => {
+            tr("Avatar upload requires the Swyx REST API")
+        }
+        "Avatar removal requires the Swyx REST API" => {
+            tr("Avatar removal requires the Swyx REST API")
+        }
+        "Softphone engine not connected" => tr("Softphone engine not connected"),
+        _ => msg.to_string(),
+    }
+}
+
 fn parse_ms_timestamp(s: &str) -> Option<i64> {
     let stripped = s.trim_start_matches("/Date(").trim_end_matches(")/");
     let digits: String = stripped.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -671,7 +994,7 @@ mod tests {
             bridge.set_dnd(false).await;
 
             // send_chat_message returns clean Err when engine is not connected
-            let res_chat = bridge.send_chat_message("101", "Hallo via SIP MESSAGE").await;
+            let res_chat = bridge.send_chat_message("101", "Hello via SIP MESSAGE").await;
             assert!(res_chat.is_err());
         });
     }

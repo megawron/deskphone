@@ -95,7 +95,7 @@ pub fn has_avatar_file_on_disk(file_id: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Lädt ein bereits zwischengespeichertes Kontakt-Profilbild von der Festplatte in den Speicher-Cache.
+/// Loads a previously cached colleague profile photo from disk into the in-memory texture cache.
 pub fn preload_cached_contact_photo(contact: &crate::models::Contact) -> bool {
     let Some(ref fid) = contact.avatar_file_id else {
         return false;
@@ -112,7 +112,7 @@ pub fn preload_cached_contact_photo(contact: &crate::models::Contact) -> bool {
     false
 }
 
-/// Speichert heruntergeladene Swyx-Profilbild-Bytes lokal im Cache und macht sie sofort in der UI verfügbar.
+/// Saves downloaded Swyx profile photo bytes to the local disk cache and exposes them to the UI.
 pub fn store_contact_photo_bytes(
     contact: &crate::models::Contact,
     file_id: &str,
@@ -126,7 +126,7 @@ pub fn store_contact_photo_bytes(
     Some(tex)
 }
 
-/// Entfernt zwischengespeicherte Kontakt-Avatar-Einträge aus dem In-Memory-Cache (z. B. bei EDS-Opt-Out).
+/// Removes cached contact avatar textures from memory (e.g. on EDS opt-out).
 pub fn clear_contact_photo_cache(contact: &crate::models::Contact) {
     let aliases = contact_aliases(contact);
     PHOTO_CACHE.with(|cache| {
@@ -149,14 +149,14 @@ pub fn clear_contact_photo_cache(contact: &crate::models::Contact) {
     });
 }
 
-/// Lädt das zwischengespeicherte eigene Profilbild (falls vorhanden).
+/// Loads the user's own cached profile photo, if present.
 pub fn load_own_avatar_texture() -> Option<gtk::gdk::Texture> {
     let path = own_avatar_cache_path();
     let bytes = std::fs::read(&path).ok()?;
     decode_texture_from_bytes(&bytes)
 }
 
-/// Speichert das eigene Profilbild im lokalen Cache und registriert es auch unter dem eigenen Namen.
+/// Saves the user's own profile photo to the local cache and registers it under their own aliases.
 pub fn store_own_avatar_bytes(bytes: &[u8], own_aliases: &[String]) -> Option<gtk::gdk::Texture> {
     let tex = decode_texture_from_bytes(bytes)?;
     let _ = std::fs::write(own_avatar_cache_path(), bytes);
@@ -166,7 +166,7 @@ pub fn store_own_avatar_bytes(bytes: &[u8], own_aliases: &[String]) -> Option<gt
     Some(tex)
 }
 
-/// Entfernt das zwischengespeicherte eigene Profilbild lokal (z. B. nach "Kein Bild" / Löschen).
+/// Deletes the user's cached own profile photo locally (e.g. after clearing/removing the avatar).
 pub fn clear_own_avatar_cache(own_aliases: &[String]) {
     let _ = std::fs::remove_file(own_avatar_cache_path());
     PHOTO_CACHE.with(|cache| {
@@ -189,8 +189,8 @@ pub fn clear_own_avatar_cache(own_aliases: &[String]) {
     });
 }
 
-/// Konvertiert eine gewählte Bilddatei (JPEG/PNG/WebP/BMP) in ein sauberes quadratisches 256×256 JPEG
-/// (inkl. automatischer EXIF-Drehung), das SwyxWare direkt per `PUT /user/{id}/image` akzeptiert.
+/// Converts a chosen image file (JPEG/PNG/WebP/BMP) into a square 256x256 JPEG
+/// (applying EXIF orientation) accepted directly by SwyxWare `PUT /user/{id}/image`.
 pub fn prepare_avatar_jpeg_bytes(path: &Path) -> anyhow::Result<Vec<u8>> {
     let raw = gtk::gdk_pixbuf::Pixbuf::from_file(path)
         .map_err(|e| anyhow::anyhow!("Could not load image: {}", e))?;
@@ -248,28 +248,26 @@ pub fn get_contact_photo(name: &str) -> Option<gtk::gdk::Texture> {
     })
 }
 
-/// Prüft, ob ein Text eine reine Rufnummer ohne Kontaktnamen ist (z. B. "+49...", "089...", "0171...")
+/// Returns true if `text` is a bare phone number without a contact name (e.g. "+49...", "089...", "0171...")
 pub fn is_phone_number(text: &str) -> bool {
     let clean = text.trim();
     if clean.is_empty() {
         return true;
     }
-    // Wenn kein einziger Buchstabe vorkommt (nur Ziffern, +, Leerzeichen, Klammern, etc.),
-    // handelt es sich um eine reine Telefonnummer und keinen Namen.
+    // Without any alphabetic characters (only digits, +, spaces, parens, etc.) this is a raw number
     !clean.chars().any(|c| c.is_alphabetic())
 }
 
-/// Bereinigt Namen für den Avatar:
-/// 1. Entfernt reine Durchwahlnummern am Ende (z. B. "Mustermann M. 100" -> "Mustermann M.")
-/// 2. Dreht das Firmen-Namensschema ("Nachname Vorname" -> "Vorname Nachname"),
-///    damit Libadwaita die Initialen in der natürlichen Reihenfolge "Vorname Nachname"
-///    anzeigt (z. B. "Mustermann M." -> "MM", "Schmidt S." -> "SS").
+/// Normalizes a contact name for avatar rendering:
+/// 1. Strips trailing extension numbers (e.g. "Mustermann M. 100" -> "Mustermann M.")
+/// 2. Reorders company "Last First" formatting to "First Last" so Libadwaita generates
+///    natural initials (e.g. "Mustermann M." -> "MM", "Schmidt S." -> "SS").
 pub fn clean_name_for_avatar(name: &str) -> String {
     let parts: Vec<&str> = name.split_whitespace().collect();
     if parts.is_empty() {
         return name.to_string();
     }
-    // Filtert reine Ziffernblöcke / Durchwahlen am Ende heraus
+    // Filter out trailing pure numeric blocks / extensions
     let mut filtered: Vec<String> = parts
         .into_iter()
         .filter(|part| part.chars().any(|c| c.is_alphabetic()))
@@ -319,8 +317,8 @@ pub fn create_presence_avatar_with_dot(
     let is_number = is_phone_number(name);
 
     let avatar: gtk::Widget = if is_number {
-        // Reine Rufnummer: Ruhiger neutral-grauer Kreis mit Person-Silhouette (ohne bunte AdwAvatar-Zufallsfarben).
-        // WICHTIG: Niemals hexpand/vexpand setzen, da GTK 4 expand nach oben in AdwActionRow-Prefixes propagiert!
+        // Plain phone number: calm neutral-gray circle with person silhouette (no random AdwAvatar colors).
+        // IMPORTANT: never set hexpand/vexpand because GTK 4 propagates expand upward into AdwActionRow prefixes!
         let neutral = adw::Bin::new();
         neutral.add_css_class("avatar-neutral-number");
         neutral.set_size_request(size, size);
@@ -386,8 +384,8 @@ pub fn take_last_dropped_call_tag() -> String {
     LAST_DROPPED_CALL_TAG.with(|t| std::mem::take(&mut *t.borrow_mut()))
 }
 
-/// Macht eine Leitung oder aktive Gesprächskarte ziehbar (Drag & Drop),
-/// sodass das Telefonat direkt auf einen Kontakt, Journal-Eintrag oder Hotkey gezogen werden kann.
+/// Makes a call line or active call card draggable (drag & drop) so calls can be dropped
+/// onto contacts, journal rows, or speed-dial entries for direct transfer.
 pub fn attach_call_drag_source<W>(widget: &W)
 where
     W: gtk::prelude::IsA<gtk::Widget> + Clone + 'static,
@@ -436,7 +434,7 @@ pub fn attach_call_drag_source_with_tag<W, FCanDrag>(
     widget.add_controller(drag_source);
 }
 
-/// Macht einen Kontakt, Journal-Eintrag oder Kurzwahl-Hotkey zum Drop-Ziel für gezogene Leitungen/Anrufe.
+/// Configures a contact, journal row, or speed-dial item as a drop target for dragged call transfers.
 pub fn attach_call_drop_target<W, FTransfer>(
     widget: &W,
     target_name: String,
@@ -481,7 +479,7 @@ pub fn attach_call_drop_target<W, FTransfer>(
     widget.add_controller(drop_target);
 }
 
-/// Ermöglicht das Zusammenziehen von Leitung 1 auf Leitung 2 (oder umgekehrt) für Attended Transfer.
+/// Allows dragging Line 1 onto Line 2 (or vice versa) to trigger an attended transfer.
 pub fn attach_line_connect_drop_target<W, FConnect>(
     widget: &W,
     accepted_tag: &'static str,

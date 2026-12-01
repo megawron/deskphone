@@ -47,7 +47,7 @@ where
     let seen_missed_ids: Rc<RefCell<HashSet<String>>> = Rc::new(RefCell::new(initial_set));
     let cur_search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
 
-    // Sliding Search Bar für Rufjournal (GNOME HIG Standard)
+    // Sliding Search Bar for Call Journal (GNOME HIG)
     let search_bar = gtk::SearchBar::new();
     let search_entry = gtk::SearchEntry::new();
     search_entry.set_placeholder_text(Some(&crate::i18n::tr("Search call journal")));
@@ -178,7 +178,7 @@ where
         }
         presence_bindings_for_list.borrow_mut().clear();
 
-        // Gemeinsame horizontale SizeGroups für exakt fluchtende Spalten über alle Zeilen
+        // Shared horizontal SizeGroups for aligned columns across rows
         let prefix_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let meta_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let mut rendered_count = 0usize;
@@ -203,7 +203,7 @@ where
                 }
             }
 
-            // Bekannten internen Kontakt suchen (für Live-Status)
+            // Look up matching internal contact for live presence status
             let entry_fmt_name = crate::ui::sidebar::format_hotkey_display_name(&entry.name);
             let matching_contact = contacts_for_filter.borrow().iter().find(|c| {
                 (!c.extension.is_empty() && c.extension == entry.number)
@@ -213,7 +213,7 @@ where
                             || crate::ui::sidebar::format_hotkey_display_name(&c.name) == entry_fmt_name))
             }).cloned();
 
-            // Favoriten-Status ermitteln (in SpeedDials vorhanden?)
+            // Check favorite status (present in SpeedDials)
             let is_fav = speed_dials_for_filter.borrow().iter().any(|sd| {
                 (!sd.number.is_empty() && (sd.number == entry.number || matching_contact.as_ref().map(|c| c.extension == sd.number || c.phone == sd.number).unwrap_or(false)))
                 || (!sd.name.is_empty() && (sd.name == entry.name || matching_contact.as_ref().map(|c| c.name == sd.name).unwrap_or(false)))
@@ -228,7 +228,7 @@ where
             row.set_title_lines(1);
             row.set_subtitle_lines(1);
 
-            // 1. Title & Subtitle (keine doppelten Rufnummern untereinander)
+            // 1. Title & Subtitle (avoid duplicate numbers on both lines)
             let resolved_name = if !entry.name.is_empty() && entry.name != entry.number {
                 Some(entry.name.as_str())
             } else {
@@ -279,7 +279,7 @@ where
                 on_sel_num(num_click.clone());
             });
 
-            // 2. Extra-Informationen per Hover: Minimalistisch, prägnant und professionell
+            // 2. Extra details in hover tooltip: clean and concise
             let fav_text = if is_fav {
                 format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
             } else {
@@ -325,7 +325,7 @@ where
             );
             row.set_tooltip_markup(Some(&tooltip_markup));
 
-            // 3. Direction icon + Profilbild / Initialen-Avatar mit integriertem Status-Ring
+            // 3. Direction icon + profile photo / initials avatar with integrated status dot
             let prefix_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             prefix_box.set_valign(gtk::Align::Center);
 
@@ -455,7 +455,7 @@ where
                 entry.number.clone()
             };
 
-            // Drag & Drop Ziel: Leitung / Gespräch direkt auf diesen Eintrag ziehen zum Weiterleiten
+            // Drag & drop target: drop a call line directly onto this row to transfer
             crate::ui::attach_call_drop_target(
                 &row,
                 target_display_name.clone(),
@@ -463,7 +463,7 @@ where
                 on_transfer_action.clone(),
             );
 
-            // 0. Telefonat abgeben / umleiten (Direkt-Transfer ohne Modal)
+            // 0. Transfer / deflect call directly without a modal dialog
             let transfer_menu_btn = gtk::Button::new();
             transfer_menu_btn.add_css_class("flat");
             transfer_menu_btn.add_css_class("transfer-context-btn");
@@ -588,7 +588,7 @@ where
 
             let mb_click = more_btn.clone();
             let right_click = gtk::GestureClick::new();
-            right_click.set_button(3); // Sekundäre Maustaste = Rechtsklick
+            right_click.set_button(3); // Secondary mouse button = right-click
             right_click.connect_pressed(move |gesture, _, _, _| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
                 mb_click.popup();
@@ -728,7 +728,7 @@ where
         }
     });
 
-    // Pfeiltaste nach unten (Down Arrow): Sofort in das oberste sichtbare Suchergebnis springen
+    // Down Arrow: jump directly into the top visible search result
     let key_ctrl = gtk::EventControllerKey::new();
     let lb_key = list_box.clone();
     key_ctrl.connect_key_pressed(move |_, keyval, _, _| {

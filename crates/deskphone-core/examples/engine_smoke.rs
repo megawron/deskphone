@@ -41,13 +41,13 @@ async fn main() -> Result<()> {
                 println!(">>> RegistrationState registered={registered} account={account} msg={message}")
             }
             SoftphoneEvent::IncomingCall { caller_number, .. } => {
-                println!(">>> (eingehender Ruf von {caller_number} wird ignoriert)")
+                println!(">>> (ignoring incoming call from {caller_number})")
             }
             other => println!(">>> {other:?}"),
         }
     }
 
     engine.shutdown().await?;
-    println!(">>> SIP-Registrierung wieder entfernt. Fertig.");
+    println!(">>> SIP registration removed. Done.");
     Ok(())
 }

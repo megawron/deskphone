@@ -18,7 +18,7 @@ pub struct ProviderCapabilities {
     pub group_pickup: bool,
 }
 
-/// Unterstützte Telefonie-Anbieter / PBX-Protokolle
+/// Supported telephony providers / PBX protocols
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProviderKind {
     Auto,
@@ -29,7 +29,7 @@ pub enum ProviderKind {
 
 impl Default for ProviderKind {
     fn default() -> Self {
-        // Abwärtskompatibel für bestehende Deskphone-Konfigurationen ohne `provider`-Feld
+        // Backwards compatible with legacy Deskphone configs that lack a `provider` field
         Self::Swyx
     }
 }
@@ -88,15 +88,92 @@ impl ProviderKind {
     }
 }
 
+/// Preferred SIP signaling transport (persisted in `data.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SipTransportPref {
+    #[default]
+    Auto,
+    Udp,
+    Tcp,
+    Tls,
+}
+
+impl SipTransportPref {
+    pub fn index(&self) -> u32 {
+        match self {
+            Self::Auto => 0,
+            Self::Udp => 1,
+            Self::Tcp => 2,
+            Self::Tls => 3,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            0 => Self::Auto,
+            1 => Self::Udp,
+            2 => Self::Tcp,
+            3 => Self::Tls,
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// Preferred SDES-SRTP media encryption mode (persisted in `data.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SrtpPref {
+    #[default]
+    Auto,
+    Off,
+    Required,
+}
+
+impl SrtpPref {
+    pub fn index(&self) -> u32 {
+        match self {
+            Self::Auto => 0,
+            Self::Off => 1,
+            Self::Required => 2,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            0 => Self::Auto,
+            1 => Self::Off,
+            2 => Self::Required,
+            _ => Self::Auto,
+        }
+    }
+
+    pub fn to_core(&self) -> deskphone_core::SrtpMode {
+        match self {
+            Self::Auto => deskphone_core::SrtpMode::Optional,
+            Self::Off => deskphone_core::SrtpMode::Disabled,
+            Self::Required => deskphone_core::SrtpMode::Required,
+        }
+    }
+}
+
 /// Data container stored in ~/.config/deskphone/data.json for persistence
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SwyxDataStore {
     #[serde(default)]
     pub provider: ProviderKind,
+    #[serde(default)]
+    pub sip_transport: SipTransportPref,
+    #[serde(default)]
+    pub srtp_mode: SrtpPref,
     #[serde(default = "default_sip_port")]
     pub sip_port: u16,
     #[serde(default)]
     pub sip_realm: String,
+    #[serde(default)]
+    pub auth_username: String,
+    #[serde(default)]
+    pub outbound_proxy: String,
+    #[serde(default)]
+    pub stun_server: String,
     #[serde(default)]
     pub server_ip: String,
     #[serde(default)]
@@ -177,8 +254,13 @@ impl Default for SwyxDataStore {
     fn default() -> Self {
         Self {
             provider: ProviderKind::Auto,
+            sip_transport: SipTransportPref::Auto,
+            srtp_mode: SrtpPref::Auto,
             sip_port: default_sip_port(),
             sip_realm: String::new(),
+            auth_username: String::new(),
+            outbound_proxy: String::new(),
+            stun_server: String::new(),
             server_ip: String::new(),
             user_name: String::new(),
             extension: String::new(),
@@ -343,8 +425,13 @@ pub fn build_demo_store() -> SwyxDataStore {
 
     SwyxDataStore {
         provider: ProviderKind::GenericSip,
+        sip_transport: SipTransportPref::Auto,
+        srtp_mode: SrtpPref::Auto,
         sip_port: 5060,
         sip_realm: "sip.example.org".into(),
+        auth_username: String::new(),
+        outbound_proxy: String::new(),
+        stun_server: String::new(),
         server_ip: "sip.example.org".into(),
         user_name: "Gawron, Martin".into(),
         extension: "204".into(),
@@ -460,9 +547,9 @@ impl SwyxBridge {
             store.pickup_prefix = "*8".to_string();
         }
 
-        // Sichere Passwort-Verwaltung über GNOME Keyring / Flatpak Secret Portal (oo7)
+        // Secure password storage via GNOME Keyring / Flatpak Secret Portal (oo7)
         if !store.password.is_empty() {
-            // Einmal-Migration: Klartext-Passwort sicher im Schlüsselbund speichern und aus data.json entfernen
+            // One-time migration: save plaintext password to keyring and strip it from data.json
             if crate::portals::store_password(&store.server_ip, &store.user_name, &store.password) {
                 let mut sanitized = store.clone();
                 sanitized.password.clear();

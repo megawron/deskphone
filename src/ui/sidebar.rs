@@ -53,10 +53,9 @@ pub struct SidebarComponents {
     pub apply_capabilities: Rc<dyn Fn(crate::swyx_bridge::ProviderCapabilities)>,
 }
 
-/// Prüft eine Eingabe in der Schnellwahlleiste und löst entweder einen bekannten Kontakt
-/// (aus Telefonbuch oder Kurzwahl) zu `(Anzeigename, Zielnummer)` auf oder validiert eine
-/// direkte Rufnummer / Durchwahl / Anlagen-Steuercode. Existiert ein eingegebener Name nicht
-/// im Telefonbuch, wird `None` zurückgegeben (Anruf-Button bleibt deaktiviert).
+/// Validates input in the quick-dial box and resolves a known contact (from phonebook or
+/// speed dials) to `(display_name, target_number)`, or validates a direct phone number /
+/// extension / PBX feature code. Returns `None` if a typed name is not found (call button stays disabled).
 pub fn resolve_dial_input(
     raw: &str,
     contacts: &[Contact],
@@ -68,7 +67,7 @@ pub fn resolve_dial_input(
     }
     let q = trimmed.to_lowercase();
 
-    // 1. Exakter Treffer im Telefonbuch (Name, formatierter Anzeigename, Durchwahl oder Rufnummer)
+    // 1. Exact match in phonebook (name, formatted display name, extension, or phone number)
     if let Some(c) = contacts.iter().find(|c| {
         let disp_lower = format_hotkey_display_name(&c.name).trim().to_lowercase();
         let clean_lower = crate::ui::clean_name_for_avatar(&c.name).trim().to_lowercase();
@@ -93,7 +92,7 @@ pub fn resolve_dial_input(
         }
     }
 
-    // 2. Exakter Treffer in den Kurzwahl-Favoriten
+    // 2. Exact match in speed-dial favorites
     if let Some(sd) = speed_dials.iter().find(|sd| {
         !sd.number.trim().is_empty()
             && (sd.name.trim().to_lowercase() == q
@@ -108,7 +107,7 @@ pub fn resolve_dial_input(
         return Some((disp_name, sd.number.trim().to_string()));
     }
 
-    // 3. Reine Rufnummer / Durchwahl / Anlagen-Steuercode (keine Buchstaben!)
+    // 3. Pure phone number / extension / PBX feature code (no letters allowed)
     if trimmed.chars().any(|c| c.is_alphabetic()) {
         return None;
     }
@@ -205,7 +204,7 @@ where
     let is_user_typing = Rc::new(Cell::new(false));
     let popover_holder: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
 
-    // Pre-create Leitung 1 status widgets so CTI toggle can update them dynamically
+    // Pre-create Line 1 status widgets so CTI toggle can update them dynamically
     let chip_line1 = gtk::Box::new(gtk::Orientation::Vertical, 4);
     chip_line1.add_css_class("line-chip");
     let act_drag1 = active_call.clone();
@@ -217,7 +216,7 @@ where
     badge_line1.add_css_class("caption");
     badge_line1.add_css_class("dim-label");
 
-    // 1. Sidebar HeaderBar: Exakt gleiche dünne Höhe & Trennlinie wie die gesamte Anwendung
+    // 1. Sidebar HeaderBar: exact same height and divider as the rest of the window
     let header_bar = adw::HeaderBar::new();
     header_bar.add_css_class("sidebar-header");
     header_bar.set_show_start_title_buttons(false);
@@ -424,7 +423,7 @@ where
     btn_fwd_off.set_child(Some(&box_fwd_off));
     fwd_section_box.append(&btn_fwd_off);
 
-    // 2) Weiterleiten an Rufnummer (1-Klick Auswahl!)
+    // 2) Forward to number (1-click toggle)
     let btn_fwd_on = gtk::Button::new();
     btn_fwd_on.add_css_class("flat");
     let box_fwd_on = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -443,7 +442,7 @@ where
     btn_fwd_on.set_child(Some(&box_fwd_on));
     fwd_section_box.append(&btn_fwd_on);
 
-    // 3) Rufnummer bearbeiten (Direktes Eingabefeld)
+    // 3) Edit forwarding number (direct entry)
     let entry_fwd = gtk::Entry::new();
     entry_fwd.set_placeholder_text(Some(&crate::i18n::tr("Phone number (Enter)")));
     entry_fwd.set_text(&initial_num);
@@ -624,7 +623,7 @@ where
     list_box.set_margin_top(2);
     list_box.set_margin_bottom(4);
 
-    // Row 1: Rufjournal (Badge 9+)
+    // Row 1: Call Journal (Badge 9+)
     let row_journal = gtk::ListBoxRow::new();
     let box_j = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     box_j.set_margin_top(4);
@@ -762,7 +761,7 @@ where
     inline_speed_dial_box.set_vexpand(true);
     inline_speed_dial_box.set_hexpand(true);
 
-    // 2b. Inline Kurzwahl / Team-BLF direkt in der linken Sidebar (1- & 2-Spalten-Layout)
+    // 2b. Inline Speed Dial / Team BLF inside the left sidebar (1- & 2-column layouts)
     let hk_section_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     hk_section_header.add_css_class("sidebar-section-header");
     hk_section_header.set_margin_start(16);
@@ -954,6 +953,7 @@ where
         row: gtk::Box,
         btn: gtk::Button,
         live_presence: Rc<Cell<PresenceState>>,
+        live_visible: Rc<Cell<Option<PresenceState>>>,
     }
 
     let sidebar_caps = Rc::new(Cell::new(
@@ -1053,13 +1053,24 @@ where
                     || (!sd.name.is_empty() && c.name == sd.name)
             });
 
-            let presence = matched
-                .map(|c| c.presence)
-                .unwrap_or_else(|| PresenceState::from_swyx_clmgr_state(sd.state));
-            let visible_presence = caps
-                .pbx_presence
-                .then_some(presence)
-                .filter(|_| matched.map(|c| c.has_pbx_presence()).unwrap_or(true));
+            let blf_presence = (sd.state >= 2).then(|| PresenceState::from_swyx_clmgr_state(sd.state));
+            let presence = if caps.pbx_presence {
+                matched
+                    .map(|c| c.presence)
+                    .unwrap_or_else(|| PresenceState::from_swyx_clmgr_state(sd.state))
+            } else {
+                blf_presence.unwrap_or(PresenceState::LoggedOut)
+            };
+            let visible_presence = if caps.pbx_presence {
+                matched
+                    .map(|c| c.has_pbx_presence())
+                    .unwrap_or(true)
+                    .then_some(presence)
+            } else {
+                // Standard SIP / Asterisk RFC 4235 BLF: show live status once the PBX reports it,
+                // staying cleanly hidden on servers without BLF (e.g. FRITZ!Box / Sipgate).
+                blf_presence
+            };
 
             let raw_name = if !sd.name.is_empty() {
                 &sd.name
@@ -1099,8 +1110,9 @@ where
 
             apply_hotkey_presence(&led, &row_wrap, &hk_btn, &display_name, &number, visible_presence);
             let live_presence = Rc::new(Cell::new(presence));
+            let live_visible = Rc::new(Cell::new(visible_presence));
 
-            // Linksklick: Anrufen (oder Heranholen wenn Kollege gerade klingelt)
+            // Left-click: call colleague (or pick up call if currently ringing)
             let on_click = on_hk_click.clone();
             let c_name_click = display_name.clone();
             let c_num_click = number.clone();
@@ -1120,9 +1132,10 @@ where
                 row: row_wrap.clone(),
                 btn: hk_btn.clone(),
                 live_presence,
+                live_visible,
             });
 
-            // Drag & Drop Ziel: Leitung direkt auf Hotkey ziehen zum Weiterleiten
+            // Drag & drop target: drop a call line directly onto speed dial to transfer
             crate::ui::attach_call_drop_target(
                 &hk_btn,
                 display_name.clone(),
@@ -1296,20 +1309,32 @@ where
                     || (!item.number.is_empty() && c.extension == item.number)
                     || (!item.raw_name.is_empty() && c.name == item.raw_name)
             });
-            let fallback_state = sds
-                .iter()
-                .find(|sd| {
-                    (item.entity_id > 0 && sd.entity_id == item.entity_id)
-                        || (!item.number.is_empty() && sd.number == item.number)
-                })
-                .map(|sd| PresenceState::from_swyx_clmgr_state(sd.state))
-                .unwrap_or(PresenceState::LoggedOut);
-            let new_pres = matched.map(|c| c.presence).unwrap_or(fallback_state);
-            let visible_pres = show_pbx
-                .then_some(new_pres)
-                .filter(|_| matched.map(|c| c.has_pbx_presence()).unwrap_or(true));
-            if item.live_presence.get() != new_pres || !show_pbx {
+            let sd_entry = sds.iter().find(|sd| {
+                (item.entity_id > 0 && sd.entity_id == item.entity_id)
+                    || (!item.number.is_empty() && sd.number == item.number)
+            });
+            let blf_presence = sd_entry
+                .filter(|sd| sd.state >= 2)
+                .map(|sd| PresenceState::from_swyx_clmgr_state(sd.state));
+            let new_pres = if show_pbx {
+                matched
+                    .map(|c| c.presence)
+                    .or_else(|| sd_entry.map(|sd| PresenceState::from_swyx_clmgr_state(sd.state)))
+                    .unwrap_or(PresenceState::LoggedOut)
+            } else {
+                blf_presence.unwrap_or(PresenceState::LoggedOut)
+            };
+            let visible_pres = if show_pbx {
+                matched
+                    .map(|c| c.has_pbx_presence())
+                    .unwrap_or(true)
+                    .then_some(new_pres)
+            } else {
+                blf_presence
+            };
+            if item.live_presence.get() != new_pres || item.live_visible.get() != visible_pres {
                 item.live_presence.set(new_pres);
+                item.live_visible.set(visible_pres);
                 apply_hotkey_presence(
                     &item.led,
                     &item.row,
@@ -1353,7 +1378,7 @@ where
     docked_call_box.set_visible(false); // Shown dynamically when call starts
     crate::ui::attach_call_drag_source(&docked_call_box);
 
-    // Zweitanruf / Rückfrage-Banner in Docked Card (1-Klick Makeln & Verbinden)
+    // Second call / consultation banner inside docked card (1-click swap & merge)
     let docked_held_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     docked_held_box.add_css_class("docked-held-banner");
     docked_held_box.set_visible(false);
@@ -1467,14 +1492,14 @@ where
         .build();
     middle_box.append(&docked_call_revealer);
 
-    // 4. Universal Schnellwahl (kompakt am unteren Rand verankert)
+    // 4. Universal quick dialer (compact, anchored at bottom)
     let dial_box = gtk::Box::new(gtk::Orientation::Vertical, 5);
     dial_box.set_margin_start(12);
     dial_box.set_margin_end(12);
     dial_box.set_margin_top(8);
     dial_box.set_margin_bottom(10);
 
-    // A. Überschrift "Rufnummer" mit ausfahrbarem Wähltasten-Toggle
+    // A. "Dial" header with expandable keypad toggle
     let dial_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let dial_title = gtk::Label::new(Some(&crate::i18n::tr("Dial")));
     dial_title.add_css_class("heading");
@@ -1502,7 +1527,7 @@ where
     search_entry.set_halign(gtk::Align::Fill);
     search_entry.add_css_class("search-dial-entry");
 
-    // Autocomplete Popover (Öffnet OBERHALB des Eingabefelds)
+    // Autocomplete Popover (opens ABOVE the entry)
     let popover = gtk::Popover::new();
     popover.set_parent(&search_entry);
     popover.set_position(gtk::PositionType::Top);
@@ -1766,7 +1791,7 @@ where
 
     dial_box.append(&search_entry);
 
-    // B2. Ausfahrbares Wähltastenfeld (3x4 Grid)
+    // B2. Expandable dialpad (3x4 grid)
     let dialpad_revealer = gtk::Revealer::new();
     dialpad_revealer.set_transition_type(gtk::RevealerTransitionType::SlideDown);
     dialpad_revealer.set_transition_duration(200);
@@ -1869,7 +1894,7 @@ where
     dialpad_revealer.set_child(Some(&dial_grid));
     dial_box.append(&dialpad_revealer);
 
-    // C. Grüner Anruf-Knopf mit zentriertem Hörer-Icon (nur aktiv bei gültiger Nummer oder Kontakt)
+    // C. Green call button with centered handset icon (active only for valid number or contact)
     let call_btn = gtk::Button::from_icon_name("call-start-symbolic");
     call_btn.set_hexpand(true);
     call_btn.set_halign(gtk::Align::Fill);
@@ -1973,7 +1998,7 @@ where
     });
     dial_box.append(&call_btn);
 
-    // Leitungen Status-Chips: Im Leerlauf ausgeblendet (null Clutter), erscheinen automatisch bei aktivem/gehaltenem Gespräch
+    // Line status chips: hidden when idle (zero clutter), shown automatically when active or held
     let lines_revealer = gtk::Revealer::builder()
         .transition_type(gtk::RevealerTransitionType::SlideDown)
         .transition_duration(180)
@@ -1982,7 +2007,7 @@ where
     let lines_box = gtk::Box::new(gtk::Orientation::Vertical, 5);
     lines_box.set_margin_top(2);
 
-    // Leitung 1 Chip: Startet im Leerlauf ("Bereit") und wird bei Gesprächsaufbau aktiv
+    // Line 1 chip: starts idle ("Ready") and highlights during a call
     let chip1_top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let speaker1 = gtk::Image::from_icon_name("call-start-symbolic");
     speaker1.add_css_class("dim-label");
@@ -2006,7 +2031,7 @@ where
     chip1_top.append(&grip1);
     chip_line1.append(&chip1_top);
 
-    // Leitung 1 Lautstärkeregler (Einstellbar pro Leitung)
+    // Line 1 volume slider (per-line output level)
     let volume_scale1 = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
     volume_scale1.set_value(75.0);
     volume_scale1.set_draw_value(false);
@@ -2048,7 +2073,7 @@ where
 
     lines_box.append(&chip_line1);
 
-    // Leitung 2 Chip: Borderless Standby / Bereit
+    // Line 2 chip: borderless standby / idle state
     let chip_line2 = gtk::Box::new(gtk::Orientation::Vertical, 4);
     chip_line2.add_css_class("line-chip");
     chip_line2.set_tooltip_text(Some(&crate::i18n::tr(
@@ -2088,7 +2113,7 @@ where
     chip2_top.append(&grip2);
     chip_line2.append(&chip2_top);
 
-    // Leitung 2 Lautstärkeregler (Einstellbar pro Leitung)
+    // Line 2 volume slider (per-line output level)
     let volume_scale2 = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
     volume_scale2.set_value(75.0);
     volume_scale2.set_draw_value(false);

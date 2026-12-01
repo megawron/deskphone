@@ -101,7 +101,7 @@ mod tests {
         status_pill.add_css_class("flat");
         let status_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let avatar = adw::Avatar::builder().size(24).text("MG").build();
-        let label = gtk::Label::new(Some("Benutzer"));
+        let label = gtk::Label::new(Some("User"));
         status_box.append(&avatar);
         status_box.append(&label);
         status_pill.set_child(Some(&status_box));
@@ -119,11 +119,11 @@ mod tests {
         search_button.add_css_class("flat");
         content_header.pack_start(&search_button);
 
-        let header_title = gtk::Label::new(Some("Rufjournal"));
+        let header_title = gtk::Label::new(Some("Call Journal"));
         header_title.add_css_class("title-3");
         content_header.set_title_widget(Some(&header_title));
 
-        let passive_badge = gtk::Label::new(Some("Nur lesend"));
+        let passive_badge = gtk::Label::new(Some("Read-only"));
         passive_badge.add_css_class("sidebar-badge");
         content_header.pack_end(&passive_badge);
 
@@ -135,7 +135,7 @@ mod tests {
         cnt_box.append(&content_header);
 
         let p1 = adw::NavigationPage::builder().child(&sb_box).title("Swyx").build();
-        let p2 = adw::NavigationPage::builder().child(&cnt_box).title("Rufjournal").build();
+        let p2 = adw::NavigationPage::builder().child(&cnt_box).title("Call Journal").build();
         split_view.set_sidebar(Some(&p1));
         split_view.set_content(Some(&p2));
         win.set_content(Some(&split_view));
@@ -306,6 +306,25 @@ mod tests {
         (sidebar.refresh_hotkeys_presence)();
         assert!(!hk_row.has_css_class("hotkey-chip-busy"));
 
+        // Verify Standard SIP / Asterisk RFC 4235 BLF state highlights speed-dial pills even when pbx_presence is false
+        (sidebar.apply_capabilities)(crate::swyx_bridge::ProviderKind::GenericSip.capabilities());
+        speed_dials_rc.borrow_mut()[0].state = 0; // No BLF update yet -> clean (no busy/ringing highlight)
+        (sidebar.refresh_hotkeys_presence)();
+        let hk_row_sip = list_box
+            .first_child()
+            .unwrap()
+            .downcast::<gtk::Box>()
+            .unwrap();
+        assert!(!hk_row_sip.has_css_class("hotkey-chip-busy"));
+        assert!(!hk_row_sip.has_css_class("hotkey-chip-ringing"));
+
+        speed_dials_rc.borrow_mut()[0].state = crate::models::PresenceState::Ringing.to_swyx_clmgr_state();
+        (sidebar.refresh_hotkeys_presence)();
+        assert!(
+            hk_row_sip.has_css_class("hotkey-chip-ringing"),
+            "RFC 4235 BLF Ringing state should highlight speed dial on Standard SIP"
+        );
+
         // Verify avatar JPEG preparation & in-memory contact photo lookup (using an in-memory Pixbuf)
         let pb = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, false, 8, 320, 200)
             .expect("Failed to allocate test Pixbuf");
@@ -409,7 +428,7 @@ mod tests {
         cnt_box2.append(&cnt_hdr2);
 
         let p_sb = adw::NavigationPage::builder().child(&sb_box2).title("Deskphone").build();
-        let p_cnt = adw::NavigationPage::builder().child(&cnt_box2).title("Rufjournal").build();
+        let p_cnt = adw::NavigationPage::builder().child(&cnt_box2).title("Call Journal").build();
         resp_split.set_sidebar(Some(&p_sb));
         resp_split.set_content(Some(&p_cnt));
 
@@ -432,8 +451,8 @@ mod tests {
         assert_eq!(window.default_height(), 580);
         assert_eq!(window.width_request(), 320);
 
-        let win_title = adw::WindowTitle::new("Rufjournal", "");
-        assert_eq!(win_title.title(), "Rufjournal");
+        let win_title = adw::WindowTitle::new("Call Journal", "");
+        assert_eq!(win_title.title(), "Call Journal");
 
         let action_row = adw::ActionRow::new();
         action_row.set_title_lines(1);
@@ -447,32 +466,32 @@ mod tests {
         use crate::models::PresenceState;
 
         // UserState mappings:
-        // 0 = LoggedOff -> LoggedOut (Grau)
+        // 0 = LoggedOff -> LoggedOut (Gray)
         assert_eq!(PresenceState::from_swyx_user_state(0), PresenceState::LoggedOut);
-        // 1 = LoggedOn -> Available (Grün)
+        // 1 = LoggedOn -> Available (Green)
         assert_eq!(PresenceState::from_swyx_user_state(1), PresenceState::Available);
-        // 2 = Active (telefoniert / spricht) -> Busy (Rot)
+        // 2 = Active (on call) -> Busy (Red)
         assert_eq!(PresenceState::from_swyx_user_state(2), PresenceState::Busy);
         // 3 = NoStatus -> LoggedOut
         assert_eq!(PresenceState::from_swyx_user_state(3), PresenceState::LoggedOut);
-        // 4 = Away -> Away (Gelb)
+        // 4 = Away -> Away (Yellow)
         assert_eq!(PresenceState::from_swyx_user_state(4), PresenceState::Away);
-        // 5 = DoNotDisturb -> Busy (Rot)
+        // 5 = DoNotDisturb -> Busy (Red)
         assert_eq!(PresenceState::from_swyx_user_state(5), PresenceState::Busy);
-        // 6 = NotificationCall -> Ringing (Klingelt / Amber)
+        // 6 = NotificationCall -> Ringing (Ringing / Amber)
         assert_eq!(PresenceState::from_swyx_user_state(6), PresenceState::Ringing);
 
         // CLMgrNameKeyStates mappings (SpeedDials):
-        // 0 = NKUnknown, 1 = NKLoggedOut -> LoggedOut (Grau)
+        // 0 = NKUnknown, 1 = NKLoggedOut -> LoggedOut (Gray)
         assert_eq!(PresenceState::from_swyx_clmgr_state(0), PresenceState::LoggedOut);
         assert_eq!(PresenceState::from_swyx_clmgr_state(1), PresenceState::LoggedOut);
-        // 2 = NKLoggedIn -> Available (Grün)
+        // 2 = NKLoggedIn -> Available (Green)
         assert_eq!(PresenceState::from_swyx_clmgr_state(2), PresenceState::Available);
-        // 3 = NKBusy (telefoniert) -> Busy (Rot)
+        // 3 = NKBusy (on call) -> Busy (Red)
         assert_eq!(PresenceState::from_swyx_clmgr_state(3), PresenceState::Busy);
-        // 4 = NKGroupCallNotification -> Ringing (Klingelt / Amber)
+        // 4 = NKGroupCallNotification -> Ringing (Ringing / Amber)
         assert_eq!(PresenceState::from_swyx_clmgr_state(4), PresenceState::Ringing);
-        // 5 = NKAway -> Away (Gelb)
+        // 5 = NKAway -> Away (Yellow)
         assert_eq!(PresenceState::from_swyx_clmgr_state(5), PresenceState::Away);
         // 6 = NKDoNotDisturb -> Busy (Rot)
         assert_eq!(PresenceState::from_swyx_clmgr_state(6), PresenceState::Busy);
@@ -585,8 +604,8 @@ mod tests {
         assert_eq!(sub_text, "Available (103)");
 
         // Shortened texts
-        let placeholder = "Nachricht...";
-        let hint = "Keine Speicherung";
+        let placeholder = "Message...";
+        let hint = "Not saved";
         assert!(placeholder.len() <= 15);
         assert!(hint.len() <= 20);
     }
@@ -861,7 +880,7 @@ mod tests {
         ];
         let speed_dials = vec![SpeedDialEntry {
             id: 1,
-            name: "Zentrale".to_string(),
+            name: "Front Desk".to_string(),
             number: "100".to_string(),
             state: 2,
             entity_id: 0,
@@ -894,8 +913,8 @@ mod tests {
             Some(("Externer Lieferant".to_string(), "+49301234567".to_string()))
         );
         assert_eq!(
-            resolve_dial_input("Zentrale", &contacts, &speed_dials),
-            Some(("Zentrale".to_string(), "100".to_string()))
+            resolve_dial_input("Front Desk", &contacts, &speed_dials),
+            Some(("Front Desk".to_string(), "100".to_string()))
         );
 
         // Valid numbers & PBX codes
@@ -1007,6 +1026,24 @@ mod tests {
             parse_server_host_and_port("https://pbx.example.org/path", 0),
             ("pbx.example.org".to_string(), 5060)
         );
+        assert_eq!(
+            parse_server_host_and_port("sips:tel.t-online.de", 0),
+            ("tel.t-online.de".to_string(), 5061)
+        );
+        assert_eq!(
+            parse_server_host_and_port("[2001:db8::1]:5061", 5060),
+            ("2001:db8::1".to_string(), 5061)
+        );
+
+        // Backwards-compatible SwyxDataStore deserialization with universal SIP defaults
+        let legacy_json = r#"{"server_ip":"pbx.local","user_name":"alice"}"#;
+        let parsed: crate::swyx_bridge::SwyxDataStore =
+            serde_json::from_str(legacy_json).expect("legacy data.json must deserialize cleanly");
+        assert_eq!(parsed.sip_transport, crate::swyx_bridge::SipTransportPref::Auto);
+        assert_eq!(parsed.srtp_mode, crate::swyx_bridge::SrtpPref::Auto);
+        assert!(parsed.auth_username.is_empty());
+        assert!(parsed.outbound_proxy.is_empty());
+        assert!(parsed.stun_server.is_empty());
     }
 
     #[test]

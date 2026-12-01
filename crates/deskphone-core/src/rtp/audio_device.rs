@@ -266,7 +266,7 @@ impl AudioDeviceManager {
         let max_samples = (rate * MAX_BUFFER_MS) / 1000;
         let trim_target = (rate * TRIM_TARGET_MS) / 1000;
         if let Ok(mut buf) = self.output_buffer.lock() {
-            // Latenz begrenzen: mehr als 200 ms im Puffer -> auf 100 ms kürzen
+            // Cap playback latency: if buffered audio exceeds 200 ms, trim down to 100 ms
             if buf.len() > max_samples {
                 let excess = buf.len() - trim_target;
                 buf.drain(..excess);
@@ -294,7 +294,7 @@ impl AudioDeviceManager {
         if buf.len() >= count {
             return Some(buf.drain(..count).collect());
         }
-        // Unterlauf: Rest auffüllen und Puffer neu vorfüllen lassen
+        // Buffer underrun: pad the remainder with silence and re-prime the buffer
         let mut samples: Vec<i16> = buf.drain(..).collect();
         samples.resize(count, 0);
         self.input_primed.store(false, Ordering::SeqCst);
@@ -467,7 +467,7 @@ where
     let channels = config.channels.max(1) as usize;
     let dev_rate = config.sample_rate.0.max(1) as f64;
 
-    // Linearer Interpolations-Resampler (8/16/48 kHz -> Geräterate; 1:1 bei gleicher Rate)
+    // Linear interpolation resampler (8/16/48 kHz -> device rate; 1:1 when rates match)
     let mut primed = false;
     let mut pos = 0.0f64;
     let mut cur = 0.0f32;
@@ -874,9 +874,9 @@ where
     let channels = config.channels.max(1) as usize;
     let dev_rate = config.sample_rate.0.max(1) as f64;
 
-    // Resampler Geräterate -> Codec-Rate (8/16/48 kHz):
-    // - Downsampling / 1:1 (ratio <= 1.0): Mittelwert-Dezimierung (Anti-Aliasing-Tiefpass, 1:1 bei 48->48 kHz)
-    // - Upsampling (ratio > 1.0, z. B. 44.1 kHz -> 48 kHz): lineare Interpolation
+    // Resampler device rate -> codec rate (8/16/48 kHz):
+    // - Downsampling / 1:1 (ratio <= 1.0): box-car average decimation (1:1 at 48->48 kHz)
+    // - Upsampling (ratio > 1.0, e.g. 44.1 kHz -> 48 kHz): linear interpolation
     let mut phase = 0.0f64;
     let mut acc = 0.0f32;
     let mut n = 0u32;

@@ -1,18 +1,17 @@
-//! Swyx-eigenes Instant-Messaging-Format (`application/x-ippbxim+xml`).
+//! SwyxWare proprietary Instant Messaging format (`application/x-ippbxim+xml`).
 //!
-//! Der SwyxServer akzeptiert SIP `MESSAGE` nur mit einem der Content-Types
-//! `application/x-ippbxcti+xml`, `application/x-ippbxim+xml` oder `application/x-ippbxgk`
-//! (sonst `405 Method Not Allowed`). SwyxIt!/Swyx Messenger verwenden für Chat-Nachrichten
-//! folgendes XML (rekonstruiert aus `CLMgr.exe`, `ChatCore.cpp`):
+//! SwyxServer only accepts SIP `MESSAGE` requests with one of the content types
+//! `application/x-ippbxcti+xml`, `application/x-ippbxim+xml`, or `application/x-ippbxgk`
+//! (otherwise responding with `405 Method Not Allowed`). Chat messages use this XML schema:
 //!
 //! ```xml
-//! <IpPbxIM><Type>3</Type><Dir>1</Dir><ID>7</ID><TimeStamp>2026-10-14T16:00:00</TimeStamp><Text>Hallo</Text></IpPbxIM>
+//! <IpPbxIM><Type>3</Type><Dir>1</Dir><ID>7</ID><TimeStamp>2026-10-14T16:00:00</TimeStamp><Text>Hello</Text></IpPbxIM>
 //! ```
 //!
-//! * `Type`: 0=None, 1=Hallo, 2=Bye, 3=Msg, 4=State
+//! * `Type`: 0=None, 1=Hello, 2=Bye, 3=Msg, 4=State
 //! * `Dir`:  0=None, 1=Request, 2=ResponseOK, 3=ResponseTimeout
 //!
-//! Jede Anfrage (`Dir=1`) wird vom Empfänger mit derselben `Type`/`ID` und `Dir=2` quittiert.
+//! Each incoming request (`Dir=1`) is acknowledged by the recipient with the same `Type`/`ID` and `Dir=2`.
 
 pub const CONTENT_TYPE: &str = "application/x-ippbxim+xml;charset=utf-8";
 
@@ -44,7 +43,7 @@ impl IpPbxIm {
         }
     }
 
-    /// Quittung (`ResponseOK`) für eine empfangene Anfrage.
+    /// Acknowledgement (`ResponseOK`) for a received request.
     pub fn response_ok(&self) -> Self {
         Self {
             msg_type: self.msg_type,
@@ -56,11 +55,8 @@ impl IpPbxIm {
     }
 
     pub fn to_xml(&self) -> String {
-        // CLMgr.exe (`0x62966c` -> `0x53e21c`) decodes the UTF-8 SIP body into a UTF-16 BSTR
-        // and calls Windows MSXML `IXMLDOMDocument::loadXML(BSTR)`. Any XML prolog declaring
-        // `encoding="utf-8"` causes MSXML to fail with XML_E_SWITCHENCODING and silently drop
-        // the message. CLMgr.exe's own serializer (`0x62a4e7`, `IXMLDOMNode::get_xml`) emits
-        // bare `<IpPbxIM>...</IpPbxIM>` with no XML declaration.
+        // Windows MSXML rejects UTF-8 bodies when paired with an XML `encoding="utf-8"` prolog
+        // (XML_E_SWITCHENCODING), so emit a bare `<IpPbxIM>...</IpPbxIM>` without XML declaration.
         let mut xml = String::from("<IpPbxIM>");
         xml.push_str(&format!("<Type>{}</Type>", self.msg_type));
         xml.push_str(&format!("<Dir>{}</Dir>", self.dir));
@@ -103,7 +99,7 @@ impl IpPbxIm {
         })
     }
 
-    /// Echte Chat-Nachricht eines Kollegen (keine Quittung / kein Hallo/Bye)?
+    /// Returns `true` if this is a real colleague chat message (not an ack or session control packet).
     pub fn is_incoming_text(&self) -> bool {
         self.msg_type == TYPE_MSG
             && self.dir == DIR_REQUEST
@@ -116,15 +112,14 @@ pub fn is_ippbx_im_content_type(content_type: &str) -> bool {
 }
 
 fn now_timestamp() -> String {
-    // CLMgr.exe PTime::AsString(0) erzeugt RFC 2822 mit zweistelligem Tag ("Tue, 01 Dec 2026 11:14:44 +0100")
+    // SwyxWare expects RFC 2822 timestamps with a two-digit day ("Tue, 01 Dec 2026 11:14:44 +0100").
     chrono::Local::now()
         .format("%a, %d %b %Y %H:%M:%S %z")
         .to_string()
 }
 
-/// Erzeugt den von SwyxIt! `IMClient.exe` (`0x417720` / `0x4178a0`) und `CLMgr.exe` (`0x62a406`)
-/// erwarteten Base64-kodierten `<RTF>`-Block:
-/// 5 Bytes rechtsbündige Smiley-Anzahl (`"    0"`) gefolgt vom Windows-RichEdit-RTF-Dokument und NUL-Terminator.
+/// Encodes the base64 `<RTF>` payload expected by Swyx Messenger clients:
+/// a 5-byte right-aligned smiley count (`"    0"`) followed by a Windows RichEdit RTF document and NUL terminator.
 pub fn encode_swyx_rtf_base64(text: &str) -> String {
     let mut rtf = String::from(
         "    0{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1031{\\fonttbl{\\f0\\fnil\\fcharset0 Segoe UI;}}\r\n\\viewkind4\\uc1\\pard\\f0\\fs17 ",
@@ -149,8 +144,8 @@ pub fn encode_swyx_rtf_base64(text: &str) -> String {
     base64_encode(rtf.as_bytes())
 }
 
-/// Dekodiert den Inhalt von `<RTF>...</RTF>` (Base64-kodiert mit `"00000"`-Präfix oder direktes RTF)
-/// zu reinem UTF-8-Text, da SwyxIt! `IMClient.exe` (`0x4282a2`) ausschließlich `<RTF>` befüllt.
+/// Decodes the `<RTF>...</RTF>` payload (base64 with `"00000"` smiley prefix or raw RTF)
+/// to plain UTF-8 text, since some Swyx clients only populate `<RTF>` and leave `<Text>` empty.
 pub fn decode_swyx_rtf_to_text(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -493,7 +488,7 @@ fn extract(xml: &str, tag: &str) -> Option<String> {
     let start = xml.find(&open)? + open.len();
     let end = xml[start..].find(&close)? + start;
     let inner = &xml[start..end];
-    // CDATA-Blöcke unterstützen
+    // Support CDATA sections
     let inner = inner
         .strip_prefix("<![CDATA[")
         .and_then(|s| s.strip_suffix("]]>"))
@@ -525,23 +520,24 @@ mod tests {
 
     #[test]
     fn roundtrip_message() {
-        let im = IpPbxIm::new_message(5, "Hallo <Welt> & \"Kollegen\"");
+        let im = IpPbxIm::new_message(5, "Hello <World> & \"Team\"");
         let xml = im.to_xml();
         assert!(xml.starts_with("<IpPbxIM><Type>3</Type><Dir>1</Dir><ID>5</ID>"));
         assert!(
             !xml.contains("encoding="),
-            "Must not include XML encoding declaration (breaks MSXML loadXML(BSTR) in CLMgr.exe): {xml}"
+            "Must not include XML encoding declaration (breaks Windows MSXML compatibility): {xml}"
         );
         assert!(xml.contains("<RTF>"));
         let parsed = IpPbxIm::parse(&xml).unwrap();
-        assert_eq!(parsed.text.as_deref(), Some("Hallo <Welt> & \"Kollegen\""));
+        assert_eq!(parsed.text.as_deref(), Some("Hello <World> & \"Team\""));
         assert!(parsed.is_incoming_text());
     }
 
     #[test]
     fn roundtrip_rtf_only_like_swyxit_imclient() {
-        // IMClient.exe (0x4282a2) sendet ausschließlich <RTF> (Base64 mit "    0" + RichEdit RTF + NUL) und leeres <Text></Text>
-        let rtf_b64 = encode_swyx_rtf_base64("Hallo E. Musterfrau, schöne Grüße!");
+        // Swyx Messenger clients may emit only <RTF> (base64 with "    0" + RichEdit RTF + NUL) and empty <Text></Text>
+        // Also verifies non-ASCII UTF-8 round-tripping through RichEdit RTF escapes.
+        let rtf_b64 = encode_swyx_rtf_base64("Hello Jane Doe, café & Grüße!");
         let decoded_bytes = base64_decode(&rtf_b64).unwrap();
         assert!(decoded_bytes.starts_with(b"    0{\\rtf1"));
         assert!(decoded_bytes.ends_with(b"\0"));
@@ -553,7 +549,7 @@ mod tests {
         let parsed = IpPbxIm::parse(&xml).unwrap();
         assert_eq!(
             parsed.text.as_deref(),
-            Some("Hallo E. Musterfrau, schöne Grüße!")
+            Some("Hello Jane Doe, café & Grüße!")
         );
         assert!(parsed.is_incoming_text());
     }

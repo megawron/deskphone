@@ -1,4 +1,4 @@
-use chrono::{DateTime, Datelike, Local, TimeDelta, Weekday};
+use chrono::{DateTime, Datelike, Local, Weekday};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,17 +21,17 @@ pub struct CallJournalEntry {
 }
 
 impl CallJournalEntry {
-    /// Smarte relative Zeitangabe für die Liste:
-    /// - Gleicher Tag: nur Uhrzeit (z. B. "09:20")
-    /// - Letzte 7 Tage: Wochentag + Uhrzeit (z. B. "Do. 16:38")
-    /// - Älter als 1 Woche: Datum (z. B. "28.09.2026")
+    /// Smart relative timestamp for lists:
+    /// - Same day: time only (e.g. "09:20")
+    /// - Within 7 days: weekday + time (e.g. "Thu 16:38")
+    /// - Older than 1 week: date (e.g. "28.09.2026")
     pub fn formatted_time(&self) -> String {
         let now = Local::now();
         format_smart_time(&self.timestamp, &now)
     }
 
-    /// Kompakte, sofort von einer Uhrzeit unterscheidbare Dauer für das Rufjournal:
-    /// z. B. "00:19" -> "19s", "04:12" -> "4m 12s", "65:03" -> "1h 05m", "00:00" -> "".
+    /// Compact duration distinct from wall-clock times for the call journal:
+    /// e.g. "00:19" -> "19s", "04:12" -> "4m 12s", "65:03" -> "1h 05m", "00:00" -> "".
     pub fn formatted_duration(&self) -> String {
         let trimmed = self.duration.trim();
         let parts: Vec<&str> = trimmed.split(':').collect();
@@ -69,7 +69,7 @@ impl CallJournalEntry {
         }
     }
 
-    /// Vollständige Zeitangabe für den Hover-Tooltip
+    /// Full timestamp for the hover tooltip
     pub fn formatted_full(&self) -> String {
         format_full_time(&self.timestamp)
     }
@@ -128,10 +128,10 @@ pub fn format_full_time(dt: &DateTime<Local>) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PresenceState {
     Available, // Green
-    Busy,      // Red (Im Gespräch)
-    Away,      // Yellow (Abwesend)
-    LoggedOut, // Gray (Abgemeldet)
-    Ringing,   // Amber / Pulse (Klingelt / Anruf wird signalisiert)
+    Busy,      // Red (In a call)
+    Away,      // Yellow (Away)
+    LoggedOut, // Gray (Logged out)
+    Ringing,   // Amber / Pulse (Ringing)
 }
 
 impl PresenceState {
@@ -156,14 +156,14 @@ impl PresenceState {
         }
     }
 
-    /// Swyx UserState (verwendet in PhoneBook curState, userAppearanceChanged.presenceState, GetLoggedInUser):
-    /// 0 = LoggedOff -> Abgemeldet / Offline (Grau)
-    /// 1 = LoggedOn -> Erreichbar (GRÜN)
-    /// 2 = Active -> Im Gespräch / Telefoniert (ROT / BUSY)
-    /// 3 = NoStatus -> Abgemeldet / Offline (Grau)
-    /// 4 = Away -> Abwesend (GELB)
-    /// 5 = DoNotDisturb -> Bitte nicht stören (ROT / BUSY)
-    /// 6 = NotificationCall -> Im Anruf / Klingelt (RINGING / PULSE)
+    /// Swyx UserState (used in PhoneBook curState, userAppearanceChanged.presenceState, GetLoggedInUser):
+    /// 0 = LoggedOff -> LoggedOut / Offline (Gray)
+    /// 1 = LoggedOn -> Available (Green)
+    /// 2 = Active -> In a call (Red / Busy)
+    /// 3 = NoStatus -> LoggedOut / Offline (Gray)
+    /// 4 = Away -> Away (Yellow)
+    /// 5 = DoNotDisturb -> Do Not Disturb (Red / Busy)
+    /// 6 = NotificationCall -> Ringing (Ringing / Pulse)
     pub fn from_swyx_user_state(code: i64) -> Self {
         match code {
             1 => Self::Available,
@@ -174,14 +174,14 @@ impl PresenceState {
         }
     }
 
-    /// Swyx CLMgrNameKeyStates (verwendet in GetSpeedDials state / Nametasten):
-    /// 0 = NKUnknown -> Abgemeldet / Offline (Grau)
-    /// 1 = NKLoggedOut -> Abgemeldet / Offline (Grau)
-    /// 2 = NKLoggedIn -> Erreichbar (GRÜN)
-    /// 3 = NKBusy -> Im Gespräch / Telefoniert (ROT / BUSY)
-    /// 4 = NKGroupCallNotification -> Im Anruf / Klingelt (RINGING / PULSE)
-    /// 5 = NKAway -> Abwesend (GELB)
-    /// 6 = NKDoNotDisturb -> Bitte nicht stören (ROT / BUSY)
+    /// Swyx CLMgrNameKeyStates (used in GetSpeedDials state):
+    /// 0 = NKUnknown -> LoggedOut / Offline (Gray)
+    /// 1 = NKLoggedOut -> LoggedOut / Offline (Gray)
+    /// 2 = NKLoggedIn -> Available (Green)
+    /// 3 = NKBusy -> Busy (Red)
+    /// 4 = NKGroupCallNotification -> Ringing (Ringing / Pulse)
+    /// 5 = NKAway -> Away (Yellow)
+    /// 6 = NKDoNotDisturb -> Do Not Disturb (Red / Busy)
     pub fn from_swyx_clmgr_state(code: i64) -> Self {
         match code {
             2 => Self::Available,
@@ -192,7 +192,7 @@ impl PresenceState {
         }
     }
 
-    /// Wandelt PresenceState zurück in den Swyx CLMgrNameKeyState-Code für SpeedDials
+    /// Maps PresenceState back to a Swyx CLMgrNameKeyState code for SpeedDials
     pub fn to_swyx_clmgr_state(&self) -> i64 {
         match self {
             Self::Available => 2,
@@ -203,14 +203,14 @@ impl PresenceState {
         }
     }
 
-    /// Alias für from_swyx_user_state
+    /// Alias for from_swyx_user_state
     #[allow(dead_code)]
     pub fn from_swyx_code(code: i64) -> Self {
         Self::from_swyx_user_state(code)
     }
 }
 
-/// Formatiert den Wählstring für das Heranholen (Call Pickup)
+/// Formats the dial string for call pickup
 pub fn format_pickup_number(prefix: &str, extension: &str) -> String {
     let clean_prefix = if prefix.is_empty() { "*8" } else { prefix };
     if clean_prefix.contains("{ext}") {
@@ -235,7 +235,7 @@ pub struct Contact {
 }
 
 impl Contact {
-    /// Prüft, ob es sich um einen internen Swyx-Kollegen mit Durchwahl handelt
+    /// Returns true if this contact is an internal PBX colleague with an extension
     pub fn is_internal(&self) -> bool {
         !self.extension.is_empty()
     }
@@ -247,8 +247,8 @@ impl Contact {
     }
 }
 
-/// Prüft, ob eine Rufnummer eine interne Swyx-Nebenstelle/Durchwahl ist
-/// (typischerweise 2 bis 4 Ziffern, keine führende Amts-Null '0' oder Ländervorwahl '+')
+/// Returns true if a phone number is an internal PBX extension
+/// (typically 2 to 4 digits, no leading trunk '0' or country prefix '+')
 pub fn is_internal_extension(number: &str) -> bool {
     let clean = number.trim();
     !clean.is_empty()
@@ -315,8 +315,8 @@ impl AudioMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
 pub enum TelephonyMode {
-    Softphone, // PC-Audio (Headset / Freisprechen)
-    Cti,       // Fernsteuerung eines Tischtelefons (z. B. Yealink, Snom, SwyxPhone)
+    Softphone, // PC audio (headset / speakerphone)
+    Cti,       // Remote control of a desk phone (e.g. Yealink, Snom, SwyxPhone)
 }
 
 #[allow(dead_code)]
@@ -388,7 +388,7 @@ pub fn parse_swyx_speeddials(json: &serde_json::Value) -> Vec<SpeedDialEntry> {
     result
 }
 
-/// Parst die echten PhoneBook-Einträge aus der Swyx ComSocket API
+/// Parses PhoneBook entries from the Swyx ComSocket API
 #[allow(dead_code)]
 pub fn parse_swyx_phonebook(json: &serde_json::Value) -> Vec<Contact> {
     let entries = if let Some(arr) = json.get("entries").and_then(|e| e.as_array()) {
@@ -412,7 +412,7 @@ pub fn parse_swyx_phonebook(json: &serde_json::Value) -> Vec<Contact> {
 
         let presence = PresenceState::from_swyx_user_state(cur_state);
 
-        // Bereinige Name: Wenn am Ende " 451" steht, optisch sauber darstellen
+        // Clean up display name: strip trailing extension suffix like " 451" for tidy rendering
         let display_name = if !number.is_empty() && raw_name.ends_with(&format!(" {}", number)) {
             raw_name[..raw_name.len() - (number.len() + 1)].trim().to_string()
         } else {
@@ -445,7 +445,7 @@ pub fn parse_swyx_phonebook(json: &serde_json::Value) -> Vec<Contact> {
     result
 }
 
-/// Parst die echten Ruflisteneinträge aus der Swyx ComSocket API
+/// Parses call history entries from the Swyx ComSocket API
 #[allow(dead_code)]
 pub fn parse_swyx_journal(json: &serde_json::Value) -> Vec<CallJournalEntry> {
     let entries = if let Some(arr) = json.as_array() {
@@ -470,7 +470,7 @@ pub fn parse_swyx_journal(json: &serde_json::Value) -> Vec<CallJournalEntry> {
 
         // Direction:
         // kind == 1 -> Outgoing
-        // kind == 0 -> Incoming (wenn angenommen) oder Missed (wenn nicht angenommen / callDuration == 0)
+        // kind == 0 -> Incoming (if answered) or Missed (unanswered / callDuration == 0)
         let direction = if kind == 1 {
             CallDirection::Outgoing
         } else if call_state != 0 || call_duration == 0 {
@@ -538,126 +538,6 @@ pub fn parse_swyx_journal(json: &serde_json::Value) -> Vec<CallJournalEntry> {
 
     result
 }
-
-#[allow(dead_code)]
-pub fn initial_mock_journal() -> Vec<CallJournalEntry> {
-    let now = Local::now();
-
-    vec![
-        CallJournalEntry {
-            id: "1".into(),
-            direction: CallDirection::Incoming,
-            name: "Max Mustermann".into(),
-            number: "101".into(),
-            called_target: "100".into(),
-            timestamp: now - TimeDelta::minutes(135),
-            connected_with: "100".into(),
-            duration: "01:37".into(),
-        },
-        CallJournalEntry {
-            id: "2".into(),
-            direction: CallDirection::Missed,
-            name: "Unbekannt".into(),
-            number: "0160 1234567".into(),
-            called_target: "100".into(),
-            timestamp: now - TimeDelta::minutes(145),
-            connected_with: "Nicht angenommen".into(),
-            duration: "00:00".into(),
-        },
-        CallJournalEntry {
-            id: "3".into(),
-            direction: CallDirection::Outgoing,
-            name: "Erika Musterfrau".into(),
-            number: "102".into(),
-            called_target: "102".into(),
-            timestamp: now - TimeDelta::days(1) + TimeDelta::hours(5),
-            connected_with: "102".into(),
-            duration: "00:45".into(),
-        },
-        CallJournalEntry {
-            id: "4".into(),
-            direction: CallDirection::Missed,
-            name: "Zentrale".into(),
-            number: "100".into(),
-            called_target: "100".into(),
-            timestamp: now - TimeDelta::days(1) + TimeDelta::hours(4),
-            connected_with: "Nicht angenommen".into(),
-            duration: "00:00".into(),
-        },
-        CallJournalEntry {
-            id: "5".into(),
-            direction: CallDirection::Incoming,
-            name: "Thomas Weber".into(),
-            number: "103".into(),
-            called_target: "100".into(),
-            timestamp: now - TimeDelta::days(1) + TimeDelta::hours(3),
-            connected_with: "100".into(),
-            duration: "03:12".into(),
-        },
-        CallJournalEntry {
-            id: "6".into(),
-            direction: CallDirection::Incoming,
-            name: "Sarah Schmidt".into(),
-            number: "104".into(),
-            called_target: "100".into(),
-            timestamp: now - TimeDelta::days(2) + TimeDelta::hours(1),
-            connected_with: "100".into(),
-            duration: "00:58".into(),
-        },
-    ]
-}
-
-#[allow(dead_code)]
-pub fn initial_mock_contacts() -> Vec<Contact> {
-    vec![
-        Contact {
-            id: "1".into(),
-            name: "Max Mustermann".into(),
-            extension: "101".into(),
-            department: "Vertrieb".into(),
-            presence: PresenceState::Available,
-            phone: "+49 89 123456-101".into(),
-            avatar_file_id: None,
-        },
-        Contact {
-            id: "2".into(),
-            name: "Erika Musterfrau".into(),
-            extension: "102".into(),
-            department: "Marketing".into(),
-            presence: PresenceState::Busy,
-            phone: "+49 89 123456-102".into(),
-            avatar_file_id: None,
-        },
-        Contact {
-            id: "3".into(),
-            name: "Thomas Weber".into(),
-            extension: "103".into(),
-            department: "Entwicklung".into(),
-            presence: PresenceState::Away,
-            phone: "+49 89 123456-103".into(),
-            avatar_file_id: None,
-        },
-        Contact {
-            id: "4".into(),
-            name: "Sarah Schmidt".into(),
-            extension: "104".into(),
-            department: "IT-Support".into(),
-            presence: PresenceState::Available,
-            phone: "+49 89 123456-104".into(),
-            avatar_file_id: None,
-        },
-        Contact {
-            id: "5".into(),
-            name: "Zentrale".into(),
-            extension: "100".into(),
-            department: "Empfang".into(),
-            presence: PresenceState::Available,
-            phone: "+49 89 123456-100".into(),
-            avatar_file_id: None,
-        },
-    ]
-}
-
 
 #[cfg(test)]
 mod tests {
@@ -729,7 +609,7 @@ mod tests {
         assert_eq!(classify_phone_number_subtitle("+491605550123", ""), "Mobile");
         assert_eq!(classify_phone_number_subtitle("431", ""), "Internal");
         assert_eq!(classify_phone_number_subtitle("+49305550123", ""), "Landline");
-        assert_eq!(classify_phone_number_subtitle("06112051618", "834"), "Landline → 834");
+        assert_eq!(classify_phone_number_subtitle("03023125100", "201"), "Landline → 201");
         // Freecall, service, VoIP, and non-German international numbers must not be mislabeled as Landline
         assert_eq!(classify_phone_number_subtitle("+49800123456", ""), "External");
         assert_eq!(classify_phone_number_subtitle("01805123456", ""), "External");
