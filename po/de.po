@@ -864,3 +864,131 @@ msgstr "Anruf von {caller} wurde anderweitig angenommen"
 msgid "Missed call from {caller}"
 msgstr "Verpasster Anruf von {caller}"
 
+msgid "CTI mode enabled (desk phone control active)"
+msgstr "CTI-Modus aktiviert (Tischtelefon-Steuerung aktiv)"
+
+msgid "Call forwarding active to {number}"
+msgstr "Rufumleitung an {number} aktiv"
+
+msgid "Call forwarding disabled"
+msgstr "Rufumleitung deaktiviert"
+
+msgid "Call your voicemail box, or configure a custom voicemail number in Preferences → Advanced."
+msgstr "Rufen Sie Ihre Mailbox an oder hinterlegen Sie eine eigene Mailbox-Nummer unter Einstellungen → Erweitert."
+
+msgid "Change availability status (click to select)"
+msgstr "Verfügbarkeitsstatus ändern (zum Auswählen klicken)"
+
+msgid "Click to call • Drag a line here or use actions menu to transfer"
+msgstr "Klicken zum Anrufen • Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
+
+msgid "Could not deliver message to {target}: {error}"
+msgstr "Nachricht an {target} konnte nicht zugestellt werden: {error}"
+
+msgid "Drag line here or use actions menu to transfer call"
+msgstr "Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
+
+msgid "Headset"
+msgstr "Headset"
+
+msgid "Me"
+msgstr "Ich"
+
+msgid "More actions"
+msgstr "Weitere Aktionen"
+
+msgid "More actions for {name}"
+msgstr "Weitere Aktionen für {name}"
+
+msgid "Open row actions menu"
+msgstr "Aktionsmenü der Zeile öffnen"
+
+msgid "Own Line"
+msgstr "Eigene Leitung"
+
+msgid "Phone system, SIP port, domain, and voicemail"
+msgstr "Telefonanlage, SIP-Port, Domain und Mailbox"
+
+msgid "Ringing! Click to pick up • Drag a line here or use actions menu to transfer"
+msgstr "Klingelt! Klicken zum Heranholen • Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
+
+msgid "Softphone mode enabled (PC audio active)"
+msgstr "Softphone-Modus aktiviert (PC-Audio aktiv)"
+
+msgid "Speakerphone"
+msgstr "Freisprechen"
+
+msgid "Voicemail Number (optional)"
+msgstr "Mailbox-Nummer (optional)"
+
+msgid "translator-credits"
+msgstr "Martin Gawron <martin@martingawron.com>"
+
+msgid "SIP Softphone"
+msgstr "SIP-Softphone"
+
+msgid "Make and receive SIP and PBX phone calls"
+msgstr "SIP- und Telefonanlagen-Anrufe führen"
+
+msgid "Phone;VoIP;SIP;Softphone;Swyx;Asterisk;PBX;Deskphone;Call;"
+msgstr "Telefon;VoIP;SIP;Softphone;Swyx;Asterisk;Telefonanlage;Deskphone;Anruf;"
+
+msgid "Modern SIP and PBX softphone"
+msgstr "Modernes SIP- und Telefonanlagen-Softphone"
+
+msgid "Deskphone is a native Linux softphone designed for GNOME. Originally built as a native Linux replacement for SwyxIt! (SwyxWare / Enreach), its pure-Rust SIP engine also works with standard SIP servers and PBXs such as FRITZ!Box and Asterisk / FreePBX."
+msgstr "Deskphone ist ein natives Linux-Softphone für GNOME. Ursprünglich als nativer Linux-Ersatz für SwyxIt! (SwyxWare / Enreach) entwickelt, funktioniert die reine Rust-SIP-Engine auch mit Standard-SIP-Servern und Telefonanlagen wie FRITZ!Box und Asterisk / FreePBX."
+
+msgid "Features:"
+msgstr "Funktionen:"
+
+msgid "HD Voice audio (Opus 48 kHz and G.722 16 kHz) with automatic G.711 fallback"
+msgstr "HD-Voice-Audio (Opus 48 kHz und G.722 16 kHz) mit automatischem G.711-Fallback"
+
+msgid "Two phone lines with hold, swap, attended merge, and quick call transfers"
+msgstr "Zwei Leitungen mit Halten, Makeln, Verbinden und schnellem Weiterleiten"
+
+msgid "Call journal with filters, searchable contacts, and voicemail access"
+msgstr "Rufjournal mit Filtern, durchsuchbarem Telefonbuch und Mailbox-Zugriff"
+
+msgid "SwyxWare integration: live colleague presence, speed-dial BLF, avatars, voicemail list, and instant messaging"
+msgstr "SwyxWare-Integration: Live-Präsenz von Kollegen, Kurzwahl-BLF, Profilbilder, Mailbox-Liste und Sofortnachrichten"
+
+msgid "Optional read-only GNOME Contacts & Online Accounts sync and safe tel: link handling"
+msgstr "Optionaler Nur-Lese-Abgleich mit GNOME Kontakte & Online-Konten sowie sichere tel:-Link-Unterstützung"
+
+msgid "Secure password storage in your system keyring and background call notifications"
+msgstr "Sichere Passwortspeicherung im System-Schlüsselbund und Benachrichtigungen im Hintergrund"
+
+msgid "Call journal, speed dial presence, and dialpad in light mode"
+msgstr "Rufjournal, Kurzwahl-Präsenz und Wählfeld im hellen Modus"
+
+msgid "Call journal, speed dial presence, and dialpad in dark mode"
+msgstr "Rufjournal, Kurzwahl-Präsenz und Wählfeld im dunklen Modus"
+
+msgid "Active phone call with mute, keypad, transfer, and hold controls"
+msgstr "Aktives Telefonat mit Stummschaltung, Tastenfeld, Weiterleiten und Halten"
+
+msgid "Searchable colleague directory and GNOME Contacts integration"
+msgstr "Durchsuchbares Telefonbuch und Integration mit GNOME Kontakte"
+
+msgid "First public release."
+msgstr "Erste öffentliche Version."
+
+msgid "Calls over standard SIP, Asterisk / FreePBX and SwyxWare, with automatic phone system detection"
+msgstr "Telefonie über Standard-SIP, Asterisk / FreePBX und SwyxWare mit automatischer Erkennung"
+
+msgid "HD Voice (Opus & G.722) with automatic G.711 fallback"
+msgstr "HD-Voice (Opus & G.722) mit automatischem G.711-Fallback"
+
+msgid "Two lines with hold, swap, merge and call transfers"
+msgstr "Zwei Leitungen mit Halten, Makeln, Verbinden und Weiterleiten"
+
+msgid "Call journal, contacts, voicemail and speed dial with live presence"
+msgstr "Rufjournal, Kontakte, Mailbox und Kurzwahl mit Live-Präsenz"
+
+msgid "Optional GNOME Contacts sync including contact photos"
+msgstr "Optionaler Abgleich mit GNOME Kontakte inklusive Kontaktfotos"
+
+msgid "English and German translations"
+msgstr "Englische und deutsche Übersetzung"

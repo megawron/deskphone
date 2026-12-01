@@ -860,3 +860,131 @@ msgstr ""
 msgid "Missed call from {caller}"
 msgstr ""
 
+msgid "CTI mode enabled (desk phone control active)"
+msgstr ""
+
+msgid "Call forwarding active to {number}"
+msgstr ""
+
+msgid "Call forwarding disabled"
+msgstr ""
+
+msgid "Call your voicemail box, or configure a custom voicemail number in Preferences → Advanced."
+msgstr ""
+
+msgid "Change availability status (click to select)"
+msgstr ""
+
+msgid "Click to call • Drag a line here or use actions menu to transfer"
+msgstr ""
+
+msgid "Could not deliver message to {target}: {error}"
+msgstr ""
+
+msgid "Drag line here or use actions menu to transfer call"
+msgstr ""
+
+msgid "Headset"
+msgstr ""
+
+msgid "Me"
+msgstr ""
+
+msgid "More actions"
+msgstr ""
+
+msgid "More actions for {name}"
+msgstr ""
+
+msgid "Open row actions menu"
+msgstr ""
+
+msgid "Own Line"
+msgstr ""
+
+msgid "Phone system, SIP port, domain, and voicemail"
+msgstr ""
+
+msgid "Ringing! Click to pick up • Drag a line here or use actions menu to transfer"
+msgstr ""
+
+msgid "Softphone mode enabled (PC audio active)"
+msgstr ""
+
+msgid "Speakerphone"
+msgstr ""
+
+msgid "Voicemail Number (optional)"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+
+msgid "SIP Softphone"
+msgstr ""
+
+msgid "Make and receive SIP and PBX phone calls"
+msgstr ""
+
+msgid "Phone;VoIP;SIP;Softphone;Swyx;Asterisk;PBX;Deskphone;Call;"
+msgstr ""
+
+msgid "Modern SIP and PBX softphone"
+msgstr ""
+
+msgid "Deskphone is a native Linux softphone designed for GNOME. Originally built as a native Linux replacement for SwyxIt! (SwyxWare / Enreach), its pure-Rust SIP engine also works with standard SIP servers and PBXs such as FRITZ!Box and Asterisk / FreePBX."
+msgstr ""
+
+msgid "Features:"
+msgstr ""
+
+msgid "HD Voice audio (Opus 48 kHz and G.722 16 kHz) with automatic G.711 fallback"
+msgstr ""
+
+msgid "Two phone lines with hold, swap, attended merge, and quick call transfers"
+msgstr ""
+
+msgid "Call journal with filters, searchable contacts, and voicemail access"
+msgstr ""
+
+msgid "SwyxWare integration: live colleague presence, speed-dial BLF, avatars, voicemail list, and instant messaging"
+msgstr ""
+
+msgid "Optional read-only GNOME Contacts & Online Accounts sync and safe tel: link handling"
+msgstr ""
+
+msgid "Secure password storage in your system keyring and background call notifications"
+msgstr ""
+
+msgid "Call journal, speed dial presence, and dialpad in light mode"
+msgstr ""
+
+msgid "Call journal, speed dial presence, and dialpad in dark mode"
+msgstr ""
+
+msgid "Active phone call with mute, keypad, transfer, and hold controls"
+msgstr ""
+
+msgid "Searchable colleague directory and GNOME Contacts integration"
+msgstr ""
+
+msgid "First public release."
+msgstr ""
+
+msgid "Calls over standard SIP, Asterisk / FreePBX and SwyxWare, with automatic phone system detection"
+msgstr ""
+
+msgid "HD Voice (Opus & G.722) with automatic G.711 fallback"
+msgstr ""
+
+msgid "Two lines with hold, swap, merge and call transfers"
+msgstr ""
+
+msgid "Call journal, contacts, voicemail and speed dial with live presence"
+msgstr ""
+
+msgid "Optional GNOME Contacts sync including contact photos"
+msgstr ""
+
+msgid "English and German translations"
+msgstr ""
