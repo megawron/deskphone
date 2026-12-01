@@ -1,0 +1,865 @@
+# Danish translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Danish\n"
+"Language: da\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Available"
+msgstr "Tilgængelig"
+
+msgid "In a Call"
+msgstr "I et opkald"
+
+msgid "Away"
+msgstr "Fraværende"
+
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Ringing"
+msgstr "Ringer"
+
+msgid "Do Not Disturb"
+msgstr "Forstyr ikke"
+
+msgid "Incoming call: {info}"
+msgstr "Indgående opkald: {info}"
+
+msgid "Incoming call…"
+msgstr "Indgående opkald…"
+
+msgid "In call: {info}"
+msgstr "I opkald: {info}"
+
+msgid "Status: {status}"
+msgstr "Status: {status}"
+
+msgid "Unknown"
+msgstr "Ukendt"
+
+msgid "Answer call ({caller})"
+msgstr "Besvar opkald ({caller})"
+
+msgid "Decline call"
+msgstr "Afvis opkald"
+
+msgid "Active call: {call}"
+msgstr "Aktivt opkald: {call}"
+
+msgid "End call"
+msgstr "Afslut opkald"
+
+msgid "Show Deskphone"
+msgstr "Vis Deskphone"
+
+msgid "Quit"
+msgstr "Afslut"
+
+msgid "Call Journal"
+msgstr "Opkaldslog"
+
+msgid "Call journal & missed calls"
+msgstr "Opkaldslog og ubesvarede opkald"
+
+msgid "Contacts"
+msgstr "Kontakter"
+
+msgid "Contacts & colleagues directory"
+msgstr "Kontakter og kollegakatalog"
+
+msgid "Voicemail"
+msgstr "Telefonsvarer"
+
+msgid "Voicemail messages"
+msgstr "Beskeder på telefonsvareren"
+
+msgid "Speed Dial"
+msgstr "Hurtigopkald"
+
+msgid "Show or hide speed dial"
+msgstr "Vis eller skjul hurtigopkald"
+
+msgid "Active Call"
+msgstr "Aktivt opkald"
+
+msgid "Keypad"
+msgstr "Tastatur"
+
+msgid "Search"
+msgstr "Søg"
+
+msgid "Search (Ctrl+F)"
+msgstr "Søg (Ctrl+F)"
+
+msgid "Connecting to phone server…"
+msgstr "Opretter forbindelse til telefoniserver…"
+
+msgid "Connecting to phone system…"
+msgstr "Opretter forbindelse til telefonsystem…"
+
+msgid "Read-only"
+msgstr "Skrivebeskyttet"
+
+msgid "Preferences"
+msgstr "Indstillinger"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgid "About Deskphone"
+msgstr "Om Deskphone"
+
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgid "General"
+msgstr "Generelt"
+
+msgid "Open Preferences"
+msgstr "Åbn indstillinger"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "Vis tastaturgenveje"
+
+msgid "Telephony"
+msgstr "Telefoni"
+
+msgid "Dial number directly (in dial field)"
+msgstr "Ring op direkte til nummer (i opkaldsfeltet)"
+
+msgid "Close search"
+msgstr "Luk søgning"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "Moderne, indbygget SIP- og PBX-softphone til GNOME"
+
+msgid "No New Voicemails"
+msgstr "Ingen nye talebeskeder"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "Din telefonsvarer er i øjeblikket tom."
+
+msgid "Call voicemail to listen to messages"
+msgstr "Ring til telefonsvareren for at aflytte beskeder"
+
+msgid "Call Voicemail"
+msgstr "Ring til telefonsvarer"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Profile Picture"
+msgstr "Profilbillede"
+
+msgid "Stored on Swyx server"
+msgstr "Gemt på Swyx-server"
+
+msgid "No profile picture set"
+msgstr "Intet profilbillede angivet"
+
+msgid "Change…"
+msgstr "Skift…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "Vælg et nyt profilbillede (JPEG, PNG eller WebP)"
+
+msgid "Remove profile picture"
+msgstr "Fjern profilbillede"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "Billeder (PNG, JPEG, WebP, BMP)"
+
+msgid "Choose Profile Picture"
+msgstr "Vælg profilbillede"
+
+msgid "Could not process image: {error}"
+msgstr "Kunne ikke behandle billede: {error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "Uploader til Swyx-server…"
+
+msgid "Profile picture updated"
+msgstr "Profilbillede opdateret"
+
+msgid "Upload failed: {error}"
+msgstr "Upload mislykkedes: {error}"
+
+msgid "Removing profile picture…"
+msgstr "Fjerner profilbillede…"
+
+msgid "Profile picture removed"
+msgstr "Profilbillede fjernet"
+
+msgid "Remove failed: {error}"
+msgstr "Fjernelse mislykkedes: {error}"
+
+msgid "Account & Server"
+msgstr "Konto og server"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "Standard SIP (FRITZ!Box, Sipgate, …)"
+
+msgid "Provider"
+msgstr "Udbyder"
+
+msgid "Server / Hostname"
+msgstr "Server / værtsnavn"
+
+msgid "SIP Port"
+msgstr "SIP-port"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "SIP-domæne / realm (valgfrit)"
+
+msgid "Username"
+msgstr "Brugernavn"
+
+msgid "Password"
+msgstr "Adgangskode"
+
+msgid "Audio"
+msgstr "Lyd"
+
+msgid "Headphones / Speakers"
+msgstr "Hovedtelefoner / højttalere"
+
+msgid "For calls"
+msgstr "Til opkald"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Ringtone"
+msgstr "Ringetone"
+
+msgid "For incoming calls"
+msgstr "Til indgående opkald"
+
+msgid "Test ringtone"
+msgstr "Afprøv ringetone"
+
+msgid "Search contacts"
+msgstr "Søg i kontakter"
+
+msgid "No Contacts"
+msgstr "Ingen kontakter"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "Kontakter vises her, når der er forbindelse til dit telefonsystem."
+
+msgid "Search call journal"
+msgstr "Søg i opkaldslog"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Missed"
+msgstr "Ubesvarede"
+
+msgid "Incoming"
+msgstr "Indgående"
+
+msgid "Outgoing"
+msgstr "Udgående"
+
+msgid "No Calls"
+msgstr "Ingen opkald"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "Indgående, udgående og ubesvarede opkald vises her."
+
+msgid "Swap"
+msgstr "Skift"
+
+msgid "Swap between active and held call"
+msgstr "Skift mellem aktivt og parkeret opkald"
+
+msgid "Merge"
+msgstr "Flet"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "Forbind begge opkald (varslet omstilling)"
+
+msgid "Mute"
+msgstr "Slå lyd fra"
+
+msgid "Hold"
+msgstr "Sæt på hold"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "Omstil (åbner kontakter eller træk linjen over på en kontakt)"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "Vis eller skjul tastatur (DTMF til talemenuer)"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "Tastatur (DTMF til talemenuer)"
+
+msgid "Hang Up"
+msgstr "Læg på"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "DTMF-tastatur (talemenu / IVR)"
+
+msgid "Ready for digits"
+msgstr "Klar til cifre"
+
+msgid "Clear digits"
+msgstr "Ryd cifre"
+
+msgid "Dial"
+msgstr "Ring op"
+
+msgid "Show or hide dialpad"
+msgstr "Vis eller skjul opkaldstastatur"
+
+msgid "Number or name"
+msgstr "Nummer eller navn"
+
+msgid "Enter number"
+msgstr "Indtast nummer"
+
+msgid "Delete digit (Backspace)"
+msgstr "Slet ciffer (Backspace)"
+
+msgid "Call {name}"
+msgstr "Ring til {name}"
+
+msgid "Instant Messaging"
+msgstr "Straksbeskeder"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"Send straksbeskeder via SIP MESSAGE (RFC 3428).\n"
+"Beskeder er midlertidige og slettes ved lukning."
+
+msgid "Message"
+msgstr "Besked"
+
+msgid "Press Enter to send"
+msgstr "Tryk på Enter for at sende"
+
+msgid "Send"
+msgstr "Send"
+
+msgid "GNOME Contacts"
+msgstr "GNOME Kontakter"
+
+msgid "Sync GNOME Contacts"
+msgstr "Synkroniser GNOME Kontakter"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "Medtag lokale adressebøger og GNOME-onlinekonti"
+
+msgid "Mon"
+msgstr "Man"
+
+msgid "Tue"
+msgstr "Tir"
+
+msgid "Wed"
+msgstr "Ons"
+
+msgid "Thu"
+msgstr "Tor"
+
+msgid "Fri"
+msgstr "Fre"
+
+msgid "Sat"
+msgstr "Lør"
+
+msgid "Sun"
+msgstr "Søn"
+
+msgid "Monday"
+msgstr "Mandag"
+
+msgid "Tuesday"
+msgstr "Tirsdag"
+
+msgid "Wednesday"
+msgstr "Onsdag"
+
+msgid "Thursday"
+msgstr "Torsdag"
+
+msgid "Friday"
+msgstr "Fredag"
+
+msgid "Saturday"
+msgstr "Lørdag"
+
+msgid "Sunday"
+msgstr "Søndag"
+
+msgid "Softphone (PC Audio)"
+msgstr "Softphone (PC-lyd)"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI (bordtelefon)"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "Telefoni: PC-lyd aktiv • Klik for CTI (bordtelefon)"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "Telefoni: CTI (bordtelefon) aktiv • Klik for PC-lyd"
+
+msgid "Mobile"
+msgstr "Mobil"
+
+msgid "Internal"
+msgstr "Internt"
+
+msgid "Landline"
+msgstr "Fastnet"
+
+msgid "External"
+msgstr "Eksternt"
+
+msgid "Extension {ext}"
+msgstr "Lokalnummer {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "Favorit (hurtigopkald)"
+
+msgid "Extension"
+msgstr "Lokalnummer"
+
+msgid "Direct"
+msgstr "Direkte"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "Træk linjen hertil eller højreklik for at omstille opkaldet"
+
+msgid "Open chat with {name}"
+msgstr "Åbn chat med {name}"
+
+msgid "Chat with {name}"
+msgstr "Chat med {name}"
+
+msgid "Call {name} ({number})"
+msgstr "Ring til {name} ({number})"
+
+msgid "Transfer Call"
+msgstr "Omstil opkald"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "Omstil aktivt eller ringende opkald direkte til {name} ({number})"
+
+msgid "Remove from favorites"
+msgstr "Fjern fra favoritter"
+
+msgid "Add to favorites"
+msgstr "Tilføj til favoritter"
+
+msgid "{name} removed from favorites"
+msgstr "{name} fjernet fra favoritter"
+
+msgid "{name} added to favorites"
+msgstr "{name} tilføjet til favoritter"
+
+msgid "Send instant message to {name}"
+msgstr "Send straksbesked til {name}"
+
+msgid "Copy number"
+msgstr "Kopiér nummer"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • Overtaget af: {who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • Besvaret af: {who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "Mål: {target} • Overtaget af {who}"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "Mål: {target} • Besvaret af {who}"
+
+msgid "Target: {target} • Not answered"
+msgstr "Mål: {target} • Ikke besvaret"
+
+msgid "Target: {target}"
+msgstr "Mål: {target}"
+
+msgid "Duration"
+msgstr "Varighed"
+
+msgid "Call back: {name}"
+msgstr "Ring tilbage: {name}"
+
+msgid "Call back {name}"
+msgstr "Ring tilbage til {name}"
+
+msgid "No Results"
+msgstr "Ingen resultater"
+
+msgid "No matching entries found in the call journal."
+msgstr "Ingen matchende poster fundet i opkaldsloggen."
+
+msgid "Digits: {digits}"
+msgstr "Cifre: {digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "Skift tilstedeværelsesstatus (klik for at vælge)"
+
+msgid "Call forwarding active"
+msgstr "Viderestilling aktiv"
+
+msgid "CALL FORWARDING"
+msgstr "VIDERESTILLING"
+
+msgid "Off (No Forwarding)"
+msgstr "Fra (ingen viderestilling)"
+
+msgid "Forward to:"
+msgstr "Viderestil til:"
+
+msgid "Phone number (Enter)"
+msgstr "Telefonnummer (Enter)"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "Status • Viderestilling aktiv til: {number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "Tilstedeværelsesstatus og viderestilling (klik for at ændre)"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "Linje 1 • CTI-tilstand klar • Bordtelefon tilsluttet"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "Linje 1 • Softphone klar • PC-lyd"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "Linje 1 • CTI-tilstand aktiv • Styrer bordtelefon"
+
+msgid "Remove from speed dial / favorites"
+msgstr "Fjern fra hurtigopkald / favoritter"
+
+msgid "Line 1 • HD"
+msgstr "Linje 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "Indtast et telefonnummer eller vælg en kontakt"
+
+msgid "Dialing unavailable while connecting"
+msgstr "Opkald er ikke tilgængeligt, mens der oprettes forbindelse"
+
+msgid "Call {number} (Enter)"
+msgstr "Ring til {number} (Enter)"
+
+msgid "Line 1"
+msgstr "Linje 1"
+
+msgid "Line 2"
+msgstr "Linje 2"
+
+msgid "Dismiss notification"
+msgstr "Luk notifikation"
+
+msgid "Presence status: {status}"
+msgstr "Tilstedeværelsesstatus: {status}"
+
+msgid "Unmute"
+msgstr "Slå lyd til"
+
+msgid "Microphone muted"
+msgstr "Mikrofon slået fra"
+
+msgid "Microphone active"
+msgstr "Mikrofon aktiv"
+
+msgid "Resume call"
+msgstr "Genoptag opkald"
+
+msgid "Call on hold"
+msgstr "Opkald på hold"
+
+msgid "Call resumed"
+msgstr "Opkald genoptaget"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "Træk linjen over på en kontakt eller højreklik → Omstil opkald"
+
+msgid "Call from {name} declined"
+msgstr "Opkald fra {name} afvist"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "Opretter forbindelse til telefoniserver… Vent et øjeblik."
+
+msgid "{count} new voicemail(s)"
+msgstr "{count} ny(e) talebesked(er)"
+
+msgid "{count} saved voicemail(s)"
+msgstr "{count} gemt(e) talebesked(er)"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "Beskeder gemt på din telefonsvarer:"
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "{new} ny(e) og {old} gemt(e) talebesked(er) på din telefonsvarer."
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "{count} gemt(e) talebesked(er) på din telefonsvarer."
+
+msgid "Call connected: {target}"
+msgstr "Opkald forbundet: {target}"
+
+msgid "Message from {name}"
+msgstr "Besked fra {name}"
+
+msgid "Call back caller"
+msgstr "Ring tilbage til opkalder"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "Opsæt din SIP- eller PBX-konto for at begynde at foretage opkald"
+
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "Forbliv tilgængelig for indgående opkald i baggrunden"
+
+msgid "Automatic"
+msgstr "Automatisk"
+
+msgid "Phone System"
+msgstr "Telefonsystem"
+
+msgid "Advanced"
+msgstr "Avanceret"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "Telefonsystem, SIP-port og domæne"
+
+msgid "System Default"
+msgstr "Systemstandard"
+
+msgid "Please enter server and username in Preferences."
+msgstr "Indtast venligst server og brugernavn i Indstillinger."
+
+msgid "Connecting to {server}…"
+msgstr "Opretter forbindelse til {server}…"
+
+msgid "Connection error: {error}"
+msgstr "Forbindelsesfejl: {error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"Ingen hurtigopkald endnu.\n"
+"Tilføj kontakter via ★ i Kontakter eller Opkaldslog."
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "Omstil aktuelt eller ringende opkald direkte til {name} ({number})"
+
+msgid "Contact not found or invalid phone number"
+msgstr "Kontakt ikke fundet eller ugyldigt telefonnummer"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "Lydstyrke linje 1: {percent}% • Træk for at justere"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "Lydstyrke linje 2: {percent}% • Træk for at justere"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "Linje 2 • Klik for at skifte • Træk over på en kontakt for at omstille"
+
+msgid "Free"
+msgstr "Ledig"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "Træk linjen over på en kollega eller kontakt for at omstille"
+
+msgid "Run in Background"
+msgstr "Kør i baggrunden"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "Hold Deskphone aktiv for indgående opkald, når vinduet lukkes"
+
+msgid "Audio device: {device}"
+msgstr "Lydenhed: {device}"
+
+msgid "Pick up colleague's call"
+msgstr "Overtag kollegas opkald"
+
+msgid "Pickup {name}"
+msgstr "Overtag {name}"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "Parkeret linje 2 omstillet til {name}"
+
+msgid "Transfer failed: {error}"
+msgstr "Omstilling mislykkedes: {error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "Indgående opkald omdirigeret til {name}"
+
+msgid "Call transferred to {name}"
+msgstr "Opkald omstillet til {name}"
+
+msgid "No active call to transfer to {name}"
+msgstr "Intet aktivt opkald at omstille til {name}"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "Opkald flettet: {first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "Fletning mislykkedes: {error}"
+
+msgid "Dialing…"
+msgstr "Ringer op…"
+
+msgid "Ready for incoming calls"
+msgstr "Klar til indgående opkald"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "Til {name} ({target}) • Banke på"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "Til {name} ({target}){suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "Opkald til {name} ({target})"
+
+msgid "From: {name} ({number})"
+msgstr "Fra: {name} ({number})"
+
+msgid "From: {name}"
+msgstr "Fra: {name}"
+
+msgid "Group {target}"
+msgstr "Gruppe {target}"
+
+msgid "Group Call"
+msgstr "Gruppeopkald"
+
+msgid "For {target}{suffix}"
+msgstr "Til {target}{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "Gruppeopkald {group} ({target}): {caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "Gruppeopkald ({target}): {caller}"
+
+msgid "Group Call: {caller}"
+msgstr "Gruppeopkald: {caller}"
+
+msgid "Number: {number}"
+msgstr "Nummer: {number}"
+
+msgid "Remote party hung up"
+msgstr "Modparten lagde på"
+
+msgid "Held call ({name}) ended"
+msgstr "Parkeret opkald ({name}) afsluttet"
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid "Ready"
+msgstr "Klar"
+
+msgid "On Hold"
+msgstr "På hold"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • Linje 1 • Forbundet"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • Linje 1 • HD Voice"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • Linje 1 • Ringer…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • Linje 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "Forbundet ({account})"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "Nummer: {number} • Linje 1 på hold"
+
+msgid "Ringing on {extension}{department}"
+msgstr "Ringer på {extension}{department}"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "Ringer! Klik for at overtage • Træk en linje hertil eller højreklik for at omstille"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "Klik for at ringe • Træk en linje hertil eller højreklik for at omstille"
+
+msgid "Number"
+msgstr "Nummer"
+
+msgid "Answer call"
+msgstr "Besvar opkald"
+
+msgid "Reject call"
+msgstr "Afvis opkald"
+
+msgid "Hide banner"
+msgstr "Skjul banner"
+
+msgid "Hold / Swap"
+msgstr "Hold / Skift"
+
+msgid "On hold: {name} ({number})"
+msgstr "På hold: {name} ({number})"
+
+msgid "On hold"
+msgstr "På hold"
+
+msgid "Answer failed: {error}"
+msgstr "Besvarelse mislykkedes: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds}s)"
+
+msgid "Unknown Caller"
+msgstr "Ukendt opkalder"
+
+msgid "Call waiting"
+msgstr "Banke på"
+
+msgid "Incoming call"
+msgstr "Indgående opkald"
+
+msgid "Call waiting: {caller}"
+msgstr "Banke på: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "Indgående opkald: {caller}"
+
+msgid "Answer"
+msgstr "Besvar"
+
+msgid "Reject"
+msgstr "Afvis"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "Opkald fra {caller} blev besvaret et andet sted"
+
+msgid "Missed call from {caller}"
+msgstr "Ubesvaret opkald fra {caller}"

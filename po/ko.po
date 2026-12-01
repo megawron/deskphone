@@ -1,0 +1,865 @@
+# Korean translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Available"
+msgstr "통화 가능"
+
+msgid "In a Call"
+msgstr "통화 중"
+
+msgid "Away"
+msgstr "자리 비움"
+
+msgid "Offline"
+msgstr "오프라인"
+
+msgid "Ringing"
+msgstr "벨 울림"
+
+msgid "Do Not Disturb"
+msgstr "방해 금지"
+
+msgid "Incoming call: {info}"
+msgstr "수신 전화: {info}"
+
+msgid "Incoming call…"
+msgstr "전화 오는 중…"
+
+msgid "In call: {info}"
+msgstr "통화 중: {info}"
+
+msgid "Status: {status}"
+msgstr "상태: {status}"
+
+msgid "Unknown"
+msgstr "알 수 없음"
+
+msgid "Answer call ({caller})"
+msgstr "전화 받기 ({caller})"
+
+msgid "Decline call"
+msgstr "전화 거절"
+
+msgid "Active call: {call}"
+msgstr "현재 통화: {call}"
+
+msgid "End call"
+msgstr "통화 종료"
+
+msgid "Show Deskphone"
+msgstr "Deskphone 표시"
+
+msgid "Quit"
+msgstr "끝내기"
+
+msgid "Call Journal"
+msgstr "통화 기록"
+
+msgid "Call journal & missed calls"
+msgstr "통화 기록 및 부재중 전화"
+
+msgid "Contacts"
+msgstr "연락처"
+
+msgid "Contacts & colleagues directory"
+msgstr "연락처 및 사내 동료 주소록"
+
+msgid "Voicemail"
+msgstr "음성 사서함"
+
+msgid "Voicemail messages"
+msgstr "음성 사서함 메시지"
+
+msgid "Speed Dial"
+msgstr "단축 다이얼"
+
+msgid "Show or hide speed dial"
+msgstr "단축 다이얼 표시 또는 숨기기"
+
+msgid "Active Call"
+msgstr "현재 통화"
+
+msgid "Keypad"
+msgstr "키패드"
+
+msgid "Search"
+msgstr "검색"
+
+msgid "Search (Ctrl+F)"
+msgstr "검색 (Ctrl+F)"
+
+msgid "Connecting to phone server…"
+msgstr "전화 서버에 연결 중…"
+
+msgid "Connecting to phone system…"
+msgstr "전화 시스템에 연결 중…"
+
+msgid "Read-only"
+msgstr "읽기 전용"
+
+msgid "Preferences"
+msgstr "기본 설정"
+
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgid "About Deskphone"
+msgstr "Deskphone 정보"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "General"
+msgstr "일반"
+
+msgid "Open Preferences"
+msgstr "기본 설정 열기"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "키보드 바로 가기 표시"
+
+msgid "Telephony"
+msgstr "전화"
+
+msgid "Dial number directly (in dial field)"
+msgstr "번호 바로 걸기 (다이얼 입력란에서)"
+
+msgid "Close search"
+msgstr "검색 닫기"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "GNOME용 현대적 네이티브 SIP 및 PBX 소프트폰"
+
+msgid "No New Voicemails"
+msgstr "새 음성 메시지 없음"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "음성 사서함이 현재 비어 있습니다."
+
+msgid "Call voicemail to listen to messages"
+msgstr "음성 사서함에 전화하여 메시지 듣기"
+
+msgid "Call Voicemail"
+msgstr "음성 사서함 연결"
+
+msgid "Profile"
+msgstr "프로필"
+
+msgid "Profile Picture"
+msgstr "프로필 사진"
+
+msgid "Stored on Swyx server"
+msgstr "Swyx 서버에 저장됨"
+
+msgid "No profile picture set"
+msgstr "설정된 프로필 사진 없음"
+
+msgid "Change…"
+msgstr "변경…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "새 프로필 사진 선택 (JPEG, PNG 또는 WebP)"
+
+msgid "Remove profile picture"
+msgstr "프로필 사진 제거"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "이미지 (PNG, JPEG, WebP, BMP)"
+
+msgid "Choose Profile Picture"
+msgstr "프로필 사진 선택"
+
+msgid "Could not process image: {error}"
+msgstr "이미지를 처리할 수 없습니다: {error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "Swyx 서버에 업로드 중…"
+
+msgid "Profile picture updated"
+msgstr "프로필 사진이 업데이트되었습니다"
+
+msgid "Upload failed: {error}"
+msgstr "업로드 실패: {error}"
+
+msgid "Removing profile picture…"
+msgstr "프로필 사진 제거 중…"
+
+msgid "Profile picture removed"
+msgstr "프로필 사진이 제거되었습니다"
+
+msgid "Remove failed: {error}"
+msgstr "제거 실패: {error}"
+
+msgid "Account & Server"
+msgstr "계정 및 서버"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "표준 SIP (FRITZ!Box, Sipgate 등)"
+
+msgid "Provider"
+msgstr "서비스 제공자"
+
+msgid "Server / Hostname"
+msgstr "서버 / 호스트 이름"
+
+msgid "SIP Port"
+msgstr "SIP 포트"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "SIP 도메인 / 영역 (선택 사항)"
+
+msgid "Username"
+msgstr "사용자 이름"
+
+msgid "Password"
+msgstr "비밀번호"
+
+msgid "Audio"
+msgstr "오디오"
+
+msgid "Headphones / Speakers"
+msgstr "헤드폰 / 스피커"
+
+msgid "For calls"
+msgstr "통화용"
+
+msgid "Microphone"
+msgstr "마이크"
+
+msgid "Ringtone"
+msgstr "벨소리"
+
+msgid "For incoming calls"
+msgstr "수신 전화용"
+
+msgid "Test ringtone"
+msgstr "벨소리 테스트"
+
+msgid "Search contacts"
+msgstr "연락처 검색"
+
+msgid "No Contacts"
+msgstr "연락처 없음"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "전화 시스템에 연결되면 연락처가 여기에 표시됩니다."
+
+msgid "Search call journal"
+msgstr "통화 기록 검색"
+
+msgid "All"
+msgstr "전체"
+
+msgid "Missed"
+msgstr "부재중"
+
+msgid "Incoming"
+msgstr "수신"
+
+msgid "Outgoing"
+msgstr "발신"
+
+msgid "No Calls"
+msgstr "통화 기록 없음"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "수신, 발신 및 부재중 전화가 여기에 표시됩니다."
+
+msgid "Swap"
+msgstr "바꾸기"
+
+msgid "Swap between active and held call"
+msgstr "현재 통화와 보류 중인 통화 간 전환"
+
+msgid "Merge"
+msgstr "병합"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "두 통화 연결 (확인 후 호전환)"
+
+msgid "Mute"
+msgstr "음소거"
+
+msgid "Hold"
+msgstr "보류"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "호전환 (연락처를 열거나 회선을 연락처로 끌어다 놓기)"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "키패드 표시 또는 숨기기 (음성 안내용 DTMF)"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "키패드 (음성 안내용 DTMF)"
+
+msgid "Hang Up"
+msgstr "끊기"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "DTMF 키패드 (음성 안내 / IVR)"
+
+msgid "Ready for digits"
+msgstr "숫자 입력 대기 중"
+
+msgid "Clear digits"
+msgstr "입력 지우기"
+
+msgid "Dial"
+msgstr "전화 걸기"
+
+msgid "Show or hide dialpad"
+msgstr "다이얼패드 표시 또는 숨기기"
+
+msgid "Number or name"
+msgstr "번호 또는 이름"
+
+msgid "Enter number"
+msgstr "번호 입력"
+
+msgid "Delete digit (Backspace)"
+msgstr "숫자 삭제 (Backspace)"
+
+msgid "Call {name}"
+msgstr "{name}에게 전화 걸기"
+
+msgid "Instant Messaging"
+msgstr "인스턴트 메시지"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"SIP MESSAGE (RFC 3428)를 통해 인스턴트 메시지를 보냅니다.\n"
+"메시지는 임시로 유지되며 창을 닫으면 삭제됩니다."
+
+msgid "Message"
+msgstr "메시지"
+
+msgid "Press Enter to send"
+msgstr "보내려면 Enter 키를 누르세요"
+
+msgid "Send"
+msgstr "보내기"
+
+msgid "GNOME Contacts"
+msgstr "GNOME 연락처"
+
+msgid "Sync GNOME Contacts"
+msgstr "GNOME 연락처 동기화"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "로컬 주소록 및 GNOME 온라인 계정 포함"
+
+msgid "Mon"
+msgstr "월"
+
+msgid "Tue"
+msgstr "화"
+
+msgid "Wed"
+msgstr "수"
+
+msgid "Thu"
+msgstr "목"
+
+msgid "Fri"
+msgstr "금"
+
+msgid "Sat"
+msgstr "토"
+
+msgid "Sun"
+msgstr "일"
+
+msgid "Monday"
+msgstr "월요일"
+
+msgid "Tuesday"
+msgstr "화요일"
+
+msgid "Wednesday"
+msgstr "수요일"
+
+msgid "Thursday"
+msgstr "목요일"
+
+msgid "Friday"
+msgstr "금요일"
+
+msgid "Saturday"
+msgstr "토요일"
+
+msgid "Sunday"
+msgstr "일요일"
+
+msgid "Softphone (PC Audio)"
+msgstr "소프트폰 (PC 오디오)"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI (탁상 전화기)"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "전화 모드: PC 오디오 활성 • CTI (탁상 전화기)로 전환하려면 클릭"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "전화 모드: CTI (탁상 전화기) 활성 • PC 오디오로 전환하려면 클릭"
+
+msgid "Mobile"
+msgstr "휴대전화"
+
+msgid "Internal"
+msgstr "내선"
+
+msgid "Landline"
+msgstr "유선 전화"
+
+msgid "External"
+msgstr "외부"
+
+msgid "Extension {ext}"
+msgstr "내선 {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "즐겨찾기 (단축 다이얼)"
+
+msgid "Extension"
+msgstr "내선"
+
+msgid "Direct"
+msgstr "직통"
+
+msgid "Status"
+msgstr "상태"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "회선을 여기로 끌어다 놓거나 오른쪽 클릭하여 호전환"
+
+msgid "Open chat with {name}"
+msgstr "{name}와(과)의 채팅 열기"
+
+msgid "Chat with {name}"
+msgstr "{name}와(과) 채팅"
+
+msgid "Call {name} ({number})"
+msgstr "{name} ({number})에게 전화 걸기"
+
+msgid "Transfer Call"
+msgstr "호전환"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "진행 중이거나 울리는 통화를 {name} ({number})에게 바로 호전환"
+
+msgid "Remove from favorites"
+msgstr "즐겨찾기에서 제거"
+
+msgid "Add to favorites"
+msgstr "즐겨찾기에 추가"
+
+msgid "{name} removed from favorites"
+msgstr "{name}을(를) 즐겨찾기에서 제거했습니다"
+
+msgid "{name} added to favorites"
+msgstr "{name}을(를) 즐겨찾기에 추가했습니다"
+
+msgid "Send instant message to {name}"
+msgstr "{name}에게 인스턴트 메시지 보내기"
+
+msgid "Copy number"
+msgstr "번호 복사"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • 당겨받기: {who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • 응답자: {who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "대상: {target} • {who} 당겨받음"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "대상: {target} • {who} 응답함"
+
+msgid "Target: {target} • Not answered"
+msgstr "대상: {target} • 응답 없음"
+
+msgid "Target: {target}"
+msgstr "대상: {target}"
+
+msgid "Duration"
+msgstr "통화 시간"
+
+msgid "Call back: {name}"
+msgstr "다시 걸기: {name}"
+
+msgid "Call back {name}"
+msgstr "{name}에게 다시 걸기"
+
+msgid "No Results"
+msgstr "검색 결과 없음"
+
+msgid "No matching entries found in the call journal."
+msgstr "통화 기록에서 일치하는 항목을 찾을 수 없습니다."
+
+msgid "Digits: {digits}"
+msgstr "입력 번호: {digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "대화 상태 변경 (클릭하여 선택)"
+
+msgid "Call forwarding active"
+msgstr "착신 전환 활성"
+
+msgid "CALL FORWARDING"
+msgstr "착신 전환"
+
+msgid "Off (No Forwarding)"
+msgstr "꺼짐 (착신 전환 안 함)"
+
+msgid "Forward to:"
+msgstr "전환 대상:"
+
+msgid "Phone number (Enter)"
+msgstr "전화번호 (Enter)"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "상태 • 착신 전환 대상: {number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "대화 상태 및 착신 전환 (클릭하여 변경)"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "회선 1 • CTI 모드 준비됨 • 탁상 전화기 연결됨"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "회선 1 • 소프트폰 준비됨 • PC 오디오"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "회선 1 • CTI 모드 활성 • 탁상 전화기 제어 중"
+
+msgid "Remove from speed dial / favorites"
+msgstr "단축 다이얼 / 즐겨찾기에서 제거"
+
+msgid "Line 1 • HD"
+msgstr "회선 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "전화번호를 입력하거나 연락처를 선택하세요"
+
+msgid "Dialing unavailable while connecting"
+msgstr "연결하는 동안에는 전화를 걸 수 없습니다"
+
+msgid "Call {number} (Enter)"
+msgstr "{number}에 전화 걸기 (Enter)"
+
+msgid "Line 1"
+msgstr "회선 1"
+
+msgid "Line 2"
+msgstr "회선 2"
+
+msgid "Dismiss notification"
+msgstr "알림 닫기"
+
+msgid "Presence status: {status}"
+msgstr "대화 상태: {status}"
+
+msgid "Unmute"
+msgstr "음소거 해제"
+
+msgid "Microphone muted"
+msgstr "마이크 음소거됨"
+
+msgid "Microphone active"
+msgstr "마이크 활성"
+
+msgid "Resume call"
+msgstr "통화 재개"
+
+msgid "Call on hold"
+msgstr "통화 보류 중"
+
+msgid "Call resumed"
+msgstr "통화 재개됨"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "회선을 연락처로 끌어다 놓거나 오른쪽 클릭 → 호전환"
+
+msgid "Call from {name} declined"
+msgstr "{name}의 전화를 거절했습니다"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "전화 서버에 연결 중입니다… 잠시만 기다려 주세요."
+
+msgid "{count} new voicemail(s)"
+msgstr "새 음성 메시지 {count}개"
+
+msgid "{count} saved voicemail(s)"
+msgstr "저장된 음성 메시지 {count}개"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "음성 사서함에 저장된 메시지:"
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "사서함에 새 음성 메시지 {new}개와 저장된 메시지 {old}개가 있습니다."
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "사서함에 저장된 음성 메시지가 {count}개 있습니다."
+
+msgid "Call connected: {target}"
+msgstr "통화 연결됨: {target}"
+
+msgid "Message from {name}"
+msgstr "{name}의 메시지"
+
+msgid "Call back caller"
+msgstr "발신자에게 다시 걸기"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "전화를 시작하려면 SIP 또는 PBX 계정을 설정하세요"
+
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "백그라운드에서 수신 전화를 받을 수 있도록 유지"
+
+msgid "Automatic"
+msgstr "자동"
+
+msgid "Phone System"
+msgstr "전화 시스템"
+
+msgid "Advanced"
+msgstr "고급"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "전화 시스템, SIP 포트 및 도메인"
+
+msgid "System Default"
+msgstr "시스템 기본값"
+
+msgid "Please enter server and username in Preferences."
+msgstr "기본 설정에서 서버와 사용자 이름을 입력하세요."
+
+msgid "Connecting to {server}…"
+msgstr "{server}에 연결 중…"
+
+msgid "Connection error: {error}"
+msgstr "연결 오류: {error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"등록된 단축 다이얼이 없습니다.\n"
+"연락처 또는 통화 기록에서 ★ 아이콘을 눌러 추가하세요."
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "현재 통화 중이거나 울리는 전화를 {name} ({number})에게 바로 호전환"
+
+msgid "Contact not found or invalid phone number"
+msgstr "연락처를 찾을 수 없거나 잘못된 전화번호입니다"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "회선 1 음량: {percent}% • 끌어서 조절"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "회선 2 음량: {percent}% • 끌어서 조절"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "회선 2 • 클릭하여 통화 바꾸기 • 연락처로 끌어다 놓아 호전환"
+
+msgid "Free"
+msgstr "대기"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "회선을 동료나 연락처로 끌어다 놓아 호전환"
+
+msgid "Run in Background"
+msgstr "백그라운드에서 실행"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "창을 닫아도 수신 전화를 받을 수 있도록 Deskphone을 계속 실행"
+
+msgid "Audio device: {device}"
+msgstr "오디오 장치: {device}"
+
+msgid "Pick up colleague's call"
+msgstr "동료 전화 당겨받기"
+
+msgid "Pickup {name}"
+msgstr "{name} 당겨받기"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "보류 중인 회선 2를 {name}에게 호전환했습니다"
+
+msgid "Transfer failed: {error}"
+msgstr "호전환 실패: {error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "수신 전화를 {name}에게 돌려주었습니다"
+
+msgid "Call transferred to {name}"
+msgstr "통화를 {name}에게 호전환했습니다"
+
+msgid "No active call to transfer to {name}"
+msgstr "{name}에게 호전환할 현재 통화가 없습니다"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "통화 병합됨: {first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "통화 병합 실패: {error}"
+
+msgid "Dialing…"
+msgstr "거는 중…"
+
+msgid "Ready for incoming calls"
+msgstr "수신 전화 대기 중"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "{name} ({target}) 수신 • 통화 대기"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "{name} ({target}) 수신{suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "{name} ({target}) 앞으로 온 전화"
+
+msgid "From: {name} ({number})"
+msgstr "발신자: {name} ({number})"
+
+msgid "From: {name}"
+msgstr "발신자: {name}"
+
+msgid "Group {target}"
+msgstr "그룹 {target}"
+
+msgid "Group Call"
+msgstr "그룹 통화"
+
+msgid "For {target}{suffix}"
+msgstr "{target} 수신{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "그룹 통화 {group} ({target}): {caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "그룹 통화 ({target}): {caller}"
+
+msgid "Group Call: {caller}"
+msgstr "그룹 통화: {caller}"
+
+msgid "Number: {number}"
+msgstr "번호: {number}"
+
+msgid "Remote party hung up"
+msgstr "상대방이 전화를 끊었습니다"
+
+msgid "Held call ({name}) ended"
+msgstr "보류 중인 통화({name})가 종료되었습니다"
+
+msgid "Active"
+msgstr "활성"
+
+msgid "Ready"
+msgstr "준비됨"
+
+msgid "On Hold"
+msgstr "보류 중"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • 회선 1 • 연결됨"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • 회선 1 • HD Voice"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • 회선 1 • 신호 가는 중…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • 회선 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "연결됨 ({account})"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "번호: {number} • 회선 1 보류 중"
+
+msgid "Ringing on {extension}{department}"
+msgstr "{extension}{department}에서 벨 울림"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "벨 울리는 중! 클릭하여 당겨받기 • 회선을 여기로 끌어다 놓거나 오른쪽 클릭하여 호전환"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "클릭하여 전화 걸기 • 회선을 여기로 끌어다 놓거나 오른쪽 클릭하여 호전환"
+
+msgid "Number"
+msgstr "번호"
+
+msgid "Answer call"
+msgstr "전화 받기"
+
+msgid "Reject call"
+msgstr "전화 거절"
+
+msgid "Hide banner"
+msgstr "배너 숨기기"
+
+msgid "Hold / Swap"
+msgstr "보류 / 바꾸기"
+
+msgid "On hold: {name} ({number})"
+msgstr "보류 중: {name} ({number})"
+
+msgid "On hold"
+msgstr "보류 중"
+
+msgid "Answer failed: {error}"
+msgstr "전화 받기 실패: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds}초)"
+
+msgid "Unknown Caller"
+msgstr "알 수 없는 발신자"
+
+msgid "Call waiting"
+msgstr "통화 대기"
+
+msgid "Incoming call"
+msgstr "수신 전화"
+
+msgid "Call waiting: {caller}"
+msgstr "통화 대기: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "수신 전화: {caller}"
+
+msgid "Answer"
+msgstr "받기"
+
+msgid "Reject"
+msgstr "거절"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "{caller}의 전화를 다른 곳에서 받았습니다"
+
+msgid "Missed call from {caller}"
+msgstr "{caller}의 부재중 전화"

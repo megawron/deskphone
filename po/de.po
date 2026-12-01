@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: deskphone 0.1.0\n"
+"Project-Id-Version: deskphone 1.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
 "POT-Creation-Date: 2026-11-24 09:40+0100\n"
 "PO-Revision-Date: 2026-11-24 09:45+0100\n"
@@ -809,3 +809,58 @@ msgstr "Klingelt! Klicken zum Heranholen • Leitung hierher ziehen / Rechtsklic
 
 msgid "Click to call • Drag a line here or right-click to transfer"
 msgstr "Klick: Anrufen • Leitung hierher ziehen oder Rechtsklick: Telefonat abgeben"
+
+msgid "Number"
+msgstr "Nummer"
+
+msgid "Answer call"
+msgstr "Anruf annehmen"
+
+msgid "Reject call"
+msgstr "Anruf ablehnen"
+
+msgid "Hide banner"
+msgstr "Banner ausblenden"
+
+msgid "Hold / Swap"
+msgstr "Makeln / Halten"
+
+msgid "On hold: {name} ({number})"
+msgstr "Halten: {name} ({number})"
+
+msgid "On hold"
+msgstr "In Warteschleife"
+
+msgid "Answer failed: {error}"
+msgstr "Annehmen fehlgeschlagen: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds} Sek.)"
+
+msgid "Unknown Caller"
+msgstr "Unbekannter Anrufer"
+
+msgid "Call waiting"
+msgstr "Anklopfen"
+
+msgid "Incoming call"
+msgstr "Eingehender Anruf"
+
+msgid "Call waiting: {caller}"
+msgstr "Anklopfen: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "Eingehender Anruf: {caller}"
+
+msgid "Answer"
+msgstr "Annehmen"
+
+msgid "Reject"
+msgstr "Ablehnen"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "Anruf von {caller} wurde anderweitig angenommen"
+
+msgid "Missed call from {caller}"
+msgstr "Verpasster Anruf von {caller}"
+

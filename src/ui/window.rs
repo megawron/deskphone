@@ -468,14 +468,14 @@ impl MainWindow {
         let answer_btn = gtk::Button::builder()
             .icon_name("call-start-symbolic")
             .css_classes(["circular", "call-banner-answer"])
-            .tooltip_text("Anruf annehmen")
+            .tooltip_text(crate::i18n::tr("Answer call"))
             .build();
         banner_actions.append(&answer_btn);
 
         let reject_btn = gtk::Button::builder()
             .icon_name("call-stop-symbolic")
             .css_classes(["circular", "call-banner-reject"])
-            .tooltip_text("Anruf ablehnen")
+            .tooltip_text(crate::i18n::tr("Reject call"))
             .build();
         banner_actions.append(&reject_btn);
 
@@ -484,7 +484,7 @@ impl MainWindow {
         close_btn.add_css_class("flat");
         close_btn.add_css_class("circular");
         close_btn.add_css_class("call-banner-close");
-        close_btn.set_tooltip_text(Some("Banner ausblenden"));
+        close_btn.set_tooltip_text(Some(&crate::i18n::tr("Hide banner")));
         close_btn.connect_clicked(move |_| {
             cb_close.set_visible(false);
         });
@@ -1250,7 +1250,7 @@ impl MainWindow {
                 // Reset hold & mute buttons for newly active line
                 i_hold_btn_swap.remove_css_class("suggested-action");
                 i_hold_btn_swap.set_icon_name("media-playback-pause-symbolic");
-                i_hold_btn_swap.set_tooltip_text(Some("Makeln / Halten"));
+                i_hold_btn_swap.set_tooltip_text(Some(&crate::i18n::tr("Hold / Swap")));
                 s_b1_swap.set_text(&crate::i18n::tr("Active"));
                 s_b1_swap.remove_css_class("warning");
                 s_b1_swap.remove_css_class("dim-label");
@@ -1269,9 +1269,9 @@ impl MainWindow {
                     cur_hld.duration_secs / 60,
                     cur_hld.duration_secs % 60
                 ));
-                s_held_lbl.set_text(&format!("Halten: {} ({})", cur_act.caller_name, cur_act.extension));
+                s_held_lbl.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &cur_act.caller_name), ("number", &cur_act.extension)]));
                 s_held_box.set_visible(true);
-                s_b2_swap.set_text("Halten");
+                s_b2_swap.set_text(&crate::i18n::tr("On Hold"));
                 s_i2_swap.set_icon_name(Some("audio-volume-high-symbolic"));
                 s_vol1_swap.set_visible(true);
                 s_vol2_swap.set_visible(true);
@@ -1285,9 +1285,10 @@ impl MainWindow {
                     cur_hld.duration_secs % 60
                 ));
                 i_held_lbl.set_text(&format!(
-                    "{} ({}) • In Warteschleife {:02}:{:02}",
+                    "{} ({}) • {} {:02}:{:02}",
                     cur_act.caller_name,
                     cur_act.extension,
+                    crate::i18n::tr("On hold"),
                     cur_act.duration_secs / 60,
                     cur_act.duration_secs % 60
                 ));
@@ -1563,7 +1564,7 @@ impl MainWindow {
                         h_btn_icon.add_css_class("suggested-action");
                         h_btn_icon.set_icon_name("media-playback-start-symbolic");
                         h_btn_icon.set_tooltip_text(Some(&crate::i18n::tr("Resume call")));
-                        s_b1_hold.set_text("Halten");
+                        s_b1_hold.set_text(&crate::i18n::tr("On Hold"));
                         s_b1_hold.remove_css_class("success");
                         s_b1_hold.add_css_class("warning");
                         let t = adw::Toast::new(&crate::i18n::tr("Call on hold"));
@@ -1957,15 +1958,16 @@ impl MainWindow {
                         extension: prev.extension.clone(),
                         duration_secs: prev.duration_secs,
                     });
-                    s_held_lbl_ans.set_text(&format!("Halten: {} ({})", prev.caller_name, prev.extension));
+                    s_held_lbl_ans.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
                     s_held_box_ans.set_visible(true);
-                    s_b2_ans.set_text("Halten");
+                    s_b2_ans.set_text(&crate::i18n::tr("On Hold"));
                     s_i2_ans.set_icon_name(Some("audio-volume-high-symbolic"));
                     s_vol2_ans.set_visible(true);
                     i_held_lbl_ans.set_text(&format!(
-                        "{} ({}) • In Warteschleife {:02}:{:02}",
+                        "{} ({}) • {} {:02}:{:02}",
                         prev.caller_name,
                         prev.extension,
+                        crate::i18n::tr("On hold"),
                         prev.duration_secs / 60,
                         prev.duration_secs % 60
                     ));
@@ -2021,7 +2023,8 @@ impl MainWindow {
                     }
                     eb.set_mute(false).await;
                     if let Err(e) = eb.answer(&cid).await {
-                        let t = adw::Toast::new(&format!("Annehmen fehlgeschlagen: {}", e));
+                        let err_str = e.to_string();
+                        let t = adw::Toast::new(&crate::i18n::trf("Answer failed: {error}", &[("error", &err_str)]));
                         t.set_timeout(3);
                         toast_o.add_toast(t);
                         hang_fail();
@@ -2193,18 +2196,19 @@ impl MainWindow {
                         extension: prev.extension.clone(),
                         duration_secs: prev.duration_secs,
                     });
-                    s_held_lbl_trig.set_text(&format!("Halten: {} ({})", prev.caller_name, prev.extension));
+                    s_held_lbl_trig.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
                     s_held_box_trig.set_visible(true);
 
                     // Previous call moves to Leitung 2 (on hold)
-                    s_b2_trig.set_text("Halten");
+                    s_b2_trig.set_text(&crate::i18n::tr("On Hold"));
                     s_i2_trig.set_icon_name(Some("audio-volume-high-symbolic"));
                     s_vol2_trig.set_visible(true);
 
                     i_held_lbl_trig.set_text(&format!(
-                        "{} ({}) • In Warteschleife {:02}:{:02}",
+                        "{} ({}) • {} {:02}:{:02}",
                         prev.caller_name,
                         prev.extension,
+                        crate::i18n::tr("On hold"),
                         prev.duration_secs / 60,
                         prev.duration_secs % 60
                     ));
@@ -2643,9 +2647,10 @@ impl MainWindow {
                 if let Some(held) = hld.as_mut() {
                     held.duration_secs += 1;
                     held_lbl_i_tick.set_text(&format!(
-                        "{} ({}) • In Warteschleife {:02}:{:02}",
+                        "{} ({}) • {} {:02}:{:02}",
                         held.caller_name,
                         held.extension,
+                        crate::i18n::tr("On hold"),
                         held.duration_secs / 60,
                         held.duration_secs % 60
                     ));
@@ -3029,9 +3034,13 @@ impl MainWindow {
                                         )
                                     })
                                     .unwrap_or_else(|_| msg.timestamp.clone());
-                                let sub = format!(
-                                    "{} • {} ({} Sek.)",
-                                    msg.caller_number, formatted_ts, msg.duration_seconds
+                                let sub = crate::i18n::trf(
+                                    "{number} • {time} ({seconds}s)",
+                                    &[
+                                        ("number", &msg.caller_number),
+                                        ("time", &formatted_ts),
+                                        ("seconds", &msg.duration_seconds.to_string()),
+                                    ],
                                 );
                                 let row = adw::ActionRow::builder()
                                     .title(&caller)
@@ -3620,7 +3629,7 @@ impl MainWindow {
                             if !caller_number.is_empty() {
                                 caller_number.clone()
                             } else {
-                                "Unbekannter Anrufer".into()
+                                crate::i18n::tr("Unknown Caller")
                             }
                         });
 
@@ -3740,21 +3749,21 @@ impl MainWindow {
                             (title, body)
                         } else {
                             let detail_txt = if in_active_call {
-                                format!("Anklopfen{}", num_suffix)
+                                format!("{}{}", crate::i18n::tr("Call waiting"), num_suffix)
                             } else {
-                                format!("Eingehender Anruf{}", num_suffix)
+                                format!("{}{}", crate::i18n::tr("Incoming call"), num_suffix)
                             };
                             b_details_eng.set_text(&detail_txt);
 
                             let title = if in_active_call {
-                                format!("Anklopfen: {}", display_name)
+                                crate::i18n::trf("Call waiting: {caller}", &[("caller", &display_name)])
                             } else {
-                                format!("Eingehender Anruf: {}", display_name)
+                                crate::i18n::trf("Incoming call: {caller}", &[("caller", &display_name)])
                             };
                             let body = if in_active_call {
                                 crate::i18n::trf("Number: {number} • Line 1 on hold", &[("number", &caller_number)])
                             } else {
-                                format!("Rufnummer: {}", caller_number)
+                                crate::i18n::trf("Number: {number}", &[("number", &caller_number)])
                             };
                             (title, body)
                         };
@@ -3779,8 +3788,8 @@ impl MainWindow {
                         notif.set_priority(gtk::gio::NotificationPriority::Urgent);
                         notif.set_icon(&gtk::gio::ThemedIcon::new("call-start-symbolic"));
                         notif.set_default_action("app.show-window");
-                        notif.add_button("Annehmen", "app.answer-incoming-call");
-                        notif.add_button("Ablehnen", "app.reject-incoming-call");
+                        notif.add_button(&crate::i18n::tr("Answer"), "app.answer-incoming-call");
+                        notif.add_button(&crate::i18n::tr("Reject"), "app.reject-incoming-call");
                         app_eng.send_notification(Some("incoming-call"), &notif);
 
                         if let Some(ref h) = *tray_h_eng.borrow() {
@@ -3892,9 +3901,9 @@ impl MainWindow {
                             let missed_name = in_name_eng.borrow().clone();
                             if is_ringing_call && !missed_name.is_empty() {
                                 let text = if reason == "Answered elsewhere" {
-                                    format!("Anruf von {} wurde anderweitig angenommen", missed_name)
+                                    crate::i18n::trf("Call from {caller} was answered elsewhere", &[("caller", &missed_name)])
                                 } else {
-                                    format!("Verpasster Anruf von {}", missed_name)
+                                    crate::i18n::trf("Missed call from {caller}", &[("caller", &missed_name)])
                                 };
                                 let toast = adw::Toast::new(&text);
                                 toast.set_timeout(3);

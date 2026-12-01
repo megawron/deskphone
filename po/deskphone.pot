@@ -5,7 +5,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: deskphone 0.1.0\n"
+"Project-Id-Version: deskphone 1.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
 "POT-Creation-Date: 2026-11-24 09:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -805,3 +805,58 @@ msgstr ""
 
 msgid "Click to call • Drag a line here or right-click to transfer"
 msgstr ""
+
+msgid "Number"
+msgstr ""
+
+msgid "Answer call"
+msgstr ""
+
+msgid "Reject call"
+msgstr ""
+
+msgid "Hide banner"
+msgstr ""
+
+msgid "Hold / Swap"
+msgstr ""
+
+msgid "On hold: {name} ({number})"
+msgstr ""
+
+msgid "On hold"
+msgstr ""
+
+msgid "Answer failed: {error}"
+msgstr ""
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr ""
+
+msgid "Unknown Caller"
+msgstr ""
+
+msgid "Call waiting"
+msgstr ""
+
+msgid "Incoming call"
+msgstr ""
+
+msgid "Call waiting: {caller}"
+msgstr ""
+
+msgid "Incoming call: {caller}"
+msgstr ""
+
+msgid "Answer"
+msgstr ""
+
+msgid "Reject"
+msgstr ""
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr ""
+
+msgid "Missed call from {caller}"
+msgstr ""
+
