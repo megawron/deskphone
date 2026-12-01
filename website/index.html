@@ -75,8 +75,8 @@
               poster="screenshots/deskphone-light.png"
               aria-label="Animated preview of Deskphone showing call journal, contacts, and an active call"
             >
-              <source src="screenshots/deskphone-demo-light.webm?v=2" type="video/webm">
-              <source src="screenshots/deskphone-demo-light.mp4?v=2" type="video/mp4">
+              <source src="screenshots/deskphone-demo-light.webm?v=3" type="video/webm">
+              <source src="screenshots/deskphone-demo-light.mp4?v=3" type="video/mp4">
               <picture>
                 <source srcset="screenshots/deskphone-dark.png" media="(prefers-color-scheme: dark)">
                 <img src="screenshots/deskphone-light.png" alt="Deskphone showing call journal, live colleague speed dial, and dialpad" width="680" height="530" fetchpriority="high">
@@ -160,6 +160,8 @@
           <button type="button" role="tab" id="tab-journal" aria-selected="true" focusgroupstart>Call Journal</button>
           <button type="button" role="tab" id="tab-call" aria-selected="false" tabindex="-1">Active Call</button>
           <button type="button" role="tab" id="tab-contacts" aria-selected="false" tabindex="-1">Contacts</button>
+          <button type="button" role="tab" id="tab-wide" aria-selected="false" tabindex="-1">Wide Desktop</button>
+          <button type="button" role="tab" id="tab-compact" aria-selected="false" tabindex="-1">Compact &amp; Dialpad</button>
         </div>
 
         <div class="tab-panels">
@@ -190,6 +192,26 @@
                 <img src="screenshots/deskphone-contacts-light.png" alt="Deskphone searchable contacts directory with colleague extensions and GNOME Contacts entries" width="680" height="530" loading="lazy" fetchpriority="low">
               </picture>
               <figcaption>Searchable colleague directory combined with read-only GNOME Contacts integration.</figcaption>
+            </figure>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-wide" hidden="until-found">
+            <figure class="gallery-figure gallery-figure--wide">
+              <picture>
+                <source srcset="screenshots/deskphone-wide-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="screenshots/deskphone-wide-light.png" alt="Deskphone three-pane wide desktop layout with expanded dialpad and dedicated speed dial column" width="960" height="540" loading="lazy" fetchpriority="low">
+              </picture>
+              <figcaption>Adaptive three-pane layout on wide screens with expanded dialpad and dedicated speed dial column.</figcaption>
+            </figure>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-compact" hidden="until-found">
+            <figure class="gallery-figure gallery-figure--compact">
+              <picture>
+                <source srcset="screenshots/deskphone-compact-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="screenshots/deskphone-compact-light.png" alt="Deskphone single-pane compact view for slim desktop strips or mobile screens with slide-out dialpad" width="360" height="540" loading="lazy" fetchpriority="low">
+              </picture>
+              <figcaption>Single-pane compact view for slim desktop strips or mobile screens with slide-out dialpad.</figcaption>
             </figure>
           </div>
         </div>

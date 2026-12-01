@@ -105,8 +105,8 @@ if (demoVideo && demoToggle) {
 
     const webm = demoVideo.querySelector('source[type="video/webm"]');
     const mp4 = demoVideo.querySelector('source[type="video/mp4"]');
-    if (webm) webm.src = `screenshots/deskphone-demo-${theme}.webm?v=2`;
-    if (mp4) mp4.src = `screenshots/deskphone-demo-${theme}.mp4?v=2`;
+    if (webm) webm.src = `screenshots/deskphone-demo-${theme}.webm?v=3`;
+    if (mp4) mp4.src = `screenshots/deskphone-demo-${theme}.mp4?v=3`;
 
     demoVideo.load();
     if (!wasPaused && !motionQuery.matches) {
