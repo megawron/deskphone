@@ -80,3 +80,120 @@ if (header && inner && menu) {
 
   syncNavLayout();
 }
+
+// Hero Demo Video: theme-aware sources + WCAG Pause/Play + reduced motion
+const demoVideo = document.getElementById("demo-video");
+const demoToggle = document.getElementById("demo-toggle");
+
+if (demoVideo && demoToggle) {
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let currentTheme = "";
+
+  function updateToggleLabel(isPlaying) {
+    demoToggle.textContent = isPlaying ? "Pause demo" : "Play demo";
+  }
+
+  function applyVideoTheme() {
+    const theme = darkQuery.matches ? "dark" : "light";
+    if (theme === currentTheme) return;
+    currentTheme = theme;
+
+    const wasPaused = demoVideo.paused;
+    const posterName = theme === "dark" ? "deskphone-dark.png" : "deskphone-light.png";
+    demoVideo.setAttribute("poster", `screenshots/${posterName}`);
+
+    const webm = demoVideo.querySelector('source[type="video/webm"]');
+    const mp4 = demoVideo.querySelector('source[type="video/mp4"]');
+    if (webm) webm.src = `screenshots/deskphone-demo-${theme}.webm`;
+    if (mp4) mp4.src = `screenshots/deskphone-demo-${theme}.mp4`;
+
+    demoVideo.load();
+    if (!wasPaused && !motionQuery.matches) {
+      demoVideo.play().catch(() => {});
+    }
+  }
+
+  if (motionQuery.matches) {
+    demoVideo.pause();
+    demoVideo.removeAttribute("autoplay");
+    updateToggleLabel(false);
+  } else {
+    updateToggleLabel(!demoVideo.paused);
+  }
+
+  applyVideoTheme();
+  darkQuery.addEventListener("change", applyVideoTheme);
+
+  demoToggle.addEventListener("click", () => {
+    if (demoVideo.paused) {
+      demoVideo.play().then(
+        () => updateToggleLabel(true),
+        () => updateToggleLabel(false)
+      );
+    } else {
+      demoVideo.pause();
+      updateToggleLabel(false);
+    }
+  });
+
+  demoVideo.addEventListener("play", () => updateToggleLabel(true));
+  demoVideo.addEventListener("pause", () => updateToggleLabel(false));
+}
+
+// Accessible Screenshot Gallery Tabs (selection follows focus + Find-in-Page beforematch)
+const tablist = document.querySelector('.gallery-tabs [role="tablist"]');
+const tabs = tablist ? Array.from(tablist.querySelectorAll('[role="tab"]')) : [];
+const panels = Array.from(document.querySelectorAll('.gallery-tabs [role="tabpanel"]'));
+
+if (tabs.length && panels.length) {
+  function selectTab(targetTab, moveFocus = false) {
+    const idx = tabs.indexOf(targetTab);
+    if (idx === -1) return;
+
+    tabs.forEach((tab, i) => {
+      const selected = i === idx;
+      tab.setAttribute("aria-selected", selected ? "true" : "false");
+      tab.tabIndex = selected ? 0 : -1;
+      tab.toggleAttribute("focusgroupstart", selected);
+    });
+
+    panels.forEach((panel, i) => {
+      if (i === idx) {
+        panel.hidden = false;
+        panel.tabIndex = 0;
+      } else {
+        panel.hidden = "until-found";
+        panel.removeAttribute("tabindex");
+      }
+    });
+
+    targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (moveFocus) {
+      targetTab.focus();
+    }
+  }
+
+  tabs.forEach((tab, idx) => {
+    tab.addEventListener("click", () => selectTab(tab));
+
+    tab.addEventListener("keydown", (event) => {
+      let nextIdx = null;
+      if (event.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+      else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (event.key === "Home") nextIdx = 0;
+      else if (event.key === "End") nextIdx = tabs.length - 1;
+
+      if (nextIdx !== null) {
+        event.preventDefault();
+        selectTab(tabs[nextIdx], true);
+      }
+    });
+  });
+
+  panels.forEach((panel, idx) => {
+    panel.addEventListener("beforematch", () => {
+      selectTab(tabs[idx], false);
+    });
+  });
+}

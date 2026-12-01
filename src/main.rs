@@ -197,13 +197,14 @@ fn build_ui(app: &adw::Application) {
     let main_window = ui::window::MainWindow::new(app);
     main_window.window.present();
 
-    // Automated deterministic Light & Dark showcase screenshot capture (only when `--demo` + `DESKPHONE_CAPTURE_DIR`)
+    // Automated deterministic Light & Dark showcase capture (only when `--demo` + `DESKPHONE_CAPTURE_DIR`)
     if is_demo_mode() {
         if let Ok(capture_dir) = std::env::var("DESKPHONE_CAPTURE_DIR") {
             let win = main_window.window.clone();
             let app_cap = app.clone();
             let sm = style_manager.clone();
-            // Optional overrides: DESKPHONE_CAPTURE_SIZE=WIDTHxHEIGHT, DESKPHONE_CAPTURE_VIEW=call|contacts, DESKPHONE_CAPTURE_SCALE=2
+            // Optional overrides: DESKPHONE_CAPTURE_SIZE=WIDTHxHEIGHT, DESKPHONE_CAPTURE_VIEW=call|contacts,
+            // DESKPHONE_CAPTURE_SCALE=2, DESKPHONE_CAPTURE_REEL=1, DESKPHONE_CAPTURE_THEME=light|dark
             let (cap_w, cap_h) = std::env::var("DESKPHONE_CAPTURE_SIZE")
                 .ok()
                 .and_then(|s| {
@@ -220,21 +221,8 @@ fn build_ui(app: &adw::Application) {
             if let Some(child) = win.child() {
                 child.set_can_target(false);
             }
-            main_window.dial_entry.set_text("+49 30 23125 100");
-            let file_prefix = match std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref() {
-                Ok("call") => {
-                    (main_window.show_demo_call)();
-                    "deskphone-call"
-                }
-                Ok("contacts") => {
-                    (main_window.show_demo_contacts)();
-                    "deskphone-contacts"
-                }
-                _ => "deskphone",
-            };
-            sm.set_color_scheme(adw::ColorScheme::ForceLight);
 
-            let save_snapshot = move |w: &adw::ApplicationWindow, path: &std::path::Path| {
+            let capture_frame = move |w: &adw::ApplicationWindow, path: &std::path::Path| {
                 use gtk4::prelude::*;
                 let paintable = gtk4::WidgetPaintable::new(Some(w));
                 let width = paintable.intrinsic_width().max(w.width()) as f64;
@@ -266,14 +254,97 @@ fn build_ui(app: &adw::Application) {
 
             let dir = std::path::PathBuf::from(capture_dir);
             let _ = std::fs::create_dir_all(&dir);
+
+            if std::env::var("DESKPHONE_CAPTURE_REEL").as_deref() == Ok("1") {
+                let is_dark = std::env::var("DESKPHONE_CAPTURE_THEME").as_deref() == Ok("dark");
+                sm.set_color_scheme(if is_dark {
+                    adw::ColorScheme::ForceDark
+                } else {
+                    adw::ColorScheme::ForceLight
+                });
+                main_window.dial_entry.set_text("");
+                (main_window.show_demo_journal)();
+
+                let steps: Vec<(u64, &'static str, Box<dyn Fn(&ui::window::MainWindow)>)> = vec![
+                    (550, "01_journal.png", Box::new(|mw| {
+                        mw.dial_entry.set_text("");
+                        (mw.show_demo_journal)();
+                    })),
+                    (350, "02_contacts.png", Box::new(|mw| {
+                        (mw.show_demo_contacts)();
+                    })),
+                    (180, "03_dial_1.png", Box::new(|mw| mw.dial_entry.set_text("2"))),
+                    (180, "04_dial_2.png", Box::new(|mw| mw.dial_entry.set_text("20"))),
+                    (240, "05_dial_3.png", Box::new(|mw| mw.dial_entry.set_text("201"))),
+                    (350, "06_call_1.png", Box::new(|mw| {
+                        mw.dial_entry.set_text("");
+                        (mw.show_demo_call)();
+                        (mw.set_demo_call_timer)("00:01");
+                    })),
+                    (180, "07_call_2.png", Box::new(|mw| (mw.set_demo_call_timer)("00:02"))),
+                    (180, "08_call_3.png", Box::new(|mw| (mw.set_demo_call_timer)("00:03"))),
+                ];
+
+                fn schedule_reel_step(
+                    idx: usize,
+                    steps: std::rc::Rc<Vec<(u64, &'static str, Box<dyn Fn(&ui::window::MainWindow)>)>>,
+                    mw: std::rc::Rc<ui::window::MainWindow>,
+                    dir: std::path::PathBuf,
+                    app: adw::Application,
+                    capture: std::rc::Rc<dyn Fn(&adw::ApplicationWindow, &std::path::Path)>,
+                ) {
+                    let Some((delay_ms, filename, action)) = steps.get(idx) else {
+                        app.quit();
+                        return;
+                    };
+                    action(&mw);
+                    let mw_next = mw.clone();
+                    let steps_next = steps.clone();
+                    let dir_next = dir.clone();
+                    let filename = *filename;
+                    let delay = *delay_ms;
+                    adw::glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(delay),
+                        move || {
+                            capture(&mw_next.window, &dir_next.join(filename));
+                            schedule_reel_step(idx + 1, steps_next, mw_next, dir_next, app, capture);
+                        },
+                    );
+                }
+
+                schedule_reel_step(
+                    0,
+                    std::rc::Rc::new(steps),
+                    std::rc::Rc::new(main_window),
+                    dir,
+                    app_cap,
+                    std::rc::Rc::new(capture_frame),
+                );
+                return;
+            }
+
+            main_window.dial_entry.set_text("+49 30 23125 100");
+            let file_prefix = match std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref() {
+                Ok("call") => {
+                    (main_window.show_demo_call)();
+                    "deskphone-call"
+                }
+                Ok("contacts") => {
+                    (main_window.show_demo_contacts)();
+                    "deskphone-contacts"
+                }
+                _ => "deskphone",
+            };
+            sm.set_color_scheme(adw::ColorScheme::ForceLight);
+
             adw::glib::timeout_add_local_once(std::time::Duration::from_millis(550), move || {
-                save_snapshot(&win, &dir.join(format!("{file_prefix}-light.png")));
+                capture_frame(&win, &dir.join(format!("{file_prefix}-light.png")));
                 sm.set_color_scheme(adw::ColorScheme::ForceDark);
                 let win2 = win.clone();
                 let dir2 = dir.clone();
                 let app2 = app_cap.clone();
                 adw::glib::timeout_add_local_once(std::time::Duration::from_millis(450), move || {
-                    save_snapshot(&win2, &dir2.join(format!("{file_prefix}-dark.png")));
+                    capture_frame(&win2, &dir2.join(format!("{file_prefix}-dark.png")));
                     app2.quit();
                 });
             });
