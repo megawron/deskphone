@@ -75,6 +75,16 @@ impl CallJournalEntry {
     }
 }
 
+/// Formats a date according to the active system `LC_TIME` locale (`%x`, e.g.
+/// `01.12.2026` on `de_DE`, `12/01/2026` on `en_US`, `2026-12-01` on `sv_SE`).
+pub fn format_locale_date(dt: &DateTime<Local>) -> String {
+    gtk4::glib::DateTime::from_unix_local(dt.timestamp())
+        .ok()
+        .and_then(|gdt| gdt.format("%x").ok())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| dt.format("%Y-%m-%d").to_string())
+}
+
 pub fn format_smart_time(dt: &DateTime<Local>, now: &DateTime<Local>) -> String {
     let dt_date = dt.date_naive();
     let now_date = now.date_naive();
@@ -96,7 +106,7 @@ pub fn format_smart_time(dt: &DateTime<Local>, now: &DateTime<Local>) -> String 
             };
             format!("{} {}", wday, dt.format("%H:%M"))
         } else {
-            dt.format("%d.%m.%Y").to_string()
+            format_locale_date(dt)
         }
     }
 }
@@ -112,7 +122,7 @@ pub fn format_full_time(dt: &DateTime<Local>) -> String {
         Weekday::Sat => tr("Saturday"),
         Weekday::Sun => tr("Sunday"),
     };
-    format!("{}, {}", wday, dt.format("%Y-%m-%d %H:%M"))
+    format!("{}, {} {}", wday, format_locale_date(dt), dt.format("%H:%M"))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -670,7 +680,13 @@ mod tests {
     fn test_format_smart_time_older_than_week() {
         let now = Local.with_ymd_and_hms(2026, 10, 9, 14, 30, 0).unwrap();
         let call_older = Local.with_ymd_and_hms(2026, 9, 25, 8, 10, 0).unwrap();
-        assert_eq!(format_smart_time(&call_older, &now), "25.09.2026");
+        let expected_date = format_locale_date(&call_older);
+        assert!(!expected_date.is_empty());
+        assert_eq!(format_smart_time(&call_older, &now), expected_date);
+        assert_eq!(
+            format_full_time(&call_older),
+            format!("Friday, {} 08:10", expected_date)
+        );
     }
 
     #[test]
