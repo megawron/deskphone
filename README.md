@@ -1,7 +1,7 @@
 <div align="center">
   <img src="data/icons/hicolor/scalable/apps/com.martingawron.Deskphone.svg" width="128" height="128" alt="Deskphone app icon" />
   <h3>Deskphone</h3>
-  <p>A modern SIP and PBX softphone for GNOME</p>
+  <p>A simple SIP deskphone for GNOME.</p>
   <p>
     <a href="https://deskphone.martingawron.com">Website</a> &middot;
     <a href="https://github.com/megawron/deskphone/issues">Issues</a> &middot;
@@ -18,75 +18,50 @@
   </picture>
 </p>
 
-**Deskphone** is a native Linux softphone built for GNOME. Originally created as a Linux replacement for SwyxWare / Enreach, it also works with standard SIP servers (such as FRITZ!Box) and Asterisk / FreePBX — without Wine, browser wrappers, or proprietary clients.
+**Deskphone** brings your office phone to GNOME for clear, encrypted SIP calls.
 
-## Features
+## Highlights
 
-- **Clean GNOME Design:** Adaptive layout with a call journal (All, Missed, Incoming, Outgoing), searchable contacts, voicemail access, and automatic light, dark, and high-contrast styling.
-- **HD Voice & Rust Engine:** Built-in calling with Opus (48 kHz), G.722 (16 kHz), and G.711 fallback, per-device audio selection, and DTMF keypad tones.
-- **Two Lines & Call Transfers:** Hold, instant swap, attended merge, and quick transfers via drag-and-drop or the row menu.
-- **Desktop Integration:** Optional read-only GNOME Contacts & Online Accounts sync, safe `tel:` / `sip:` link handling, system keyring storage, background notifications, and Flatpak support across Linux desktops.
+- **Clear & Encrypted:** HD audio, call encryption, and separate ringtone output.
+- **Two Lines:** Hold, swap, merge, and transfer calls from the main window.
+- **Live Status & Speed Dial:** Live colleague status and one-click call pickup.
+- **All in One Place:** Call history, contacts, and voicemail.
 
-## Supported Phone Systems
+## Supported Systems
 
-| Provider | What's included |
-| --- | --- |
-| **SwyxWare / Enreach** | Calls, live colleague status, speed dials, group pickup, call forwarding, voicemail list, avatars, chat |
-| **Standard SIP** (FRITZ!Box, etc.) | Registration, calls, hold, transfer, DTMF, custom voicemail number, GNOME Contacts caller ID |
-| **Asterisk / FreePBX** | Registration, calls, hold, blind & attended transfer, DTMF, group pickup |
+- **Standard SIP:** Works with Asterisk / FreePBX, FRITZ!Box, and any SIP server.
+- **Extended Features (SwyxWare):** Adds call forwarding, team chat, and profile pictures.
+- **More Providers:** Custom integrations are welcome - see the [Provider Guide](docs/PROVIDER_DEVELOPMENT.md).
 
-*Note: Deskphone currently uses SIP over UDP (IPv4); TLS/SIPS, SRTP, and STUN/ICE are not yet implemented. Provider-specific features are hidden automatically when unsupported.*
+## Installation
 
-Want to add another phone system (e.g. STARFACE, innovaphone, 3CX)? See the [Provider Development Guide](docs/PROVIDER_DEVELOPMENT.md).
+Deskphone is coming to **Flathub** soon.
 
-## Building & Running
+<!-- Uncomment once live on Flathub:
+<a href="https://flathub.org/apps/com.martingawron.Deskphone">
+  <img width="200" alt="Get it on Flathub" src="https://flathub.org/api/badge?locale=en" />
+</a>
+-->
 
-### Dependencies
+<details>
+<summary>Building from source &amp; technical details</summary>
 
-- Rust toolchain (`rustc` and `cargo`, edition 2024)
-- GTK 4 (`>= 4.16`) and Libadwaita (`>= 1.8`) development libraries
-- ALSA development headers (`libasound2-dev` or `alsa-lib-devel`)
-- Optional: `meson`, `ninja`, `gettext`, and `flatpak-builder`
-
-### Cargo
+- **Stack:** Rust, GTK 4 (`>= 4.16`), Libadwaita (`>= 1.8`), system keyring.
+- **Protocols:** SIP (UDP/TCP/TLS), SDES-SRTP, RFC 4235 BLF, IPv6, DNS-SRV, STUN.
+- **Audio:** Opus (48 kHz) and G.722 (16 kHz) HD Voice, G.711 fallback, RFC 4733 DTMF.
 
 ```bash
 git clone https://github.com/megawron/deskphone.git
 cd deskphone
-
-# Build and run Deskphone
 cargo run --release --bin deskphone
-
-# Launch in demo mode with sample data
-cargo run --bin deskphone -- --demo
 ```
 
-### Meson
+Run with `--demo` to try Deskphone offline with sample data.
 
-```bash
-meson setup _build --prefix=/usr/local
-meson compile -C _build
-meson test -C _build
-meson install -C _build
-```
-
-### Flatpak
-
-```bash
-flatpak-builder --user --install --force-clean _flatpak-build com.martingawron.Deskphone.json
-flatpak run com.martingawron.Deskphone
-```
+</details>
 
 ## Contributing
 
-Bug reports, pull requests, and translations are welcome on [GitHub Issues](https://github.com/megawron/deskphone/issues).
+Issues, pull requests, and translations ([po/deskphone.pot](po/deskphone.pot)) are welcome on [GitHub](https://github.com/megawron/deskphone/issues).
 
-- **Translations:** Written in English with a German (`de`) translation. Copy [po/deskphone.pot](po/deskphone.pot) to `po/<lang>.po`, add `<lang>` to [po/LINGUAS](po/LINGUAS), and open a PR.
-- **Architecture & Embedding:** See [docs/PROVIDER_DEVELOPMENT.md](docs/PROVIDER_DEVELOPMENT.md) and [docs/FRONTEND_INTEGRATION.md](docs/FRONTEND_INTEGRATION.md).
-- **Local Testbed:** Offline Asterisk and Swyx mock containers are available under `docker/docker-compose.yml`.
-
-This project follows the [GNOME Code of Conduct](CODE_OF_CONDUCT.md).
-
-## License
-
-Free software licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) for details.
+Licensed under **GPL-3.0-or-later** - follows the [GNOME Code of Conduct](CODE_OF_CONDUCT.md).
