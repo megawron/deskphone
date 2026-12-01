@@ -1091,7 +1091,6 @@ impl MainWindow {
         let win_about = window.clone();
         let eb_about = engine_bridge.clone();
         act_about.connect_activate(move |_, _| {
-            let translator_credits = crate::i18n::tr("translator-credits");
             let debug_info = format!(
                 "Deskphone {}\nProvider: {:?}\nSandboxed (Flatpak): {}\nDesktop: {}\nDisplay: {}\n",
                 env!("CARGO_PKG_VERSION"),
@@ -1100,22 +1099,18 @@ impl MainWindow {
                 std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into()),
                 std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into()),
             );
-            let mut builder = adw::AboutDialog::builder()
+            adw::AboutDialog::builder()
                 .application_name("Deskphone")
                 .application_icon(crate::APP_ID)
                 .version(env!("CARGO_PKG_VERSION"))
                 .developer_name("Martin Gawron")
-                .developers(["Martin Gawron"])
                 .copyright("© 2026 Martin Gawron")
                 .website("https://deskphone.martingawron.com")
                 .issue_url("https://github.com/megawron/deskphone/issues")
-                .comments(&crate::i18n::tr("Modern native SIP and PBX softphone for GNOME"))
                 .debug_info(&debug_info)
-                .license_type(gtk::License::Gpl30);
-            if translator_credits != "translator-credits" {
-                builder = builder.translator_credits(&translator_credits);
-            }
-            builder.build().present(Some(&win_about));
+                .license_type(gtk::License::Gpl30)
+                .build()
+                .present(Some(&win_about));
         });
         window.add_action(&act_about);
 
