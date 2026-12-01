@@ -1,0 +1,865 @@
+# Simplified Chinese translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Available"
+msgstr "在线"
+
+msgid "In a Call"
+msgstr "通话中"
+
+msgid "Away"
+msgstr "离开"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Ringing"
+msgstr "振铃中"
+
+msgid "Do Not Disturb"
+msgstr "请勿打扰"
+
+msgid "Incoming call: {info}"
+msgstr "来电：{info}"
+
+msgid "Incoming call…"
+msgstr "来电中…"
+
+msgid "In call: {info}"
+msgstr "正在通话：{info}"
+
+msgid "Status: {status}"
+msgstr "状态：{status}"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Answer call ({caller})"
+msgstr "接听来电（{caller}）"
+
+msgid "Decline call"
+msgstr "拒接来电"
+
+msgid "Active call: {call}"
+msgstr "当前通话：{call}"
+
+msgid "End call"
+msgstr "结束通话"
+
+msgid "Show Deskphone"
+msgstr "显示 Deskphone"
+
+msgid "Quit"
+msgstr "退出"
+
+msgid "Call Journal"
+msgstr "通话记录"
+
+msgid "Call journal & missed calls"
+msgstr "通话记录与未接来电"
+
+msgid "Contacts"
+msgstr "联系人"
+
+msgid "Contacts & colleagues directory"
+msgstr "联系人与同事通讯录"
+
+msgid "Voicemail"
+msgstr "语音信箱"
+
+msgid "Voicemail messages"
+msgstr "语音信箱留言"
+
+msgid "Speed Dial"
+msgstr "快速拨号"
+
+msgid "Show or hide speed dial"
+msgstr "显示或隐藏快速拨号"
+
+msgid "Active Call"
+msgstr "当前通话"
+
+msgid "Keypad"
+msgstr "拨号键盘"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Search (Ctrl+F)"
+msgstr "搜索（Ctrl+F）"
+
+msgid "Connecting to phone server…"
+msgstr "正在连接到电话服务器…"
+
+msgid "Connecting to phone system…"
+msgstr "正在连接到电话系统…"
+
+msgid "Read-only"
+msgstr "只读"
+
+msgid "Preferences"
+msgstr "首选项"
+
+msgid "Keyboard Shortcuts"
+msgstr "快捷键"
+
+msgid "About Deskphone"
+msgstr "关于 Deskphone"
+
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgid "General"
+msgstr "常规"
+
+msgid "Open Preferences"
+msgstr "打开首选项"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "显示快捷键"
+
+msgid "Telephony"
+msgstr "电话功能"
+
+msgid "Dial number directly (in dial field)"
+msgstr "直接拨号（在拨号框中）"
+
+msgid "Close search"
+msgstr "关闭搜索"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "面向 GNOME 的现代原生 SIP 与 PBX 软电话"
+
+msgid "No New Voicemails"
+msgstr "没有新的语音留言"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "您的语音信箱当前为空。"
+
+msgid "Call voicemail to listen to messages"
+msgstr "拨打语音信箱收听留言"
+
+msgid "Call Voicemail"
+msgstr "拨打语音信箱"
+
+msgid "Profile"
+msgstr "个人资料"
+
+msgid "Profile Picture"
+msgstr "头像"
+
+msgid "Stored on Swyx server"
+msgstr "存储于 Swyx 服务器"
+
+msgid "No profile picture set"
+msgstr "未设置头像"
+
+msgid "Change…"
+msgstr "更改…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "选择新头像（JPEG、PNG 或 WebP）"
+
+msgid "Remove profile picture"
+msgstr "移除头像"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "图像（PNG、JPEG、WebP、BMP）"
+
+msgid "Choose Profile Picture"
+msgstr "选择头像"
+
+msgid "Could not process image: {error}"
+msgstr "无法处理图像：{error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "正在上传到 Swyx 服务器…"
+
+msgid "Profile picture updated"
+msgstr "头像已更新"
+
+msgid "Upload failed: {error}"
+msgstr "上传失败：{error}"
+
+msgid "Removing profile picture…"
+msgstr "正在移除头像…"
+
+msgid "Profile picture removed"
+msgstr "头像已移除"
+
+msgid "Remove failed: {error}"
+msgstr "移除失败：{error}"
+
+msgid "Account & Server"
+msgstr "账户与服务器"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "标准 SIP（FRITZ!Box、Sipgate 等）"
+
+msgid "Provider"
+msgstr "服务提供商"
+
+msgid "Server / Hostname"
+msgstr "服务器 / 主机名"
+
+msgid "SIP Port"
+msgstr "SIP 端口"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "SIP 域 / 领域（可选）"
+
+msgid "Username"
+msgstr "用户名"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "Audio"
+msgstr "音频"
+
+msgid "Headphones / Speakers"
+msgstr "耳机 / 扬声器"
+
+msgid "For calls"
+msgstr "用于通话"
+
+msgid "Microphone"
+msgstr "麦克风"
+
+msgid "Ringtone"
+msgstr "铃声"
+
+msgid "For incoming calls"
+msgstr "用于来电提醒"
+
+msgid "Test ringtone"
+msgstr "测试铃声"
+
+msgid "Search contacts"
+msgstr "搜索联系人"
+
+msgid "No Contacts"
+msgstr "无联系人"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "连接到您的电话系统后，联系人将显示在此处。"
+
+msgid "Search call journal"
+msgstr "搜索通话记录"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Missed"
+msgstr "未接"
+
+msgid "Incoming"
+msgstr "呼入"
+
+msgid "Outgoing"
+msgstr "呼出"
+
+msgid "No Calls"
+msgstr "无通话记录"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "呼入、呼出和未接来电将显示在此处。"
+
+msgid "Swap"
+msgstr "切换"
+
+msgid "Swap between active and held call"
+msgstr "在当前通话与保持通话之间切换"
+
+msgid "Merge"
+msgstr "合并"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "接通双方通话（咨询转接）"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Hold"
+msgstr "保持"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "转接（打开联系人或将线路拖放到联系人上）"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "显示或隐藏拨号键盘（用于语音菜单的 DTMF 按键）"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "拨号键盘（用于语音菜单的 DTMF 按键）"
+
+msgid "Hang Up"
+msgstr "挂断"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "DTMF 拨号键盘（语音菜单 / IVR）"
+
+msgid "Ready for digits"
+msgstr "等待输入按键"
+
+msgid "Clear digits"
+msgstr "清除按键记录"
+
+msgid "Dial"
+msgstr "拨号"
+
+msgid "Show or hide dialpad"
+msgstr "显示或隐藏拨号盘"
+
+msgid "Number or name"
+msgstr "号码或姓名"
+
+msgid "Enter number"
+msgstr "输入号码"
+
+msgid "Delete digit (Backspace)"
+msgstr "删除数字（退格键）"
+
+msgid "Call {name}"
+msgstr "呼叫 {name}"
+
+msgid "Instant Messaging"
+msgstr "即时消息"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"通过 SIP MESSAGE (RFC 3428) 发送即时消息。\n"
+"消息为临时内容，关闭窗口后将被清除。"
+
+msgid "Message"
+msgstr "消息"
+
+msgid "Press Enter to send"
+msgstr "按 Enter 发送"
+
+msgid "Send"
+msgstr "发送"
+
+msgid "GNOME Contacts"
+msgstr "GNOME 联系人"
+
+msgid "Sync GNOME Contacts"
+msgstr "同步 GNOME 联系人"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "包含本地通讯录和 GNOME 在线账户"
+
+msgid "Mon"
+msgstr "周一"
+
+msgid "Tue"
+msgstr "周二"
+
+msgid "Wed"
+msgstr "周三"
+
+msgid "Thu"
+msgstr "周四"
+
+msgid "Fri"
+msgstr "周五"
+
+msgid "Sat"
+msgstr "周六"
+
+msgid "Sun"
+msgstr "周日"
+
+msgid "Monday"
+msgstr "星期一"
+
+msgid "Tuesday"
+msgstr "星期二"
+
+msgid "Wednesday"
+msgstr "星期三"
+
+msgid "Thursday"
+msgstr "星期四"
+
+msgid "Friday"
+msgstr "星期五"
+
+msgid "Saturday"
+msgstr "星期六"
+
+msgid "Sunday"
+msgstr "星期日"
+
+msgid "Softphone (PC Audio)"
+msgstr "软电话（电脑音频）"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI（桌面电话）"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "电话模式：电脑音频已启用 • 点击切换至 CTI（桌面电话）"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "电话模式：CTI（桌面电话）已启用 • 点击切换至电脑音频"
+
+msgid "Mobile"
+msgstr "手机"
+
+msgid "Internal"
+msgstr "内部"
+
+msgid "Landline"
+msgstr "座机"
+
+msgid "External"
+msgstr "外部"
+
+msgid "Extension {ext}"
+msgstr "分机 {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "收藏（快速拨号）"
+
+msgid "Extension"
+msgstr "分机"
+
+msgid "Direct"
+msgstr "直线"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "将线路拖放到此处或右键点击以转接通话"
+
+msgid "Open chat with {name}"
+msgstr "打开与 {name} 的聊天"
+
+msgid "Chat with {name}"
+msgstr "与 {name} 聊天"
+
+msgid "Call {name} ({number})"
+msgstr "呼叫 {name}（{number}）"
+
+msgid "Transfer Call"
+msgstr "转接通话"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "将当前通话或振铃来电直接转接给 {name}（{number}）"
+
+msgid "Remove from favorites"
+msgstr "取消收藏"
+
+msgid "Add to favorites"
+msgstr "添加到收藏"
+
+msgid "{name} removed from favorites"
+msgstr "已将 {name} 移出收藏"
+
+msgid "{name} added to favorites"
+msgstr "已将 {name} 添加到收藏"
+
+msgid "Send instant message to {name}"
+msgstr "向 {name} 发送即时消息"
+
+msgid "Copy number"
+msgstr "复制号码"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • 代接人：{who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • 接听人：{who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "目标：{target} • 由 {who} 代接"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "目标：{target} • 由 {who} 接听"
+
+msgid "Target: {target} • Not answered"
+msgstr "目标：{target} • 未接听"
+
+msgid "Target: {target}"
+msgstr "目标：{target}"
+
+msgid "Duration"
+msgstr "时长"
+
+msgid "Call back: {name}"
+msgstr "回拨：{name}"
+
+msgid "Call back {name}"
+msgstr "回拨 {name}"
+
+msgid "No Results"
+msgstr "无搜索结果"
+
+msgid "No matching entries found in the call journal."
+msgstr "通话记录中未找到匹配项。"
+
+msgid "Digits: {digits}"
+msgstr "已输入：{digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "更改在线状态（点击选择）"
+
+msgid "Call forwarding active"
+msgstr "呼叫转移已启用"
+
+msgid "CALL FORWARDING"
+msgstr "呼叫转移"
+
+msgid "Off (No Forwarding)"
+msgstr "关闭（不转移）"
+
+msgid "Forward to:"
+msgstr "转移至："
+
+msgid "Phone number (Enter)"
+msgstr "电话号码（按 Enter 确认）"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "状态 • 已开启呼叫转移至：{number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "在线状态与呼叫转移（点击更改）"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "线路 1 • CTI 模式就绪 • 桌面电话已连接"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "线路 1 • 软电话就绪 • 电脑音频"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "线路 1 • CTI 模式运行中 • 正在控制桌面电话"
+
+msgid "Remove from speed dial / favorites"
+msgstr "从快速拨号 / 收藏中移除"
+
+msgid "Line 1 • HD"
+msgstr "线路 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "输入电话号码或选择联系人"
+
+msgid "Dialing unavailable while connecting"
+msgstr "正在连接中，暂时无法拨号"
+
+msgid "Call {number} (Enter)"
+msgstr "呼叫 {number}（Enter）"
+
+msgid "Line 1"
+msgstr "线路 1"
+
+msgid "Line 2"
+msgstr "线路 2"
+
+msgid "Dismiss notification"
+msgstr "关闭通知"
+
+msgid "Presence status: {status}"
+msgstr "在线状态：{status}"
+
+msgid "Unmute"
+msgstr "取消静音"
+
+msgid "Microphone muted"
+msgstr "麦克风已静音"
+
+msgid "Microphone active"
+msgstr "麦克风已开启"
+
+msgid "Resume call"
+msgstr "恢复通话"
+
+msgid "Call on hold"
+msgstr "通话已保持"
+
+msgid "Call resumed"
+msgstr "通话已恢复"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "将线路拖放到联系人上，或右键点击 → 转接通话"
+
+msgid "Call from {name} declined"
+msgstr "已拒接来自 {name} 的来电"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "正在连接到电话服务器… 请稍候。"
+
+msgid "{count} new voicemail(s)"
+msgstr "{count} 条新语音留言"
+
+msgid "{count} saved voicemail(s)"
+msgstr "{count} 条已保存语音留言"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "您语音信箱中保存的留言："
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "您的语音信箱中有 {new} 条新留言和 {old} 条已保存留言。"
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "您的语音信箱中有 {count} 条已保存留言。"
+
+msgid "Call connected: {target}"
+msgstr "通话已接通：{target}"
+
+msgid "Message from {name}"
+msgstr "来自 {name} 的消息"
+
+msgid "Call back caller"
+msgstr "回拨来电者"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "配置您的 SIP 或 PBX 账户以开始通话"
+
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "在后台保持在线以接听来电"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Phone System"
+msgstr "电话系统"
+
+msgid "Advanced"
+msgstr "高级"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "电话系统、SIP 端口与域"
+
+msgid "System Default"
+msgstr "系统默认"
+
+msgid "Please enter server and username in Preferences."
+msgstr "请在首选项中填写服务器和用户名。"
+
+msgid "Connecting to {server}…"
+msgstr "正在连接到 {server}…"
+
+msgid "Connection error: {error}"
+msgstr "连接错误：{error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"暂无快速拨号。\n"
+"请在“联系人”或“通话记录”中点击 ★ 添加联系人。"
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "将当前通话或振铃来电直接转接给 {name}（{number}）"
+
+msgid "Contact not found or invalid phone number"
+msgstr "未找到联系人或电话号码无效"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "线路 1 音量：{percent}% • 拖动调整"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "线路 2 音量：{percent}% • 拖动调整"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "线路 2 • 点击切换通话 • 拖放到联系人上以转接"
+
+msgid "Free"
+msgstr "空闲"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "将线路拖放到同事或联系人上以转接"
+
+msgid "Run in Background"
+msgstr "后台运行"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "关闭窗口时保持 Deskphone 在后台运行以接听来电"
+
+msgid "Audio device: {device}"
+msgstr "音频设备：{device}"
+
+msgid "Pick up colleague's call"
+msgstr "代接同事来电"
+
+msgid "Pickup {name}"
+msgstr "代接 {name}"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "已将保持中的线路 2 转接给 {name}"
+
+msgid "Transfer failed: {error}"
+msgstr "转接失败：{error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "已将来电偏转至 {name}"
+
+msgid "Call transferred to {name}"
+msgstr "通话已转接给 {name}"
+
+msgid "No active call to transfer to {name}"
+msgstr "没有可转接给 {name} 的当前通话"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "已合并通话：{first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "合并失败：{error}"
+
+msgid "Dialing…"
+msgstr "正在拨号…"
+
+msgid "Ready for incoming calls"
+msgstr "已就绪，可接听来电"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "致 {name}（{target}）• 呼叫等待"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "致 {name}（{target}）{suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "致 {name}（{target}）的来电"
+
+msgid "From: {name} ({number})"
+msgstr "来自：{name}（{number}）"
+
+msgid "From: {name}"
+msgstr "来自：{name}"
+
+msgid "Group {target}"
+msgstr "群组 {target}"
+
+msgid "Group Call"
+msgstr "群组来电"
+
+msgid "For {target}{suffix}"
+msgstr "致 {target}{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "群组来电 {group}（{target}）：{caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "群组来电（{target}）：{caller}"
+
+msgid "Group Call: {caller}"
+msgstr "群组来电：{caller}"
+
+msgid "Number: {number}"
+msgstr "号码：{number}"
+
+msgid "Remote party hung up"
+msgstr "对方已挂断"
+
+msgid "Held call ({name}) ended"
+msgstr "保持中的通话（{name}）已结束"
+
+msgid "Active"
+msgstr "通话中"
+
+msgid "Ready"
+msgstr "就绪"
+
+msgid "On Hold"
+msgstr "已保持"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • 线路 1 • 已接通"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • 线路 1 • HD Voice"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • 线路 1 • 振铃中…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • 线路 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "已连接（{account}）"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "号码：{number} • 线路 1 保持中"
+
+msgid "Ringing on {extension}{department}"
+msgstr "正在 {extension}{department} 振铃"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "正在振铃！点击代接 • 将线路拖放到此处或右键转接"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "点击呼叫 • 将线路拖放到此处或右键转接"
+
+msgid "Number"
+msgstr "号码"
+
+msgid "Answer call"
+msgstr "接听来电"
+
+msgid "Reject call"
+msgstr "拒接来电"
+
+msgid "Hide banner"
+msgstr "隐藏横幅"
+
+msgid "Hold / Swap"
+msgstr "保持 / 切换"
+
+msgid "On hold: {name} ({number})"
+msgstr "保持中：{name}（{number}）"
+
+msgid "On hold"
+msgstr "保持中"
+
+msgid "Answer failed: {error}"
+msgstr "接听失败：{error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time}（{seconds}秒）"
+
+msgid "Unknown Caller"
+msgstr "未知来电"
+
+msgid "Call waiting"
+msgstr "呼叫等待"
+
+msgid "Incoming call"
+msgstr "来电"
+
+msgid "Call waiting: {caller}"
+msgstr "呼叫等待：{caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "来电：{caller}"
+
+msgid "Answer"
+msgstr "接听"
+
+msgid "Reject"
+msgstr "拒接"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "来自 {caller} 的来电已在其他设备上接听"
+
+msgid "Missed call from {caller}"
+msgstr "来自 {caller} 的未接来电"

@@ -1,0 +1,865 @@
+# Ukrainian translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Ukrainian\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Available"
+msgstr "Доступний"
+
+msgid "In a Call"
+msgstr "У розмові"
+
+msgid "Away"
+msgstr "Відсутній"
+
+msgid "Offline"
+msgstr "Не в мережі"
+
+msgid "Ringing"
+msgstr "Дзвонить"
+
+msgid "Do Not Disturb"
+msgstr "Не турбувати"
+
+msgid "Incoming call: {info}"
+msgstr "Вхідний виклик: {info}"
+
+msgid "Incoming call…"
+msgstr "Вхідний виклик…"
+
+msgid "In call: {info}"
+msgstr "У розмові: {info}"
+
+msgid "Status: {status}"
+msgstr "Статус: {status}"
+
+msgid "Unknown"
+msgstr "Невідомо"
+
+msgid "Answer call ({caller})"
+msgstr "Відповісти на виклик ({caller})"
+
+msgid "Decline call"
+msgstr "Відхилити виклик"
+
+msgid "Active call: {call}"
+msgstr "Активний виклик: {call}"
+
+msgid "End call"
+msgstr "Завершити виклик"
+
+msgid "Show Deskphone"
+msgstr "Показати Deskphone"
+
+msgid "Quit"
+msgstr "Вийти"
+
+msgid "Call Journal"
+msgstr "Журнал викликів"
+
+msgid "Call journal & missed calls"
+msgstr "Журнал викликів та пропущені виклики"
+
+msgid "Contacts"
+msgstr "Контакти"
+
+msgid "Contacts & colleagues directory"
+msgstr "Контакти та довідник колег"
+
+msgid "Voicemail"
+msgstr "Голосова пошта"
+
+msgid "Voicemail messages"
+msgstr "Повідомлення голосової пошти"
+
+msgid "Speed Dial"
+msgstr "Швидкий набір"
+
+msgid "Show or hide speed dial"
+msgstr "Показати або приховати швидкий набір"
+
+msgid "Active Call"
+msgstr "Активний виклик"
+
+msgid "Keypad"
+msgstr "Клавіатура"
+
+msgid "Search"
+msgstr "Пошук"
+
+msgid "Search (Ctrl+F)"
+msgstr "Пошук (Ctrl+F)"
+
+msgid "Connecting to phone server…"
+msgstr "Підключення до телефонного сервера…"
+
+msgid "Connecting to phone system…"
+msgstr "Підключення до телефонної системи…"
+
+msgid "Read-only"
+msgstr "Лише читання"
+
+msgid "Preferences"
+msgstr "Параметри"
+
+msgid "Keyboard Shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgid "About Deskphone"
+msgstr "Про Deskphone"
+
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgid "General"
+msgstr "Загальні"
+
+msgid "Open Preferences"
+msgstr "Відкрити параметри"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "Показати клавіатурні скорочення"
+
+msgid "Telephony"
+msgstr "Телефонія"
+
+msgid "Dial number directly (in dial field)"
+msgstr "Набрати номер напряму (у полі набору)"
+
+msgid "Close search"
+msgstr "Закрити пошук"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "Сучасний нативний SIP- і PBX-софтфон для GNOME"
+
+msgid "No New Voicemails"
+msgstr "Немає нових голосових повідомлень"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "Ваша скринька голосової пошти наразі порожня."
+
+msgid "Call voicemail to listen to messages"
+msgstr "Зателефонувати на голосову пошту, щоб прослухати повідомлення"
+
+msgid "Call Voicemail"
+msgstr "Зателефонувати на голосову пошту"
+
+msgid "Profile"
+msgstr "Профіль"
+
+msgid "Profile Picture"
+msgstr "Зображення профілю"
+
+msgid "Stored on Swyx server"
+msgstr "Зберігається на сервері Swyx"
+
+msgid "No profile picture set"
+msgstr "Зображення профілю не встановлено"
+
+msgid "Change…"
+msgstr "Змінити…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "Вибрати нове зображення профілю (JPEG, PNG або WebP)"
+
+msgid "Remove profile picture"
+msgstr "Видалити зображення профілю"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "Зображення (PNG, JPEG, WebP, BMP)"
+
+msgid "Choose Profile Picture"
+msgstr "Вибрати зображення профілю"
+
+msgid "Could not process image: {error}"
+msgstr "Не вдалося обробити зображення: {error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "Завантаження на сервер Swyx…"
+
+msgid "Profile picture updated"
+msgstr "Зображення профілю оновлено"
+
+msgid "Upload failed: {error}"
+msgstr "Помилка завантаження: {error}"
+
+msgid "Removing profile picture…"
+msgstr "Видалення зображення профілю…"
+
+msgid "Profile picture removed"
+msgstr "Зображення профілю видалено"
+
+msgid "Remove failed: {error}"
+msgstr "Помилка видалення: {error}"
+
+msgid "Account & Server"
+msgstr "Обліковий запис і сервер"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "Стандартний SIP (FRITZ!Box, Sipgate, …)"
+
+msgid "Provider"
+msgstr "Постачальник"
+
+msgid "Server / Hostname"
+msgstr "Сервер / Ім'я хоста"
+
+msgid "SIP Port"
+msgstr "Порт SIP"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "Домен / Область SIP (необов'язково)"
+
+msgid "Username"
+msgstr "Ім'я користувача"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Audio"
+msgstr "Аудіо"
+
+msgid "Headphones / Speakers"
+msgstr "Навушники / Динаміки"
+
+msgid "For calls"
+msgstr "Для викликів"
+
+msgid "Microphone"
+msgstr "Мікрофон"
+
+msgid "Ringtone"
+msgstr "Мелодія дзвінка"
+
+msgid "For incoming calls"
+msgstr "Для вхідних викликів"
+
+msgid "Test ringtone"
+msgstr "Перевірити мелодію"
+
+msgid "Search contacts"
+msgstr "Пошук контактів"
+
+msgid "No Contacts"
+msgstr "Немає контактів"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "Контакти з'являться тут після підключення до телефонної системи."
+
+msgid "Search call journal"
+msgstr "Пошук у журналі викликів"
+
+msgid "All"
+msgstr "Усі"
+
+msgid "Missed"
+msgstr "Пропущені"
+
+msgid "Incoming"
+msgstr "Вхідні"
+
+msgid "Outgoing"
+msgstr "Вихідні"
+
+msgid "No Calls"
+msgstr "Немає викликів"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "Тут відображатимуться вхідні, вихідні та пропущені виклики."
+
+msgid "Swap"
+msgstr "Перемкнути"
+
+msgid "Swap between active and held call"
+msgstr "Перемкнутися між активним і утримуваним викликом"
+
+msgid "Merge"
+msgstr "Об'єднати"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "З'єднати обидва виклики (переведення з консультацією)"
+
+msgid "Mute"
+msgstr "Вимкнути звук"
+
+msgid "Hold"
+msgstr "Утримати"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "Перевести (відкриває контакти або перетягніть лінію на контакт)"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "Показати або приховати клавіатуру (DTMF для голосових меню)"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "Клавіатура (DTMF для голосових меню)"
+
+msgid "Hang Up"
+msgstr "Покласти слухавку"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "Клавіатура DTMF (голосове меню / IVR)"
+
+msgid "Ready for digits"
+msgstr "Готово до введення цифр"
+
+msgid "Clear digits"
+msgstr "Очистити цифри"
+
+msgid "Dial"
+msgstr "Набрати"
+
+msgid "Show or hide dialpad"
+msgstr "Показати або приховати номеронабирач"
+
+msgid "Number or name"
+msgstr "Номер або ім'я"
+
+msgid "Enter number"
+msgstr "Введіть номер"
+
+msgid "Delete digit (Backspace)"
+msgstr "Видалити цифру (Backspace)"
+
+msgid "Call {name}"
+msgstr "Зателефонувати: {name}"
+
+msgid "Instant Messaging"
+msgstr "Миттєві повідомлення"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"Надсилайте миттєві повідомлення через SIP MESSAGE (RFC 3428).\n"
+"Повідомлення є тимчасовими та очищуються після закриття."
+
+msgid "Message"
+msgstr "Повідомлення"
+
+msgid "Press Enter to send"
+msgstr "Натисніть Enter, щоб надіслати"
+
+msgid "Send"
+msgstr "Надіслати"
+
+msgid "GNOME Contacts"
+msgstr "Контакти GNOME"
+
+msgid "Sync GNOME Contacts"
+msgstr "Синхронізувати Контакти GNOME"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "Включити локальні адресні книги та Мережеві облікові записи GNOME"
+
+msgid "Mon"
+msgstr "Пн"
+
+msgid "Tue"
+msgstr "Вт"
+
+msgid "Wed"
+msgstr "Ср"
+
+msgid "Thu"
+msgstr "Чт"
+
+msgid "Fri"
+msgstr "Пт"
+
+msgid "Sat"
+msgstr "Сб"
+
+msgid "Sun"
+msgstr "Нд"
+
+msgid "Monday"
+msgstr "Понеділок"
+
+msgid "Tuesday"
+msgstr "Вівторок"
+
+msgid "Wednesday"
+msgstr "Середа"
+
+msgid "Thursday"
+msgstr "Четвер"
+
+msgid "Friday"
+msgstr "П'ятниця"
+
+msgid "Saturday"
+msgstr "Субота"
+
+msgid "Sunday"
+msgstr "Неділя"
+
+msgid "Softphone (PC Audio)"
+msgstr "Софтфон (аудіо ПК)"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI (настільний телефон)"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "Телефонія: активно аудіо ПК • Натисніть для CTI (настільний телефон)"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "Телефонія: активно CTI (настільний телефон) • Натисніть для аудіо ПК"
+
+msgid "Mobile"
+msgstr "Мобільний"
+
+msgid "Internal"
+msgstr "Внутрішній"
+
+msgid "Landline"
+msgstr "Стаціонарний"
+
+msgid "External"
+msgstr "Зовнішній"
+
+msgid "Extension {ext}"
+msgstr "Внутрішній {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "Улюблений (швидкий набір)"
+
+msgid "Extension"
+msgstr "Внутрішній номер"
+
+msgid "Direct"
+msgstr "Прямий"
+
+msgid "Status"
+msgstr "Статус"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "Перетягніть лінію сюди або натисніть правою кнопкою, щоб перевести виклик"
+
+msgid "Open chat with {name}"
+msgstr "Відкрити чат із {name}"
+
+msgid "Chat with {name}"
+msgstr "Чат із {name}"
+
+msgid "Call {name} ({number})"
+msgstr "Зателефонувати: {name} ({number})"
+
+msgid "Transfer Call"
+msgstr "Перевести виклик"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "Перевести активний або вхідний виклик напряму на {name} ({number})"
+
+msgid "Remove from favorites"
+msgstr "Видалити з улюблених"
+
+msgid "Add to favorites"
+msgstr "Додати до улюблених"
+
+msgid "{name} removed from favorites"
+msgstr "{name} видалено з улюблених"
+
+msgid "{name} added to favorites"
+msgstr "{name} додано до улюблених"
+
+msgid "Send instant message to {name}"
+msgstr "Надіслати миттєве повідомлення: {name}"
+
+msgid "Copy number"
+msgstr "Копіювати номер"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • Перехоплено: {who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • Відповідь: {who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "Ціль: {target} • Перехоплено: {who}"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "Ціль: {target} • Відповідь: {who}"
+
+msgid "Target: {target} • Not answered"
+msgstr "Ціль: {target} • Без відповіді"
+
+msgid "Target: {target}"
+msgstr "Ціль: {target}"
+
+msgid "Duration"
+msgstr "Тривалість"
+
+msgid "Call back: {name}"
+msgstr "Передзвонити: {name}"
+
+msgid "Call back {name}"
+msgstr "Передзвонити: {name}"
+
+msgid "No Results"
+msgstr "Немає результатів"
+
+msgid "No matching entries found in the call journal."
+msgstr "У журналі викликів не знайдено відповідних записів."
+
+msgid "Digits: {digits}"
+msgstr "Цифри: {digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "Змінити статус присутності (натисніть, щоб вибрати)"
+
+msgid "Call forwarding active"
+msgstr "Переадресація викликів активна"
+
+msgid "CALL FORWARDING"
+msgstr "ПЕРЕАДРЕСАЦІЯ ВИКЛИКІВ"
+
+msgid "Off (No Forwarding)"
+msgstr "Вимкнено (без переадресації)"
+
+msgid "Forward to:"
+msgstr "Переадресувати на:"
+
+msgid "Phone number (Enter)"
+msgstr "Номер телефону (Enter)"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "Статус • Активна переадресація викликів на: {number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "Статус присутності та переадресація викликів (натисніть, щоб змінити)"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "Лінія 1 • Режим CTI готовий • Настільний телефон підключено"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "Лінія 1 • Софтфон готовий • Аудіо ПК"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "Лінія 1 • Режим CTI активний • Керування настільним телефоном"
+
+msgid "Remove from speed dial / favorites"
+msgstr "Видалити зі швидкого набору / улюблених"
+
+msgid "Line 1 • HD"
+msgstr "Лінія 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "Введіть номер телефону або виберіть контакт"
+
+msgid "Dialing unavailable while connecting"
+msgstr "Набір недоступний під час підключення"
+
+msgid "Call {number} (Enter)"
+msgstr "Зателефонувати {number} (Enter)"
+
+msgid "Line 1"
+msgstr "Лінія 1"
+
+msgid "Line 2"
+msgstr "Лінія 2"
+
+msgid "Dismiss notification"
+msgstr "Закрити сповіщення"
+
+msgid "Presence status: {status}"
+msgstr "Статус присутності: {status}"
+
+msgid "Unmute"
+msgstr "Увімкнути звук"
+
+msgid "Microphone muted"
+msgstr "Мікрофон вимкнено"
+
+msgid "Microphone active"
+msgstr "Мікрофон активний"
+
+msgid "Resume call"
+msgstr "Відновити виклик"
+
+msgid "Call on hold"
+msgstr "Виклик на утриманні"
+
+msgid "Call resumed"
+msgstr "Виклик відновлено"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "Перетягніть лінію на контакт або натисніть правою кнопкою → Перевести виклик"
+
+msgid "Call from {name} declined"
+msgstr "Виклик від {name} відхилено"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "Підключення до телефонного сервера… Будь ласка, зачекайте."
+
+msgid "{count} new voicemail(s)"
+msgstr "Нові голосові повідомлення: {count}"
+
+msgid "{count} saved voicemail(s)"
+msgstr "Збережені голосові повідомлення: {count}"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "Повідомлення у вашій скриньці голосової пошти:"
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "У скриньці: {new} нових і {old} збережених голосових повідомлень."
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "Збережених голосових повідомлень у скриньці: {count}."
+
+msgid "Call connected: {target}"
+msgstr "Виклик з'єднано: {target}"
+
+msgid "Message from {name}"
+msgstr "Повідомлення від {name}"
+
+msgid "Call back caller"
+msgstr "Передзвонити абоненту"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "Налаштуйте обліковий запис SIP або PBX, щоб почати телефонувати"
+
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "Залишатися на зв'язку для вхідних викликів у фоновому режимі"
+
+msgid "Automatic"
+msgstr "Автоматично"
+
+msgid "Phone System"
+msgstr "Телефонна система"
+
+msgid "Advanced"
+msgstr "Додатково"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "Телефонна система, порт SIP і домен"
+
+msgid "System Default"
+msgstr "Системний за замовчуванням"
+
+msgid "Please enter server and username in Preferences."
+msgstr "Будь ласка, введіть сервер та ім'я користувача в Параметрах."
+
+msgid "Connecting to {server}…"
+msgstr "Підключення до {server}…"
+
+msgid "Connection error: {error}"
+msgstr "Помилка підключення: {error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"Номерів швидкого набору ще немає.\n"
+"Додайте контакти через ★ у Контактах або Журналі викликів."
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "Перевести поточний або вхідний виклик напряму на {name} ({number})"
+
+msgid "Contact not found or invalid phone number"
+msgstr "Контакт не знайдено або недійсний номер телефону"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "Гучність лінії 1: {percent}% • Перетягніть для налаштування"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "Гучність лінії 2: {percent}% • Перетягніть для налаштування"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "Лінія 2 • Натисніть, щоб перемкнути • Перетягніть на контакт, щоб перевести"
+
+msgid "Free"
+msgstr "Вільна"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "Перетягніть лінію на колегу або контакт, щоб перевести"
+
+msgid "Run in Background"
+msgstr "Працювати у фоновому режимі"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "Залишати Deskphone активним для вхідних викликів після закриття вікна"
+
+msgid "Audio device: {device}"
+msgstr "Аудіопристрій: {device}"
+
+msgid "Pick up colleague's call"
+msgstr "Перехопити виклик колеги"
+
+msgid "Pickup {name}"
+msgstr "Перехопити: {name}"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "Утримувану лінію 2 переведено на {name}"
+
+msgid "Transfer failed: {error}"
+msgstr "Помилка переведення: {error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "Вхідний виклик переадресовано на {name}"
+
+msgid "Call transferred to {name}"
+msgstr "Виклик переведено на {name}"
+
+msgid "No active call to transfer to {name}"
+msgstr "Немає активного виклику для переведення на {name}"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "Виклики об'єднано: {first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "Помилка об'єднання: {error}"
+
+msgid "Dialing…"
+msgstr "Набір номера…"
+
+msgid "Ready for incoming calls"
+msgstr "Готово до вхідних викликів"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "Для {name} ({target}) • Очікування виклику"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "Для {name} ({target}){suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "Виклик для {name} ({target})"
+
+msgid "From: {name} ({number})"
+msgstr "Від: {name} ({number})"
+
+msgid "From: {name}"
+msgstr "Від: {name}"
+
+msgid "Group {target}"
+msgstr "Група {target}"
+
+msgid "Group Call"
+msgstr "Груповий виклик"
+
+msgid "For {target}{suffix}"
+msgstr "Для {target}{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "Груповий виклик {group} ({target}): {caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "Груповий виклик ({target}): {caller}"
+
+msgid "Group Call: {caller}"
+msgstr "Груповий виклик: {caller}"
+
+msgid "Number: {number}"
+msgstr "Номер: {number}"
+
+msgid "Remote party hung up"
+msgstr "Співрозмовник поклав слухавку"
+
+msgid "Held call ({name}) ended"
+msgstr "Утримуваний виклик ({name}) завершено"
+
+msgid "Active"
+msgstr "Активна"
+
+msgid "Ready"
+msgstr "Готова"
+
+msgid "On Hold"
+msgstr "На утриманні"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • Лінія 1 • З'єднано"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • Лінія 1 • HD Voice"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • Лінія 1 • Дзвонить…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • Лінія 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "Підключено ({account})"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "Номер: {number} • Лінія 1 на утриманні"
+
+msgid "Ringing on {extension}{department}"
+msgstr "Дзвонить на {extension}{department}"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "Дзвонить! Натисніть, щоб перехопити • Перетягніть лінію сюди або натисніть правою, щоб перевести"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "Натисніть, щоб зателефонувати • Перетягніть лінію сюди або натисніть правою, щоб перевести"
+
+msgid "Number"
+msgstr "Номер"
+
+msgid "Answer call"
+msgstr "Відповісти на виклик"
+
+msgid "Reject call"
+msgstr "Відхилити виклик"
+
+msgid "Hide banner"
+msgstr "Приховати банер"
+
+msgid "Hold / Swap"
+msgstr "Утримання / Перемикання"
+
+msgid "On hold: {name} ({number})"
+msgstr "На утриманні: {name} ({number})"
+
+msgid "On hold"
+msgstr "На утриманні"
+
+msgid "Answer failed: {error}"
+msgstr "Не вдалося відповісти: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds} с)"
+
+msgid "Unknown Caller"
+msgstr "Невідомий абонент"
+
+msgid "Call waiting"
+msgstr "Очікування виклику"
+
+msgid "Incoming call"
+msgstr "Вхідний виклик"
+
+msgid "Call waiting: {caller}"
+msgstr "Очікування виклику: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "Вхідний виклик: {caller}"
+
+msgid "Answer"
+msgstr "Відповісти"
+
+msgid "Reject"
+msgstr "Відхилити"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "На виклик від {caller} відповіли в іншому місці"
+
+msgid "Missed call from {caller}"
+msgstr "Пропущений виклик від {caller}"

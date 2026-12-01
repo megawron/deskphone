@@ -1,0 +1,865 @@
+# Czech translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Czech\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "Available"
+msgstr "Dostupný"
+
+msgid "In a Call"
+msgstr "V hovoru"
+
+msgid "Away"
+msgstr "Nepřítomen"
+
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Ringing"
+msgstr "Zvoní"
+
+msgid "Do Not Disturb"
+msgstr "Nerušit"
+
+msgid "Incoming call: {info}"
+msgstr "Příchozí hovor: {info}"
+
+msgid "Incoming call…"
+msgstr "Příchozí hovor…"
+
+msgid "In call: {info}"
+msgstr "V hovoru: {info}"
+
+msgid "Status: {status}"
+msgstr "Stav: {status}"
+
+msgid "Unknown"
+msgstr "Neznámý"
+
+msgid "Answer call ({caller})"
+msgstr "Přijmout hovor ({caller})"
+
+msgid "Decline call"
+msgstr "Odmítnout hovor"
+
+msgid "Active call: {call}"
+msgstr "Aktivní hovor: {call}"
+
+msgid "End call"
+msgstr "Ukončit hovor"
+
+msgid "Show Deskphone"
+msgstr "Zobrazit Deskphone"
+
+msgid "Quit"
+msgstr "Ukončit"
+
+msgid "Call Journal"
+msgstr "Historie hovorů"
+
+msgid "Call journal & missed calls"
+msgstr "Historie hovorů a zmeškané hovory"
+
+msgid "Contacts"
+msgstr "Kontakty"
+
+msgid "Contacts & colleagues directory"
+msgstr "Kontakty a adresář kolegů"
+
+msgid "Voicemail"
+msgstr "Hlasová schránka"
+
+msgid "Voicemail messages"
+msgstr "Zprávy hlasové schránky"
+
+msgid "Speed Dial"
+msgstr "Rychlá volba"
+
+msgid "Show or hide speed dial"
+msgstr "Zobrazit nebo skrýt rychlou volbu"
+
+msgid "Active Call"
+msgstr "Aktivní hovor"
+
+msgid "Keypad"
+msgstr "Klávesnice"
+
+msgid "Search"
+msgstr "Hledat"
+
+msgid "Search (Ctrl+F)"
+msgstr "Hledat (Ctrl+F)"
+
+msgid "Connecting to phone server…"
+msgstr "Připojování k telefonnímu serveru…"
+
+msgid "Connecting to phone system…"
+msgstr "Připojování k telefonní ústředně…"
+
+msgid "Read-only"
+msgstr "Pouze pro čtení"
+
+msgid "Preferences"
+msgstr "Předvolby"
+
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgid "About Deskphone"
+msgstr "O aplikaci Deskphone"
+
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgid "General"
+msgstr "Obecné"
+
+msgid "Open Preferences"
+msgstr "Otevřít předvolby"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "Zobrazit klávesové zkratky"
+
+msgid "Telephony"
+msgstr "Telefonie"
+
+msgid "Dial number directly (in dial field)"
+msgstr "Vytočit číslo přímo (v poli pro vytáčení)"
+
+msgid "Close search"
+msgstr "Zavřít hledání"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "Moderní nativní SIP a PBX softphone pro GNOME"
+
+msgid "No New Voicemails"
+msgstr "Žádné nové hlasové zprávy"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "Vaše hlasová schránka je momentálně prázdná."
+
+msgid "Call voicemail to listen to messages"
+msgstr "Zavolat do hlasové schránky a poslechnout si zprávy"
+
+msgid "Call Voicemail"
+msgstr "Zavolat do hlasové schránky"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Profile Picture"
+msgstr "Profilový obrázek"
+
+msgid "Stored on Swyx server"
+msgstr "Uloženo na serveru Swyx"
+
+msgid "No profile picture set"
+msgstr "Profilový obrázek není nastaven"
+
+msgid "Change…"
+msgstr "Změnit…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "Vybrat nový profilový obrázek (JPEG, PNG nebo WebP)"
+
+msgid "Remove profile picture"
+msgstr "Odstranit profilový obrázek"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "Obrázky (PNG, JPEG, WebP, BMP)"
+
+msgid "Choose Profile Picture"
+msgstr "Vybrat profilový obrázek"
+
+msgid "Could not process image: {error}"
+msgstr "Obrázek nelze zpracovat: {error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "Nahrávání na server Swyx…"
+
+msgid "Profile picture updated"
+msgstr "Profilový obrázek byl aktualizován"
+
+msgid "Upload failed: {error}"
+msgstr "Nahrávání selhalo: {error}"
+
+msgid "Removing profile picture…"
+msgstr "Odstraňování profilového obrázku…"
+
+msgid "Profile picture removed"
+msgstr "Profilový obrázek byl odstraněn"
+
+msgid "Remove failed: {error}"
+msgstr "Odstranění selhalo: {error}"
+
+msgid "Account & Server"
+msgstr "Účet a server"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "Standardní SIP (FRITZ!Box, Sipgate, …)"
+
+msgid "Provider"
+msgstr "Poskytovatel"
+
+msgid "Server / Hostname"
+msgstr "Server / Název hostitele"
+
+msgid "SIP Port"
+msgstr "SIP port"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "SIP doména / Realm (volitelné)"
+
+msgid "Username"
+msgstr "Uživatelské jméno"
+
+msgid "Password"
+msgstr "Heslo"
+
+msgid "Audio"
+msgstr "Zvuk"
+
+msgid "Headphones / Speakers"
+msgstr "Sluchátka / Reproduktory"
+
+msgid "For calls"
+msgstr "Pro hovory"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Ringtone"
+msgstr "Vyzvánění"
+
+msgid "For incoming calls"
+msgstr "Pro příchozí hovory"
+
+msgid "Test ringtone"
+msgstr "Vyzkoušet vyzvánění"
+
+msgid "Search contacts"
+msgstr "Hledat v kontaktech"
+
+msgid "No Contacts"
+msgstr "Žádné kontakty"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "Kontakty se zde zobrazí po připojení k telefonní ústředně."
+
+msgid "Search call journal"
+msgstr "Hledat v historii hovorů"
+
+msgid "All"
+msgstr "Všechny"
+
+msgid "Missed"
+msgstr "Zmeškané"
+
+msgid "Incoming"
+msgstr "Příchozí"
+
+msgid "Outgoing"
+msgstr "Odchozí"
+
+msgid "No Calls"
+msgstr "Žádné hovory"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "Zde se zobrazí příchozí, odchozí a zmeškané hovory."
+
+msgid "Swap"
+msgstr "Přepnout"
+
+msgid "Swap between active and held call"
+msgstr "Přepnout mezi aktivním a přidrženým hovorem"
+
+msgid "Merge"
+msgstr "Spojit"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "Spojit oba hovory (přepojení s dotazem)"
+
+msgid "Mute"
+msgstr "Ztlumit"
+
+msgid "Hold"
+msgstr "Přidržet"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "Přepojit (otevře kontakty nebo přetáhněte linku na kontakt)"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "Zobrazit nebo skrýt klávesnici (DTMF pro hlasové nabídky)"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "Klávesnice (DTMF pro hlasové nabídky)"
+
+msgid "Hang Up"
+msgstr "Zavěsit"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "DTMF klávesnice (hlasová nabídka / IVR)"
+
+msgid "Ready for digits"
+msgstr "Připraveno pro zadávání číslic"
+
+msgid "Clear digits"
+msgstr "Vymazat číslice"
+
+msgid "Dial"
+msgstr "Vytočit"
+
+msgid "Show or hide dialpad"
+msgstr "Zobrazit nebo skrýt číselník"
+
+msgid "Number or name"
+msgstr "Číslo nebo jméno"
+
+msgid "Enter number"
+msgstr "Zadejte číslo"
+
+msgid "Delete digit (Backspace)"
+msgstr "Smazat číslici (Backspace)"
+
+msgid "Call {name}"
+msgstr "Zavolat {name}"
+
+msgid "Instant Messaging"
+msgstr "Rychlé zprávy"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"Odesílejte rychlé zprávy přes SIP MESSAGE (RFC 3428).\n"
+"Zprávy jsou dočasné a při zavření se vymažou."
+
+msgid "Message"
+msgstr "Zpráva"
+
+msgid "Press Enter to send"
+msgstr "Odešlete stisknutím Enter"
+
+msgid "Send"
+msgstr "Odeslat"
+
+msgid "GNOME Contacts"
+msgstr "Kontakty GNOME"
+
+msgid "Sync GNOME Contacts"
+msgstr "Synchronizovat Kontakty GNOME"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "Zahrnout místní adresáře a Účty online GNOME"
+
+msgid "Mon"
+msgstr "Po"
+
+msgid "Tue"
+msgstr "Út"
+
+msgid "Wed"
+msgstr "St"
+
+msgid "Thu"
+msgstr "Čt"
+
+msgid "Fri"
+msgstr "Pá"
+
+msgid "Sat"
+msgstr "So"
+
+msgid "Sun"
+msgstr "Ne"
+
+msgid "Monday"
+msgstr "Pondělí"
+
+msgid "Tuesday"
+msgstr "Úterý"
+
+msgid "Wednesday"
+msgstr "Středa"
+
+msgid "Thursday"
+msgstr "Čtvrtek"
+
+msgid "Friday"
+msgstr "Pátek"
+
+msgid "Saturday"
+msgstr "Sobota"
+
+msgid "Sunday"
+msgstr "Neděle"
+
+msgid "Softphone (PC Audio)"
+msgstr "Softphone (zvuk PC)"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI (stolní telefon)"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "Telefonie: aktivní zvuk PC • Klikněte pro CTI (stolní telefon)"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "Telefonie: aktivní CTI (stolní telefon) • Klikněte pro zvuk PC"
+
+msgid "Mobile"
+msgstr "Mobilní"
+
+msgid "Internal"
+msgstr "Interní"
+
+msgid "Landline"
+msgstr "Pevná linka"
+
+msgid "External"
+msgstr "Externí"
+
+msgid "Extension {ext}"
+msgstr "Klapka {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "Oblíbený (rychlá volba)"
+
+msgid "Extension"
+msgstr "Klapka"
+
+msgid "Direct"
+msgstr "Přímá volba"
+
+msgid "Status"
+msgstr "Stav"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "Přetáhněte sem linku nebo klikněte pravým tlačítkem pro přepojení hovoru"
+
+msgid "Open chat with {name}"
+msgstr "Otevřít chat s {name}"
+
+msgid "Chat with {name}"
+msgstr "Chat s {name}"
+
+msgid "Call {name} ({number})"
+msgstr "Zavolat {name} ({number})"
+
+msgid "Transfer Call"
+msgstr "Přepojit hovor"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "Přepojit aktivní nebo vyzvánějící hovor přímo na {name} ({number})"
+
+msgid "Remove from favorites"
+msgstr "Odebrat z oblíbených"
+
+msgid "Add to favorites"
+msgstr "Přidat do oblíbených"
+
+msgid "{name} removed from favorites"
+msgstr "{name} odebrán z oblíbených"
+
+msgid "{name} added to favorites"
+msgstr "{name} přidán do oblíbených"
+
+msgid "Send instant message to {name}"
+msgstr "Poslat rychlou zprávu pro {name}"
+
+msgid "Copy number"
+msgstr "Kopírovat číslo"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • Převzal: {who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • Přijal: {who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "Cíl: {target} • Převzal {who}"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "Cíl: {target} • Přijal {who}"
+
+msgid "Target: {target} • Not answered"
+msgstr "Cíl: {target} • Nepřijato"
+
+msgid "Target: {target}"
+msgstr "Cíl: {target}"
+
+msgid "Duration"
+msgstr "Délka"
+
+msgid "Call back: {name}"
+msgstr "Zavolat zpět: {name}"
+
+msgid "Call back {name}"
+msgstr "Zavolat zpět {name}"
+
+msgid "No Results"
+msgstr "Žádné výsledky"
+
+msgid "No matching entries found in the call journal."
+msgstr "V historii hovorů nebyly nalezeny žádné odpovídající záznamy."
+
+msgid "Digits: {digits}"
+msgstr "Číslice: {digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "Změnit stav přítomnosti (kliknutím vyberte)"
+
+msgid "Call forwarding active"
+msgstr "Přesměrování hovorů je aktivní"
+
+msgid "CALL FORWARDING"
+msgstr "PŘESMĚROVÁNÍ HOVORŮ"
+
+msgid "Off (No Forwarding)"
+msgstr "Vypnuto (bez přesměrování)"
+
+msgid "Forward to:"
+msgstr "Přesměrovat na:"
+
+msgid "Phone number (Enter)"
+msgstr "Telefonní číslo (Enter)"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "Stav • Aktivní přesměrování hovorů na: {number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "Stav přítomnosti a přesměrování hovorů (kliknutím změňte)"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "Linka 1 • Režim CTI připraven • Stolní telefon připojen"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "Linka 1 • Softphone připraven • Zvuk PC"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "Linka 1 • Režim CTI aktivní • Ovládání stolního telefonu"
+
+msgid "Remove from speed dial / favorites"
+msgstr "Odebrat z rychlé volby / oblíbených"
+
+msgid "Line 1 • HD"
+msgstr "Linka 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "Zadejte telefonní číslo nebo vyberte kontakt"
+
+msgid "Dialing unavailable while connecting"
+msgstr "Vytáčení není během připojování k dispozici"
+
+msgid "Call {number} (Enter)"
+msgstr "Zavolat {number} (Enter)"
+
+msgid "Line 1"
+msgstr "Linka 1"
+
+msgid "Line 2"
+msgstr "Linka 2"
+
+msgid "Dismiss notification"
+msgstr "Zavřít oznámení"
+
+msgid "Presence status: {status}"
+msgstr "Stav přítomnosti: {status}"
+
+msgid "Unmute"
+msgstr "Zrušit ztlumení"
+
+msgid "Microphone muted"
+msgstr "Mikrofon ztlumen"
+
+msgid "Microphone active"
+msgstr "Mikrofon aktivní"
+
+msgid "Resume call"
+msgstr "Pokračovat v hovoru"
+
+msgid "Call on hold"
+msgstr "Hovor přidržen"
+
+msgid "Call resumed"
+msgstr "Hovor obnoven"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "Přetáhněte linku na kontakt nebo klikněte pravým tlačítkem → Přepojit hovor"
+
+msgid "Call from {name} declined"
+msgstr "Hovor od {name} odmítnut"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "Připojování k telefonnímu serveru… Počkejte prosím chvíli."
+
+msgid "{count} new voicemail(s)"
+msgstr "Nové hlasové zprávy: {count}"
+
+msgid "{count} saved voicemail(s)"
+msgstr "Uložené hlasové zprávy: {count}"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "Zprávy uložené ve vaší hlasové schránce:"
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "Ve schránce je {new} nových a {old} uložených hlasových zpráv."
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "Uložených hlasových zpráv ve schránce: {count}."
+
+msgid "Call connected: {target}"
+msgstr "Hovor spojen: {target}"
+
+msgid "Message from {name}"
+msgstr "Zpráva od {name}"
+
+msgid "Call back caller"
+msgstr "Zavolat volajícímu zpět"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "Nastavte svůj SIP nebo PBX účet a začněte volat"
+
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "Zůstat dostupný pro příchozí hovory na pozadí"
+
+msgid "Automatic"
+msgstr "Automaticky"
+
+msgid "Phone System"
+msgstr "Telefonní ústředna"
+
+msgid "Advanced"
+msgstr "Pokročilé"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "Telefonní ústředna, SIP port a doména"
+
+msgid "System Default"
+msgstr "Výchozí systémové"
+
+msgid "Please enter server and username in Preferences."
+msgstr "Zadejte prosím server a uživatelské jméno v Předvolbách."
+
+msgid "Connecting to {server}…"
+msgstr "Připojování k {server}…"
+
+msgid "Connection error: {error}"
+msgstr "Chyba připojení: {error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"Zatím žádné rychlé volby.\n"
+"Přidejte kontakty pomocí ★ v Kontaktech nebo Historii hovorů."
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "Přepojit aktuální nebo vyzvánějící hovor přímo na {name} ({number})"
+
+msgid "Contact not found or invalid phone number"
+msgstr "Kontakt nenalezen nebo neplatné telefonní číslo"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "Hlasitost linky 1: {percent}% • Přetažením upravte"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "Hlasitost linky 2: {percent}% • Přetažením upravte"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "Linka 2 • Kliknutím přepnete • Přetažením na kontakt přepojíte"
+
+msgid "Free"
+msgstr "Volná"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "Přetáhněte linku na kolegu nebo kontakt pro přepojení"
+
+msgid "Run in Background"
+msgstr "Běh na pozadí"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "Při zavření okna ponechat Deskphone aktivní pro příchozí hovory"
+
+msgid "Audio device: {device}"
+msgstr "Zvukové zařízení: {device}"
+
+msgid "Pick up colleague's call"
+msgstr "Převzít hovor kolegy"
+
+msgid "Pickup {name}"
+msgstr "Převzít: {name}"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "Přidržená linka 2 přepojena na {name}"
+
+msgid "Transfer failed: {error}"
+msgstr "Přepojení selhalo: {error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "Příchozí hovor přesměrován na {name}"
+
+msgid "Call transferred to {name}"
+msgstr "Hovor přepojen na {name}"
+
+msgid "No active call to transfer to {name}"
+msgstr "Žádný aktivní hovor k přepojení na {name}"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "Hovory spojeny: {first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "Spojení hovorů selhalo: {error}"
+
+msgid "Dialing…"
+msgstr "Vytáčení…"
+
+msgid "Ready for incoming calls"
+msgstr "Připraveno pro příchozí hovory"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "Pro {name} ({target}) • Čekající hovor"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "Pro {name} ({target}){suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "Hovor pro {name} ({target})"
+
+msgid "From: {name} ({number})"
+msgstr "Od: {name} ({number})"
+
+msgid "From: {name}"
+msgstr "Od: {name}"
+
+msgid "Group {target}"
+msgstr "Skupina {target}"
+
+msgid "Group Call"
+msgstr "Skupinový hovor"
+
+msgid "For {target}{suffix}"
+msgstr "Pro {target}{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "Skupinový hovor {group} ({target}): {caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "Skupinový hovor ({target}): {caller}"
+
+msgid "Group Call: {caller}"
+msgstr "Skupinový hovor: {caller}"
+
+msgid "Number: {number}"
+msgstr "Číslo: {number}"
+
+msgid "Remote party hung up"
+msgstr "Protistrana zavěsila"
+
+msgid "Held call ({name}) ended"
+msgstr "Přidržený hovor ({name}) ukončen"
+
+msgid "Active"
+msgstr "Aktivní"
+
+msgid "Ready"
+msgstr "Připraveno"
+
+msgid "On Hold"
+msgstr "Přidrženo"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • Linka 1 • Spojeno"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • Linka 1 • HD Voice"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • Linka 1 • Zvoní…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • Linka 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "Připojeno ({account})"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "Číslo: {number} • Linka 1 přidržena"
+
+msgid "Ringing on {extension}{department}"
+msgstr "Zvoní na {extension}{department}"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "Zvoní! Kliknutím převezmete • Přetáhněte sem linku nebo klikněte pravým pro přepojení"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "Kliknutím zavoláte • Přetáhněte sem linku nebo klikněte pravým pro přepojení"
+
+msgid "Number"
+msgstr "Číslo"
+
+msgid "Answer call"
+msgstr "Přijmout hovor"
+
+msgid "Reject call"
+msgstr "Odmítnout hovor"
+
+msgid "Hide banner"
+msgstr "Skrýt lištu"
+
+msgid "Hold / Swap"
+msgstr "Přidržet / Přepnout"
+
+msgid "On hold: {name} ({number})"
+msgstr "Přidrženo: {name} ({number})"
+
+msgid "On hold"
+msgstr "Přidrženo"
+
+msgid "Answer failed: {error}"
+msgstr "Přijetí hovoru selhalo: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds} s)"
+
+msgid "Unknown Caller"
+msgstr "Neznámý volající"
+
+msgid "Call waiting"
+msgstr "Čekající hovor"
+
+msgid "Incoming call"
+msgstr "Příchozí hovor"
+
+msgid "Call waiting: {caller}"
+msgstr "Čekající hovor: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "Příchozí hovor: {caller}"
+
+msgid "Answer"
+msgstr "Přijmout"
+
+msgid "Reject"
+msgstr "Odmítnout"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "Hovor od {caller} byl přijat jinde"
+
+msgid "Missed call from {caller}"
+msgstr "Zmeškaný hovor od {caller}"

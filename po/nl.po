@@ -1,0 +1,865 @@
+# Dutch translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Dutch\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Available"
+msgstr "Beschikbaar"
+
+msgid "In a Call"
+msgstr "In gesprek"
+
+msgid "Away"
+msgstr "Afwezig"
+
+msgid "Offline"
+msgstr "Offline"
+
+msgid "Ringing"
+msgstr "Gaat over"
+
+msgid "Do Not Disturb"
+msgstr "Niet storen"
+
+msgid "Incoming call: {info}"
+msgstr "Inkomend gesprek: {info}"
+
+msgid "Incoming call…"
+msgstr "Inkomend gesprek…"
+
+msgid "In call: {info}"
+msgstr "In gesprek: {info}"
+
+msgid "Status: {status}"
+msgstr "Status: {status}"
+
+msgid "Unknown"
+msgstr "Onbekend"
+
+msgid "Answer call ({caller})"
+msgstr "Gesprek aannemen ({caller})"
+
+msgid "Decline call"
+msgstr "Gesprek weigeren"
+
+msgid "Active call: {call}"
+msgstr "Actief gesprek: {call}"
+
+msgid "End call"
+msgstr "Gesprek beëindigen"
+
+msgid "Show Deskphone"
+msgstr "Deskphone tonen"
+
+msgid "Quit"
+msgstr "Afsluiten"
+
+msgid "Call Journal"
+msgstr "Gesprekslogboek"
+
+msgid "Call journal & missed calls"
+msgstr "Gesprekslogboek & gemiste oproepen"
+
+msgid "Contacts"
+msgstr "Contacten"
+
+msgid "Contacts & colleagues directory"
+msgstr "Contacten & collega-overzicht"
+
+msgid "Voicemail"
+msgstr "Voicemail"
+
+msgid "Voicemail messages"
+msgstr "Voicemailberichten"
+
+msgid "Speed Dial"
+msgstr "Snelkiezen"
+
+msgid "Show or hide speed dial"
+msgstr "Snelkiezen tonen of verbergen"
+
+msgid "Active Call"
+msgstr "Actief gesprek"
+
+msgid "Keypad"
+msgstr "Toetsenblok"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "Search (Ctrl+F)"
+msgstr "Zoeken (Ctrl+F)"
+
+msgid "Connecting to phone server…"
+msgstr "Verbinding maken met telefoonserver…"
+
+msgid "Connecting to phone system…"
+msgstr "Verbinding maken met telefooncentrale…"
+
+msgid "Read-only"
+msgstr "Alleen-lezen"
+
+msgid "Preferences"
+msgstr "Voorkeuren"
+
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgid "About Deskphone"
+msgstr "Over Deskphone"
+
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgid "General"
+msgstr "Algemeen"
+
+msgid "Open Preferences"
+msgstr "Voorkeuren openen"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "Sneltoetsen tonen"
+
+msgid "Telephony"
+msgstr "Telefonie"
+
+msgid "Dial number directly (in dial field)"
+msgstr "Nummer direct bellen (in kiesveld)"
+
+msgid "Close search"
+msgstr "Zoeken sluiten"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "Moderne native SIP- en PBX-softphone voor GNOME"
+
+msgid "No New Voicemails"
+msgstr "Geen nieuwe voicemails"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "Uw voicemailbox is momenteel leeg."
+
+msgid "Call voicemail to listen to messages"
+msgstr "Bel de voicemail om berichten te beluisteren"
+
+msgid "Call Voicemail"
+msgstr "Voicemail bellen"
+
+msgid "Profile"
+msgstr "Profiel"
+
+msgid "Profile Picture"
+msgstr "Profielfoto"
+
+msgid "Stored on Swyx server"
+msgstr "Opgeslagen op Swyx-server"
+
+msgid "No profile picture set"
+msgstr "Geen profielfoto ingesteld"
+
+msgid "Change…"
+msgstr "Wijzigen…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "Kies een nieuwe profielfoto (JPEG, PNG of WebP)"
+
+msgid "Remove profile picture"
+msgstr "Profielfoto verwijderen"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "Afbeeldingen (PNG, JPEG, WebP, BMP)"
+
+msgid "Choose Profile Picture"
+msgstr "Profielfoto kiezen"
+
+msgid "Could not process image: {error}"
+msgstr "Kan afbeelding niet verwerken: {error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "Uploaden naar Swyx-server…"
+
+msgid "Profile picture updated"
+msgstr "Profielfoto bijgewerkt"
+
+msgid "Upload failed: {error}"
+msgstr "Uploaden mislukt: {error}"
+
+msgid "Removing profile picture…"
+msgstr "Profielfoto verwijderen…"
+
+msgid "Profile picture removed"
+msgstr "Profielfoto verwijderd"
+
+msgid "Remove failed: {error}"
+msgstr "Verwijderen mislukt: {error}"
+
+msgid "Account & Server"
+msgstr "Account & server"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "Standaard SIP (FRITZ!Box, Sipgate, …)"
+
+msgid "Provider"
+msgstr "Aanbieder"
+
+msgid "Server / Hostname"
+msgstr "Server / Hostnaam"
+
+msgid "SIP Port"
+msgstr "SIP-poort"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "SIP-domein / Realm (optioneel)"
+
+msgid "Username"
+msgstr "Gebruikersnaam"
+
+msgid "Password"
+msgstr "Wachtwoord"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Headphones / Speakers"
+msgstr "Koptelefoon / Luidsprekers"
+
+msgid "For calls"
+msgstr "Voor gesprekken"
+
+msgid "Microphone"
+msgstr "Microfoon"
+
+msgid "Ringtone"
+msgstr "Beltoon"
+
+msgid "For incoming calls"
+msgstr "Voor inkomende gesprekken"
+
+msgid "Test ringtone"
+msgstr "Beltoon testen"
+
+msgid "Search contacts"
+msgstr "Contacten doorzoeken"
+
+msgid "No Contacts"
+msgstr "Geen contacten"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "Contacten verschijnen hier zodra u verbonden bent met uw telefooncentrale."
+
+msgid "Search call journal"
+msgstr "Gesprekslogboek doorzoeken"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Missed"
+msgstr "Gemist"
+
+msgid "Incoming"
+msgstr "Inkomend"
+
+msgid "Outgoing"
+msgstr "Uitgaand"
+
+msgid "No Calls"
+msgstr "Geen gesprekken"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "Inkomende, uitgaande en gemiste gesprekken verschijnen hier."
+
+msgid "Swap"
+msgstr "Wisselen"
+
+msgid "Swap between active and held call"
+msgstr "Wisselen tussen actief gesprek en gesprek in de wacht"
+
+msgid "Merge"
+msgstr "Samenvoegen"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "Beide gesprekken verbinden (warm doorverbinden)"
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Hold"
+msgstr "In de wacht"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "Doorverbinden (opent contacten of sleep lijn naar contact)"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "Toetsenblok tonen of verbergen (DTMF voor keuzemenu's)"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "Toetsenblok (DTMF voor keuzemenu's)"
+
+msgid "Hang Up"
+msgstr "Ophangen"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "DTMF-toetsenblok (Keuzemenu / IVR)"
+
+msgid "Ready for digits"
+msgstr "Klaar voor cijferinvoer"
+
+msgid "Clear digits"
+msgstr "Cijfers wissen"
+
+msgid "Dial"
+msgstr "Kiezen"
+
+msgid "Show or hide dialpad"
+msgstr "Kiesblok tonen of verbergen"
+
+msgid "Number or name"
+msgstr "Nummer of naam"
+
+msgid "Enter number"
+msgstr "Nummer invoeren"
+
+msgid "Delete digit (Backspace)"
+msgstr "Cijfer verwijderen (Backspace)"
+
+msgid "Call {name}"
+msgstr "{name} bellen"
+
+msgid "Instant Messaging"
+msgstr "Chatberichten"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"Verstuur directe berichten via SIP MESSAGE (RFC 3428).\n"
+"Berichten zijn tijdelijk en worden bij het sluiten gewist."
+
+msgid "Message"
+msgstr "Bericht"
+
+msgid "Press Enter to send"
+msgstr "Druk op Enter om te verzenden"
+
+msgid "Send"
+msgstr "Verzenden"
+
+msgid "GNOME Contacts"
+msgstr "GNOME Contacten"
+
+msgid "Sync GNOME Contacts"
+msgstr "GNOME Contacten synchroniseren"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "Lokale adresboeken en GNOME Online Accounts opnemen"
+
+msgid "Mon"
+msgstr "Ma"
+
+msgid "Tue"
+msgstr "Di"
+
+msgid "Wed"
+msgstr "Wo"
+
+msgid "Thu"
+msgstr "Do"
+
+msgid "Fri"
+msgstr "Vr"
+
+msgid "Sat"
+msgstr "Za"
+
+msgid "Sun"
+msgstr "Zo"
+
+msgid "Monday"
+msgstr "Maandag"
+
+msgid "Tuesday"
+msgstr "Dinsdag"
+
+msgid "Wednesday"
+msgstr "Woensdag"
+
+msgid "Thursday"
+msgstr "Donderdag"
+
+msgid "Friday"
+msgstr "Vrijdag"
+
+msgid "Saturday"
+msgstr "Zaterdag"
+
+msgid "Sunday"
+msgstr "Zondag"
+
+msgid "Softphone (PC Audio)"
+msgstr "Softphone (pc-audio)"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI (bureautelefoon)"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "Telefonie: pc-audio actief • Klik voor CTI (bureautelefoon)"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "Telefonie: CTI (bureautelefoon) actief • Klik voor pc-audio"
+
+msgid "Mobile"
+msgstr "Mobiel"
+
+msgid "Internal"
+msgstr "Intern"
+
+msgid "Landline"
+msgstr "Vast"
+
+msgid "External"
+msgstr "Extern"
+
+msgid "Extension {ext}"
+msgstr "Toestel {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "Favoriet (snelkiezen)"
+
+msgid "Extension"
+msgstr "Toestel"
+
+msgid "Direct"
+msgstr "Direct"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "Sleep lijn hierheen of klik rechts om gesprek door te verbinden"
+
+msgid "Open chat with {name}"
+msgstr "Chat openen met {name}"
+
+msgid "Chat with {name}"
+msgstr "Chatten met {name}"
+
+msgid "Call {name} ({number})"
+msgstr "{name} bellen ({number})"
+
+msgid "Transfer Call"
+msgstr "Gesprek doorverbinden"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "Actief of overgaand gesprek direct doorverbinden naar {name} ({number})"
+
+msgid "Remove from favorites"
+msgstr "Uit favorieten verwijderen"
+
+msgid "Add to favorites"
+msgstr "Aan favorieten toevoegen"
+
+msgid "{name} removed from favorites"
+msgstr "{name} uit favorieten verwijderd"
+
+msgid "{name} added to favorites"
+msgstr "{name} aan favorieten toegevoegd"
+
+msgid "Send instant message to {name}"
+msgstr "Direct bericht sturen naar {name}"
+
+msgid "Copy number"
+msgstr "Nummer kopiëren"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • Overgenomen door: {who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • Beantwoord door: {who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "Doel: {target} • Overgenomen door {who}"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "Doel: {target} • Beantwoord door {who}"
+
+msgid "Target: {target} • Not answered"
+msgstr "Doel: {target} • Niet beantwoord"
+
+msgid "Target: {target}"
+msgstr "Doel: {target}"
+
+msgid "Duration"
+msgstr "Duur"
+
+msgid "Call back: {name}"
+msgstr "Terugbellen: {name}"
+
+msgid "Call back {name}"
+msgstr "{name} terugbellen"
+
+msgid "No Results"
+msgstr "Geen resultaten"
+
+msgid "No matching entries found in the call journal."
+msgstr "Geen overeenkomende vermeldingen gevonden in het gesprekslogboek."
+
+msgid "Digits: {digits}"
+msgstr "Cijfers: {digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "Aanwezigheidsstatus wijzigen (klik om te selecteren)"
+
+msgid "Call forwarding active"
+msgstr "Doorschakelen actief"
+
+msgid "CALL FORWARDING"
+msgstr "DOORSCHAKELEN"
+
+msgid "Off (No Forwarding)"
+msgstr "Uit (niet doorschakelen)"
+
+msgid "Forward to:"
+msgstr "Doorschakelen naar:"
+
+msgid "Phone number (Enter)"
+msgstr "Telefoonnummer (Enter)"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "Status • Doorschakelen actief naar: {number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "Aanwezigheidsstatus & doorschakelen (klik om te wijzigen)"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "Lijn 1 • CTI-modus gereed • Bureautelefoon verbonden"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "Lijn 1 • Softphone gereed • pc-audio"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "Lijn 1 • CTI-modus actief • Bureautelefoon wordt bestuurd"
+
+msgid "Remove from speed dial / favorites"
+msgstr "Uit snelkiezen / favorieten verwijderen"
+
+msgid "Line 1 • HD"
+msgstr "Lijn 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "Voer een telefoonnummer in of selecteer een contact"
+
+msgid "Dialing unavailable while connecting"
+msgstr "Bellen niet beschikbaar tijdens verbinden"
+
+msgid "Call {number} (Enter)"
+msgstr "{number} bellen (Enter)"
+
+msgid "Line 1"
+msgstr "Lijn 1"
+
+msgid "Line 2"
+msgstr "Lijn 2"
+
+msgid "Dismiss notification"
+msgstr "Melding sluiten"
+
+msgid "Presence status: {status}"
+msgstr "Aanwezigheidsstatus: {status}"
+
+msgid "Unmute"
+msgstr "Dempen opheffen"
+
+msgid "Microphone muted"
+msgstr "Microfoon gedempt"
+
+msgid "Microphone active"
+msgstr "Microfoon actief"
+
+msgid "Resume call"
+msgstr "Gesprek hervatten"
+
+msgid "Call on hold"
+msgstr "Gesprek in de wacht"
+
+msgid "Call resumed"
+msgstr "Gesprek hervat"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "Sleep lijn naar een contact of klik rechts → Gesprek doorverbinden"
+
+msgid "Call from {name} declined"
+msgstr "Gesprek van {name} geweigerd"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "Verbinding maken met telefoonserver… Een ogenblik geduld."
+
+msgid "{count} new voicemail(s)"
+msgstr "{count} nieuwe voicemail(s)"
+
+msgid "{count} saved voicemail(s)"
+msgstr "{count} opgeslagen voicemail(s)"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "Berichten opgeslagen in uw voicemailbox:"
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "{new} nieuwe en {old} opgeslagen voicemail(s) in uw voicemailbox."
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "{count} opgeslagen voicemail(s) in uw voicemailbox."
+
+msgid "Call connected: {target}"
+msgstr "Gesprek verbonden: {target}"
+
+msgid "Message from {name}"
+msgstr "Bericht van {name}"
+
+msgid "Call back caller"
+msgstr "Beller terugbellen"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "Stel uw SIP- of PBX-account in om te beginnen met bellen"
+
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "Blijf op de achtergrond bereikbaar voor inkomende telefoongesprekken"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Phone System"
+msgstr "Telefooncentrale"
+
+msgid "Advanced"
+msgstr "Geavanceerd"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "Telefooncentrale, SIP-poort en domein"
+
+msgid "System Default"
+msgstr "Systeemstandaard"
+
+msgid "Please enter server and username in Preferences."
+msgstr "Voer de server en gebruikersnaam in bij Voorkeuren."
+
+msgid "Connecting to {server}…"
+msgstr "Verbinden met {server}…"
+
+msgid "Connection error: {error}"
+msgstr "Verbindingsfout: {error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"Nog geen snelkiestoetsen.\n"
+"Voeg contacten toe via ★ in Contacten of Gesprekslogboek."
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "Huidig of overgaand gesprek direct doorverbinden naar {name} ({number})"
+
+msgid "Contact not found or invalid phone number"
+msgstr "Contact niet gevonden of ongeldig telefoonnummer"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "Volume lijn 1: {percent}% • Sleep om aan te passen"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "Volume lijn 2: {percent}% • Sleep om aan te passen"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "Lijn 2 • Klik om te wisselen • Sleep naar een contact om door te verbinden"
+
+msgid "Free"
+msgstr "Vrij"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "Sleep lijn naar een collega of contact om door te verbinden"
+
+msgid "Run in Background"
+msgstr "Op de achtergrond uitvoeren"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "Houd Deskphone actief voor inkomende gesprekken bij het sluiten van het venster"
+
+msgid "Audio device: {device}"
+msgstr "Audioapparaat: {device}"
+
+msgid "Pick up colleague's call"
+msgstr "Gesprek van collega overnemen"
+
+msgid "Pickup {name}"
+msgstr "Overnemen: {name}"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "Lijn 2 in de wacht doorverbonden naar {name}"
+
+msgid "Transfer failed: {error}"
+msgstr "Doorverbinden mislukt: {error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "Inkomend gesprek doorgestuurd naar {name}"
+
+msgid "Call transferred to {name}"
+msgstr "Gesprek doorverbonden naar {name}"
+
+msgid "No active call to transfer to {name}"
+msgstr "Geen actief gesprek om door te verbinden naar {name}"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "Gesprekken samengevoegd: {first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "Samenvoegen mislukt: {error}"
+
+msgid "Dialing…"
+msgstr "Bezig met bellen…"
+
+msgid "Ready for incoming calls"
+msgstr "Gereed voor inkomende gesprekken"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "Voor {name} ({target}) • Wisselgesprek"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "Voor {name} ({target}){suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "Oproep voor {name} ({target})"
+
+msgid "From: {name} ({number})"
+msgstr "Van: {name} ({number})"
+
+msgid "From: {name}"
+msgstr "Van: {name}"
+
+msgid "Group {target}"
+msgstr "Groep {target}"
+
+msgid "Group Call"
+msgstr "Groepsoproep"
+
+msgid "For {target}{suffix}"
+msgstr "Voor {target}{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "Groepsoproep {group} ({target}): {caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "Groepsoproep ({target}): {caller}"
+
+msgid "Group Call: {caller}"
+msgstr "Groepsoproep: {caller}"
+
+msgid "Number: {number}"
+msgstr "Nummer: {number}"
+
+msgid "Remote party hung up"
+msgstr "Gesprekspartner heeft opgehangen"
+
+msgid "Held call ({name}) ended"
+msgstr "Gesprek in de wacht ({name}) beëindigd"
+
+msgid "Active"
+msgstr "Actief"
+
+msgid "Ready"
+msgstr "Gereed"
+
+msgid "On Hold"
+msgstr "In de wacht"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • Lijn 1 • Verbonden"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • Lijn 1 • HD Voice"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • Lijn 1 • Gaat over…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • Lijn 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "Verbonden ({account})"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "Nummer: {number} • Lijn 1 in de wacht"
+
+msgid "Ringing on {extension}{department}"
+msgstr "Gaat over op {extension}{department}"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "Gaat over! Klik om over te nemen • Sleep een lijn hierheen of klik rechts om door te verbinden"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "Klik om te bellen • Sleep een lijn hierheen of klik rechts om door te verbinden"
+
+msgid "Number"
+msgstr "Nummer"
+
+msgid "Answer call"
+msgstr "Gesprek aannemen"
+
+msgid "Reject call"
+msgstr "Gesprek afwijzen"
+
+msgid "Hide banner"
+msgstr "Banner verbergen"
+
+msgid "Hold / Swap"
+msgstr "Wacht / Wisselen"
+
+msgid "On hold: {name} ({number})"
+msgstr "In de wacht: {name} ({number})"
+
+msgid "On hold"
+msgstr "In de wacht"
+
+msgid "Answer failed: {error}"
+msgstr "Aannemen mislukt: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds}s)"
+
+msgid "Unknown Caller"
+msgstr "Onbekende beller"
+
+msgid "Call waiting"
+msgstr "Wisselgesprek"
+
+msgid "Incoming call"
+msgstr "Inkomend gesprek"
+
+msgid "Call waiting: {caller}"
+msgstr "Wisselgesprek: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "Inkomend gesprek: {caller}"
+
+msgid "Answer"
+msgstr "Aannemen"
+
+msgid "Reject"
+msgstr "Afwijzen"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "Gesprek van {caller} is elders beantwoord"
+
+msgid "Missed call from {caller}"
+msgstr "Gemist gesprek van {caller}"

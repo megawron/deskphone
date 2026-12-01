@@ -1139,7 +1139,7 @@ where
                 let chat_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_btn.add_css_class("flat");
                 chat_btn.add_css_class("circular");
-                chat_btn.set_tooltip_text(Some(&format!("Sofortnachricht an {}", display_name)));
+                chat_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &display_name)])));
 
                 let p_ch = pop.clone();
                 let on_ch = on_hk_chat.clone();
@@ -1903,7 +1903,7 @@ where
 
     let grip1 = gtk::Label::new(Some("⋮⋮"));
     grip1.add_css_class("line-drag-grip");
-    grip1.set_tooltip_text(Some("Leitung auf Kollegen oder Kontakt ziehen zum Weiterleiten"));
+    grip1.set_tooltip_text(Some(&crate::i18n::tr("Drag line onto a colleague or contact to transfer")));
 
     chip1_top.append(&speaker1);
     chip1_top.append(&lbl_line1);

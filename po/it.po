@@ -1,0 +1,865 @@
+# Italian translation for Deskphone.
+# Copyright (C) 2026 Martin Gawron
+# This file is distributed under the same license as the Deskphone package (GPL-3.0-or-later).
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: deskphone 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
+"POT-Creation-Date: 2026-11-24 09:40+0100\n"
+"PO-Revision-Date: 2026-12-01 12:00+0100\n"
+"Last-Translator: Deskphone Contributors\n"
+"Language-Team: Italian\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Available"
+msgstr "Disponibile"
+
+msgid "In a Call"
+msgstr "In chiamata"
+
+msgid "Away"
+msgstr "Assente"
+
+msgid "Offline"
+msgstr "Non in linea"
+
+msgid "Ringing"
+msgstr "Squilla"
+
+msgid "Do Not Disturb"
+msgstr "Non disturbare"
+
+msgid "Incoming call: {info}"
+msgstr "Chiamata in ingresso: {info}"
+
+msgid "Incoming call…"
+msgstr "Chiamata in ingresso…"
+
+msgid "In call: {info}"
+msgstr "In chiamata: {info}"
+
+msgid "Status: {status}"
+msgstr "Stato: {status}"
+
+msgid "Unknown"
+msgstr "Sconosciuto"
+
+msgid "Answer call ({caller})"
+msgstr "Rispondi alla chiamata ({caller})"
+
+msgid "Decline call"
+msgstr "Rifiuta chiamata"
+
+msgid "Active call: {call}"
+msgstr "Chiamata attiva: {call}"
+
+msgid "End call"
+msgstr "Termina chiamata"
+
+msgid "Show Deskphone"
+msgstr "Mostra Deskphone"
+
+msgid "Quit"
+msgstr "Esci"
+
+msgid "Call Journal"
+msgstr "Registro chiamate"
+
+msgid "Call journal & missed calls"
+msgstr "Registro chiamate e chiamate perse"
+
+msgid "Contacts"
+msgstr "Contatti"
+
+msgid "Contacts & colleagues directory"
+msgstr "Contatti e rubrica colleghi"
+
+msgid "Voicemail"
+msgstr "Segreteria telefonica"
+
+msgid "Voicemail messages"
+msgstr "Messaggi in segreteria"
+
+msgid "Speed Dial"
+msgstr "Chiamata rapida"
+
+msgid "Show or hide speed dial"
+msgstr "Mostra o nascondi la chiamata rapida"
+
+msgid "Active Call"
+msgstr "Chiamata attiva"
+
+msgid "Keypad"
+msgstr "Tastierino"
+
+msgid "Search"
+msgstr "Cerca"
+
+msgid "Search (Ctrl+F)"
+msgstr "Cerca (Ctrl+F)"
+
+msgid "Connecting to phone server…"
+msgstr "Connessione al server telefonico…"
+
+msgid "Connecting to phone system…"
+msgstr "Connessione al centralino…"
+
+msgid "Read-only"
+msgstr "Sola lettura"
+
+msgid "Preferences"
+msgstr "Preferenze"
+
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgid "About Deskphone"
+msgstr "Informazioni su Deskphone"
+
+msgid "Main Menu"
+msgstr "Menu principale"
+
+msgid "General"
+msgstr "Generali"
+
+msgid "Open Preferences"
+msgstr "Apri preferenze"
+
+msgid "Show Keyboard Shortcuts"
+msgstr "Mostra scorciatoie da tastiera"
+
+msgid "Telephony"
+msgstr "Telefonia"
+
+msgid "Dial number directly (in dial field)"
+msgstr "Componi il numero direttamente (nel campo di composizione)"
+
+msgid "Close search"
+msgstr "Chiudi ricerca"
+
+msgid "Modern native SIP and PBX softphone for GNOME"
+msgstr "Softphone SIP e PBX nativo e moderno per GNOME"
+
+msgid "No New Voicemails"
+msgstr "Nessun nuovo messaggio in segreteria"
+
+msgid "Your voicemail inbox is currently empty."
+msgstr "La tua segreteria telefonica è attualmente vuota."
+
+msgid "Call voicemail to listen to messages"
+msgstr "Chiama la segreteria telefonica per ascoltare i messaggi"
+
+msgid "Call Voicemail"
+msgstr "Chiama segreteria"
+
+msgid "Profile"
+msgstr "Profilo"
+
+msgid "Profile Picture"
+msgstr "Immagine del profilo"
+
+msgid "Stored on Swyx server"
+msgstr "Archiviata sul server Swyx"
+
+msgid "No profile picture set"
+msgstr "Nessuna immagine del profilo impostata"
+
+msgid "Change…"
+msgstr "Cambia…"
+
+msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
+msgstr "Scegli una nuova immagine del profilo (JPEG, PNG o WebP)"
+
+msgid "Remove profile picture"
+msgstr "Rimuovi immagine del profilo"
+
+msgid "Images (PNG, JPEG, WebP, BMP)"
+msgstr "Immagini (PNG, JPEG, WebP, BMP)"
+
+msgid "Choose Profile Picture"
+msgstr "Scegli immagine del profilo"
+
+msgid "Could not process image: {error}"
+msgstr "Impossibile elaborare l'immagine: {error}"
+
+msgid "Uploading to Swyx server…"
+msgstr "Caricamento sul server Swyx…"
+
+msgid "Profile picture updated"
+msgstr "Immagine del profilo aggiornata"
+
+msgid "Upload failed: {error}"
+msgstr "Caricamento non riuscito: {error}"
+
+msgid "Removing profile picture…"
+msgstr "Rimozione immagine del profilo…"
+
+msgid "Profile picture removed"
+msgstr "Immagine del profilo rimossa"
+
+msgid "Remove failed: {error}"
+msgstr "Rimozione non riuscita: {error}"
+
+msgid "Account & Server"
+msgstr "Account e server"
+
+msgid "Standard SIP (FRITZ!Box, Sipgate, …)"
+msgstr "SIP standard (FRITZ!Box, Sipgate, …)"
+
+msgid "Provider"
+msgstr "Provider"
+
+msgid "Server / Hostname"
+msgstr "Server / Nome host"
+
+msgid "SIP Port"
+msgstr "Porta SIP"
+
+msgid "SIP Domain / Realm (optional)"
+msgstr "Dominio SIP / Realm (facoltativo)"
+
+msgid "Username"
+msgstr "Nome utente"
+
+msgid "Password"
+msgstr "Password"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Headphones / Speakers"
+msgstr "Cuffie / Altoparlanti"
+
+msgid "For calls"
+msgstr "Per le chiamate"
+
+msgid "Microphone"
+msgstr "Microfono"
+
+msgid "Ringtone"
+msgstr "Suoneria"
+
+msgid "For incoming calls"
+msgstr "Per le chiamate in ingresso"
+
+msgid "Test ringtone"
+msgstr "Prova suoneria"
+
+msgid "Search contacts"
+msgstr "Cerca nei contatti"
+
+msgid "No Contacts"
+msgstr "Nessun contatto"
+
+msgid "Contacts appear here once connected to your phone system."
+msgstr "I contatti appariranno qui una volta connessi al centralino."
+
+msgid "Search call journal"
+msgstr "Cerca nel registro chiamate"
+
+msgid "All"
+msgstr "Tutte"
+
+msgid "Missed"
+msgstr "Perse"
+
+msgid "Incoming"
+msgstr "In ingresso"
+
+msgid "Outgoing"
+msgstr "In uscita"
+
+msgid "No Calls"
+msgstr "Nessuna chiamata"
+
+msgid "Incoming, outgoing, and missed calls will appear here."
+msgstr "Le chiamate in ingresso, in uscita e perse appariranno qui."
+
+msgid "Swap"
+msgstr "Scambia"
+
+msgid "Swap between active and held call"
+msgstr "Alterna tra la chiamata attiva e quella in attesa"
+
+msgid "Merge"
+msgstr "Unisci"
+
+msgid "Connect both calls (attended transfer)"
+msgstr "Collega entrambe le chiamate (trasferimento con consultazione)"
+
+msgid "Mute"
+msgstr "Muto"
+
+msgid "Hold"
+msgstr "Attesa"
+
+msgid "Transfer (Opens contacts or drag line onto contact)"
+msgstr "Trasferisci (apre i contatti o trascina la linea su un contatto)"
+
+msgid "Show or hide keypad (DTMF for voice menus)"
+msgstr "Mostra o nascondi il tastierino (DTMF per menu vocali)"
+
+msgid "Keypad (DTMF for voice menus)"
+msgstr "Tastierino (DTMF per menu vocali)"
+
+msgid "Hang Up"
+msgstr "Riaggancia"
+
+msgid "DTMF Keypad (Voice Menu / IVR)"
+msgstr "Tastierino DTMF (Menu vocale / IVR)"
+
+msgid "Ready for digits"
+msgstr "Pronto per l'inserimento di cifre"
+
+msgid "Clear digits"
+msgstr "Cancella cifre"
+
+msgid "Dial"
+msgstr "Componi"
+
+msgid "Show or hide dialpad"
+msgstr "Mostra o nascondi il tastierino numerico"
+
+msgid "Number or name"
+msgstr "Numero o nome"
+
+msgid "Enter number"
+msgstr "Inserisci numero"
+
+msgid "Delete digit (Backspace)"
+msgstr "Elimina cifra (Backspace)"
+
+msgid "Call {name}"
+msgstr "Chiama {name}"
+
+msgid "Instant Messaging"
+msgstr "Messaggistica istantanea"
+
+msgid ""
+"Send instant messages via SIP MESSAGE (RFC 3428).\n"
+"Messages are ephemeral and cleared when closing."
+msgstr ""
+"Invia messaggi istantanei tramite SIP MESSAGE (RFC 3428).\n"
+"I messaggi sono temporanei e vengono cancellati alla chiusura."
+
+msgid "Message"
+msgstr "Messaggio"
+
+msgid "Press Enter to send"
+msgstr "Premi Invio per inviare"
+
+msgid "Send"
+msgstr "Invia"
+
+msgid "GNOME Contacts"
+msgstr "GNOME Contatti"
+
+msgid "Sync GNOME Contacts"
+msgstr "Sincronizza GNOME Contatti"
+
+msgid "Include local address books and GNOME Online Accounts"
+msgstr "Includi le rubriche locali e gli account online di GNOME"
+
+msgid "Mon"
+msgstr "Lun"
+
+msgid "Tue"
+msgstr "Mar"
+
+msgid "Wed"
+msgstr "Mer"
+
+msgid "Thu"
+msgstr "Gio"
+
+msgid "Fri"
+msgstr "Ven"
+
+msgid "Sat"
+msgstr "Sab"
+
+msgid "Sun"
+msgstr "Dom"
+
+msgid "Monday"
+msgstr "Lunedì"
+
+msgid "Tuesday"
+msgstr "Martedì"
+
+msgid "Wednesday"
+msgstr "Mercoledì"
+
+msgid "Thursday"
+msgstr "Giovedì"
+
+msgid "Friday"
+msgstr "Venerdì"
+
+msgid "Saturday"
+msgstr "Sabato"
+
+msgid "Sunday"
+msgstr "Domenica"
+
+msgid "Softphone (PC Audio)"
+msgstr "Softphone (Audio PC)"
+
+msgid "CTI (Desk Phone)"
+msgstr "CTI (Telefono da tavolo)"
+
+msgid "Telephony: PC Audio active • Click for CTI (Desk Phone)"
+msgstr "Telefonia: Audio PC attivo • Fai clic per CTI (Telefono da tavolo)"
+
+msgid "Telephony: CTI (Desk Phone) active • Click for PC Audio"
+msgstr "Telefonia: CTI (Telefono da tavolo) attivo • Fai clic per Audio PC"
+
+msgid "Mobile"
+msgstr "Cellulare"
+
+msgid "Internal"
+msgstr "Interno"
+
+msgid "Landline"
+msgstr "Fisso"
+
+msgid "External"
+msgstr "Esterno"
+
+msgid "Extension {ext}"
+msgstr "Interno {ext}"
+
+msgid "Favorite (Speed Dial)"
+msgstr "Preferito (Chiamata rapida)"
+
+msgid "Extension"
+msgstr "Interno"
+
+msgid "Direct"
+msgstr "Diretto"
+
+msgid "Status"
+msgstr "Stato"
+
+msgid "Drag line here or right-click to transfer call"
+msgstr "Trascina la linea qui o fai clic destro per trasferire la chiamata"
+
+msgid "Open chat with {name}"
+msgstr "Apri chat con {name}"
+
+msgid "Chat with {name}"
+msgstr "Chat con {name}"
+
+msgid "Call {name} ({number})"
+msgstr "Chiama {name} ({number})"
+
+msgid "Transfer Call"
+msgstr "Trasferisci chiamata"
+
+msgid "Transfer active or ringing call directly to {name} ({number})"
+msgstr "Trasferisci la chiamata attiva o in arrivo direttamente a {name} ({number})"
+
+msgid "Remove from favorites"
+msgstr "Rimuovi dai preferiti"
+
+msgid "Add to favorites"
+msgstr "Aggiungi ai preferiti"
+
+msgid "{name} removed from favorites"
+msgstr "{name} rimosso dai preferiti"
+
+msgid "{name} added to favorites"
+msgstr "{name} aggiunto ai preferiti"
+
+msgid "Send instant message to {name}"
+msgstr "Invia messaggio istantaneo a {name}"
+
+msgid "Copy number"
+msgstr "Copia numero"
+
+msgid "{base} • Picked up by: {who}"
+msgstr "{base} • Presa da: {who}"
+
+msgid "{base} • Answered by: {who}"
+msgstr "{base} • Risposta da: {who}"
+
+msgid "Target: {target} • Picked up by {who}"
+msgstr "Destinazione: {target} • Presa da {who}"
+
+msgid "Target: {target} • Answered by {who}"
+msgstr "Destinazione: {target} • Risposta da {who}"
+
+msgid "Target: {target} • Not answered"
+msgstr "Destinazione: {target} • Senza risposta"
+
+msgid "Target: {target}"
+msgstr "Destinazione: {target}"
+
+msgid "Duration"
+msgstr "Durata"
+
+msgid "Call back: {name}"
+msgstr "Richiama: {name}"
+
+msgid "Call back {name}"
+msgstr "Richiama {name}"
+
+msgid "No Results"
+msgstr "Nessun risultato"
+
+msgid "No matching entries found in the call journal."
+msgstr "Nessuna voce corrispondente trovata nel registro chiamate."
+
+msgid "Digits: {digits}"
+msgstr "Cifre: {digits}"
+
+msgid "Change presence status (click to select)"
+msgstr "Cambia stato di presenza (fai clic per selezionare)"
+
+msgid "Call forwarding active"
+msgstr "Inoltro di chiamata attivo"
+
+msgid "CALL FORWARDING"
+msgstr "INOLTRO DI CHIAMATA"
+
+msgid "Off (No Forwarding)"
+msgstr "Disattivo (nessun inoltro)"
+
+msgid "Forward to:"
+msgstr "Inoltra a:"
+
+msgid "Phone number (Enter)"
+msgstr "Numero di telefono (Invio)"
+
+msgid "Status • Call forwarding active to: {number}"
+msgstr "Stato • Inoltro di chiamata attivo verso: {number}"
+
+msgid "Presence status & call forwarding (click to change)"
+msgstr "Stato di presenza e inoltro di chiamata (fai clic per cambiare)"
+
+msgid "Line 1 • CTI mode ready • Desk phone connected"
+msgstr "Linea 1 • Modalità CTI pronta • Telefono da tavolo connesso"
+
+msgid "Line 1 • Softphone ready • PC Audio"
+msgstr "Linea 1 • Softphone pronto • Audio PC"
+
+msgid "Line 1 • CTI mode active • Controlling desk phone"
+msgstr "Linea 1 • Modalità CTI attiva • Controllo del telefono da tavolo"
+
+msgid "Remove from speed dial / favorites"
+msgstr "Rimuovi da chiamata rapida / preferiti"
+
+msgid "Line 1 • HD"
+msgstr "Linea 1 • HD"
+
+msgid "Enter a phone number or select a contact"
+msgstr "Inserisci un numero di telefono o seleziona un contatto"
+
+msgid "Dialing unavailable while connecting"
+msgstr "Composizione non disponibile durante la connessione"
+
+msgid "Call {number} (Enter)"
+msgstr "Chiama {number} (Invio)"
+
+msgid "Line 1"
+msgstr "Linea 1"
+
+msgid "Line 2"
+msgstr "Linea 2"
+
+msgid "Dismiss notification"
+msgstr "Chiudi notifica"
+
+msgid "Presence status: {status}"
+msgstr "Stato di presenza: {status}"
+
+msgid "Unmute"
+msgstr "Attiva microfono"
+
+msgid "Microphone muted"
+msgstr "Microfono disattivato"
+
+msgid "Microphone active"
+msgstr "Microfono attivo"
+
+msgid "Resume call"
+msgstr "Riprendi chiamata"
+
+msgid "Call on hold"
+msgstr "Chiamata in attesa"
+
+msgid "Call resumed"
+msgstr "Chiamata ripresa"
+
+msgid "Drag line onto a contact or right-click → Transfer Call"
+msgstr "Trascina la linea su un contatto o fai clic destro → Trasferisci chiamata"
+
+msgid "Call from {name} declined"
+msgstr "Chiamata da {name} rifiutata"
+
+msgid "Connecting to phone server… Please wait a moment."
+msgstr "Connessione al server telefonico… Attendi un momento."
+
+msgid "{count} new voicemail(s)"
+msgstr "{count} nuovo/i messaggio/i in segreteria"
+
+msgid "{count} saved voicemail(s)"
+msgstr "{count} messaggio/i salvato/i in segreteria"
+
+msgid "Messages stored in your voicemail inbox:"
+msgstr "Messaggi salvati nella tua segreteria telefonica:"
+
+msgid "{new} new and {old} saved voicemail(s) in your inbox."
+msgstr "{new} nuovo/i e {old} messaggio/i salvato/i nella tua segreteria."
+
+msgid "{count} saved voicemail(s) in your inbox."
+msgstr "{count} messaggio/i salvato/i nella tua segreteria."
+
+msgid "Call connected: {target}"
+msgstr "Chiamata connessa: {target}"
+
+msgid "Message from {name}"
+msgstr "Messaggio da {name}"
+
+msgid "Call back caller"
+msgstr "Richiama il chiamante"
+
+msgid "Set up your SIP or PBX account to start making calls"
+msgstr "Configura il tuo account SIP o PBX per iniziare a effettuare chiamate"
+
+msgid "Close Window"
+msgstr "Chiudi finestra"
+
+msgid "Stay reachable for incoming phone calls in the background"
+msgstr "Resta raggiungibile in background per le chiamate in ingresso"
+
+msgid "Automatic"
+msgstr "Automatico"
+
+msgid "Phone System"
+msgstr "Centralino"
+
+msgid "Advanced"
+msgstr "Avanzate"
+
+msgid "Phone system, SIP port, and domain"
+msgstr "Centralino, porta SIP e dominio"
+
+msgid "System Default"
+msgstr "Predefinito di sistema"
+
+msgid "Please enter server and username in Preferences."
+msgstr "Inserisci server e nome utente nelle Preferenze."
+
+msgid "Connecting to {server}…"
+msgstr "Connessione a {server}…"
+
+msgid "Connection error: {error}"
+msgstr "Errore di connessione: {error}"
+
+msgid ""
+"No speed dials yet.\n"
+"Add contacts via ★ in Contacts or Call Journal."
+msgstr ""
+"Nessuna chiamata rapida.\n"
+"Aggiungi contatti con ★ da Contatti o Registro chiamate."
+
+msgid "Transfer current or ringing call directly to {name} ({number})"
+msgstr "Trasferisci la chiamata corrente o in arrivo direttamente a {name} ({number})"
+
+msgid "Contact not found or invalid phone number"
+msgstr "Contatto non trovato o numero di telefono non valido"
+
+msgid "Line 1 volume: {percent}% • Drag to adjust"
+msgstr "Volume linea 1: {percent}% • Trascina per regolare"
+
+msgid "Line 2 volume: {percent}% • Drag to adjust"
+msgstr "Volume linea 2: {percent}% • Trascina per regolare"
+
+msgid "Line 2 • Click to swap • Drag onto a contact to transfer"
+msgstr "Linea 2 • Fai clic per scambiare • Trascina su un contatto per trasferire"
+
+msgid "Free"
+msgstr "Libera"
+
+msgid "Drag line onto a colleague or contact to transfer"
+msgstr "Trascina la linea su un collega o un contatto per trasferire"
+
+msgid "Run in Background"
+msgstr "Esegui in background"
+
+msgid "Keep Deskphone active for incoming calls when closing the window"
+msgstr "Mantieni Deskphone attivo per le chiamate in ingresso alla chiusura della finestra"
+
+msgid "Audio device: {device}"
+msgstr "Dispositivo audio: {device}"
+
+msgid "Pick up colleague's call"
+msgstr "Rispondi alla chiamata del collega"
+
+msgid "Pickup {name}"
+msgstr "Prendi {name}"
+
+msgid "Held line 2 transferred to {name}"
+msgstr "Linea 2 in attesa trasferita a {name}"
+
+msgid "Transfer failed: {error}"
+msgstr "Trasferimento non riuscito: {error}"
+
+msgid "Incoming call deflected to {name}"
+msgstr "Chiamata in ingresso deviata a {name}"
+
+msgid "Call transferred to {name}"
+msgstr "Chiamata trasferita a {name}"
+
+msgid "No active call to transfer to {name}"
+msgstr "Nessuna chiamata attiva da trasferire a {name}"
+
+msgid "Calls merged: {first} ↔ {second}"
+msgstr "Chiamate unite: {first} ↔ {second}"
+
+msgid "Merge failed: {error}"
+msgstr "Unione non riuscita: {error}"
+
+msgid "Dialing…"
+msgstr "Composizione…"
+
+msgid "Ready for incoming calls"
+msgstr "Pronto per le chiamate in ingresso"
+
+msgid "For {name} ({target}) • Call waiting"
+msgstr "Per {name} ({target}) • Avviso di chiamata"
+
+msgid "For {name} ({target}){suffix}"
+msgstr "Per {name} ({target}){suffix}"
+
+msgid "Call for {name} ({target})"
+msgstr "Chiamata per {name} ({target})"
+
+msgid "From: {name} ({number})"
+msgstr "Da: {name} ({number})"
+
+msgid "From: {name}"
+msgstr "Da: {name}"
+
+msgid "Group {target}"
+msgstr "Gruppo {target}"
+
+msgid "Group Call"
+msgstr "Chiamata di gruppo"
+
+msgid "For {target}{suffix}"
+msgstr "Per {target}{suffix}"
+
+msgid "Group Call {group} ({target}): {caller}"
+msgstr "Chiamata di gruppo {group} ({target}): {caller}"
+
+msgid "Group Call ({target}): {caller}"
+msgstr "Chiamata di gruppo ({target}): {caller}"
+
+msgid "Group Call: {caller}"
+msgstr "Chiamata di gruppo: {caller}"
+
+msgid "Number: {number}"
+msgstr "Numero: {number}"
+
+msgid "Remote party hung up"
+msgstr "L'interlocutore ha riagganciato"
+
+msgid "Held call ({name}) ended"
+msgstr "Chiamata in attesa ({name}) terminata"
+
+msgid "Active"
+msgstr "Attiva"
+
+msgid "Ready"
+msgstr "Pronto"
+
+msgid "On Hold"
+msgstr "In attesa"
+
+msgid "{number} • Line 1 • Connected"
+msgstr "{number} • Linea 1 • Connessa"
+
+msgid "{number} • Line 1 • HD Voice"
+msgstr "{number} • Linea 1 • Voce HD"
+
+msgid "{number} • Line 1 • Ringing…"
+msgstr "{number} • Linea 1 • Squilla…"
+
+msgid "{number} • Line 1 • {status}"
+msgstr "{number} • Linea 1 • {status}"
+
+msgid "Connected ({account})"
+msgstr "Connesso ({account})"
+
+msgid "Number: {number} • Line 1 on hold"
+msgstr "Numero: {number} • Linea 1 in attesa"
+
+msgid "Ringing on {extension}{department}"
+msgstr "Squilla su {extension}{department}"
+
+msgid "Ringing! Click to pick up • Drag a line here or right-click to transfer"
+msgstr "Squilla! Fai clic per rispondere • Trascina una linea qui o fai clic destro per trasferire"
+
+msgid "Click to call • Drag a line here or right-click to transfer"
+msgstr "Fai clic per chiamare • Trascina una linea qui o fai clic destro per trasferire"
+
+msgid "Number"
+msgstr "Numero"
+
+msgid "Answer call"
+msgstr "Rispondi alla chiamata"
+
+msgid "Reject call"
+msgstr "Rifiuta chiamata"
+
+msgid "Hide banner"
+msgstr "Nascondi banner"
+
+msgid "Hold / Swap"
+msgstr "Attesa / Scambia"
+
+msgid "On hold: {name} ({number})"
+msgstr "In attesa: {name} ({number})"
+
+msgid "On hold"
+msgstr "In attesa"
+
+msgid "Answer failed: {error}"
+msgstr "Risposta non riuscita: {error}"
+
+msgid "{number} • {time} ({seconds}s)"
+msgstr "{number} • {time} ({seconds} s)"
+
+msgid "Unknown Caller"
+msgstr "Chiamante sconosciuto"
+
+msgid "Call waiting"
+msgstr "Avviso di chiamata"
+
+msgid "Incoming call"
+msgstr "Chiamata in ingresso"
+
+msgid "Call waiting: {caller}"
+msgstr "Avviso di chiamata: {caller}"
+
+msgid "Incoming call: {caller}"
+msgstr "Chiamata in ingresso: {caller}"
+
+msgid "Answer"
+msgstr "Rispondi"
+
+msgid "Reject"
+msgstr "Rifiuta"
+
+msgid "Call from {caller} was answered elsewhere"
+msgstr "La chiamata da {caller} è stata risposta altrove"
+
+msgid "Missed call from {caller}"
+msgstr "Chiamata persa da {caller}"

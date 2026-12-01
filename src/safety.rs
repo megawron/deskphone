@@ -999,12 +999,23 @@ mod tests {
             crate::i18n::trf("Call {name}", &[("name", "Alice")]),
             "Call Alice"
         );
-        // Verify po/de.po exists and was compiled by build.rs into target/locale/de/LC_MESSAGES/deskphone.mo
-        let de_po = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po");
-        assert!(de_po.exists(), "po/de.po must exist");
-        let de_mo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target/locale/de/LC_MESSAGES/deskphone.mo");
-        assert!(de_mo.exists(), "compiled German .mo catalog must exist");
+        // Verify every language listed in po/LINGUAS has a .po file and was compiled by build.rs into .mo
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let linguas = std::fs::read_to_string(root.join("po/LINGUAS"))
+            .expect("po/LINGUAS must be readable");
+        let langs: Vec<&str> = linguas
+            .lines()
+            .map(|l| l.trim())
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect();
+        assert!(langs.contains(&"de"), "po/LINGUAS must contain 'de'");
+        assert!(langs.len() >= 18, "po/LINGUAS should include all enterprise locales");
+        for lang in langs {
+            let po_path = root.join(format!("po/{lang}.po"));
+            assert!(po_path.exists(), "po/{lang}.po must exist");
+            let mo_path = root.join(format!("target/locale/{lang}/LC_MESSAGES/deskphone.mo"));
+            assert!(mo_path.exists(), "compiled .mo catalog for '{lang}' must exist");
+        }
     }
 
     #[test]
