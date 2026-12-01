@@ -1,11 +1,22 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
-use crate::models::{
-    CallJournalEntry, Contact, initial_mock_contacts, initial_mock_journal,
-};
+use crate::models::{CallJournalEntry, Contact};
 use crate::safety::{SafetyError, SafetyGate};
+
+/// Feature flags exposed by the active phone system provider so provider-exclusive UI
+/// (such as SwyxWare chat, server-side call forwarding, live BLF presence, or server avatars)
+/// stays cleanly hidden when using Standard SIP or Asterisk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderCapabilities {
+    pub chat: bool,
+    pub call_forwarding: bool,
+    pub pbx_presence: bool,
+    pub voicemail_list: bool,
+    pub server_avatar: bool,
+    pub group_pickup: bool,
+}
 
 /// Unterstützte Telefonie-Anbieter / PBX-Protokolle
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,8 +54,37 @@ impl ProviderKind {
         }
     }
 
+    pub fn capabilities(&self) -> ProviderCapabilities {
+        match self {
+            Self::Swyx => ProviderCapabilities {
+                chat: true,
+                call_forwarding: true,
+                pbx_presence: true,
+                voicemail_list: true,
+                server_avatar: true,
+                group_pickup: true,
+            },
+            Self::Asterisk => ProviderCapabilities {
+                chat: false,
+                call_forwarding: false,
+                pbx_presence: false,
+                voicemail_list: false,
+                server_avatar: false,
+                group_pickup: true,
+            },
+            Self::GenericSip | Self::Auto => ProviderCapabilities {
+                chat: false,
+                call_forwarding: false,
+                pbx_presence: false,
+                voicemail_list: false,
+                server_avatar: false,
+                group_pickup: false,
+            },
+        }
+    }
+
     pub fn supports_server_avatar(&self) -> bool {
-        matches!(self, Self::Swyx)
+        self.capabilities().server_avatar
     }
 }
 
@@ -146,8 +186,8 @@ impl Default for SwyxDataStore {
             site_id: 0,
             user_id: 0,
             passive_mode: false,
-            contacts: initial_mock_contacts(),
-            journal: initial_mock_journal(),
+            contacts: Vec::new(),
+            journal: Vec::new(),
             speed_dials: Vec::new(),
             forward_number: String::new(),
             forward_enabled: false,
@@ -427,7 +467,7 @@ impl SwyxBridge {
                 let mut sanitized = store.clone();
                 sanitized.password.clear();
                 if let Ok(json) = serde_json::to_string_pretty(&sanitized) {
-                    let _ = fs::write(&file_path, json);
+                    write_private_file(&file_path, json.as_bytes());
                 }
             }
         } else if !store.server_ip.is_empty() && !store.user_name.is_empty() {
@@ -442,17 +482,26 @@ impl SwyxBridge {
         store
     }
 
-    /// Saves the current dataset safely (credentials stored encrypted in Keyring, omitted from data.json)
+    /// Saves the current dataset safely (credentials stored encrypted in Keyring, omitted from data.json;
+    /// file permissions locked to `0600` on Unix).
     pub fn save_data(&self, store: &SwyxDataStore) {
         let file_path = self.config_dir.join("data.json");
         let mut to_disk = store.clone();
-        if !to_disk.password.is_empty()
-            && crate::portals::store_password(&to_disk.server_ip, &to_disk.user_name, &to_disk.password)
-        {
-            to_disk.password.clear();
+        if !to_disk.password.is_empty() {
+            if crate::portals::store_password(
+                &to_disk.server_ip,
+                &to_disk.user_name,
+                &to_disk.password,
+            ) {
+                to_disk.password.clear();
+            } else {
+                tracing::warn!(
+                    "System keyring unavailable; persisting configuration with restricted 0600 permissions"
+                );
+            }
         }
         if let Ok(json) = serde_json::to_string_pretty(&to_disk) {
-            let _ = fs::write(&file_path, json);
+            write_private_file(&file_path, json.as_bytes());
         }
     }
 
@@ -462,4 +511,24 @@ impl SwyxBridge {
     pub fn assert_can_call(target: &str) -> Result<(), SafetyError> {
         SafetyGate::assert_can_call(target)
     }
+}
+
+fn write_private_file(path: &Path, bytes: &[u8]) {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)
+        {
+            let _ = f.write_all(bytes);
+            let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+            return;
+        }
+    }
+    let _ = fs::write(path, bytes);
 }

@@ -328,14 +328,20 @@ pub fn open_settings_dialog(
         ))
         .build();
 
+    let row_voicemail_number = adw::EntryRow::builder()
+        .title(&tr("Voicemail Number (optional)"))
+        .text(&current_store.voicemail_number)
+        .build();
+
     let advanced_expander = adw::ExpanderRow::builder()
         .title(&tr("Advanced"))
-        .subtitle(&tr("Phone system, SIP port, and domain"))
+        .subtitle(&tr("Phone system, SIP port, domain, and voicemail"))
         .expanded(false)
         .build();
     advanced_expander.add_row(&row_provider);
     advanced_expander.add_row(&row_sip_port);
     advanced_expander.add_row(&row_sip_realm);
+    advanced_expander.add_row(&row_voicemail_number);
 
     conn_group.add(&row_server);
     conn_group.add(&row_user);
@@ -442,7 +448,9 @@ pub fn open_settings_dialog(
                 }
             }
             if !played {
-                deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst(None, 0.28);
+                deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst_on_device(
+                    &dev_id, None, 0.28,
+                );
             }
         });
     });
@@ -480,6 +488,7 @@ pub fn open_settings_dialog(
         let prof_grp = profile_group.clone();
         let port_row = row_sip_port.clone();
         let realm_row = row_sip_realm.clone();
+        let vm_row = row_voicemail_number.clone();
         let s_row = row_server.clone();
         let u_row = row_user.clone();
         let p_row = row_password.clone();
@@ -510,6 +519,7 @@ pub fn open_settings_dialog(
             let new_server = s_row.text().trim().to_string();
             let new_port = port_row.text().trim().parse::<u16>().unwrap_or(5060);
             let new_realm = realm_row.text().trim().to_string();
+            let new_vm = vm_row.text().trim().to_string();
             let new_user = u_row.text().trim().to_string();
             let new_pass = p_row.text().to_string();
 
@@ -525,6 +535,8 @@ pub fn open_settings_dialog(
                 .get(ar_row.selected() as usize)
                 .map(|d| d.id.clone())
                 .unwrap_or_else(|| "default".to_string());
+
+            crate::engine_bridge::EngineBridge::set_audio_devices(&out_id, &in_id);
 
             let new_ext = {
                 let candidate = new_user.split_whitespace().last().unwrap_or("").to_string();
@@ -542,11 +554,14 @@ pub fn open_settings_dialog(
                 store.provider = new_provider;
                 store.sip_port = new_port;
                 store.sip_realm = new_realm;
+                store.voicemail_number = new_vm;
                 store.server_ip = new_server.clone();
                 store.user_name = new_user.clone();
                 store.extension = new_ext.clone();
                 store.password = new_pass;
-                store.pickup_prefix = "*8".to_string();
+                if store.pickup_prefix.trim().is_empty() {
+                    store.pickup_prefix = "*8".to_string();
+                }
                 store.passive_mode = false;
                 store.background_on_close = bg_row.is_active();
                 store.audio_output_device = out_id;
@@ -584,6 +599,9 @@ pub fn open_settings_dialog(
 
     let sc_realm = save_changes.clone();
     row_sip_realm.connect_changed(move |_| sc_realm());
+
+    let sc_vm = save_changes.clone();
+    row_voicemail_number.connect_changed(move |_| sc_vm());
 
     let sc2 = save_changes.clone();
     row_user.connect_changed(move |_| sc2());

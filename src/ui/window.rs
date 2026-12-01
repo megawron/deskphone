@@ -75,7 +75,8 @@ impl RingtonePlayer {
                 };
 
                 if !played_external {
-                    if !deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst(
+                    if !deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst_on_device(
+                        &dev,
                         Some(&ringing),
                         0.28,
                     ) {
@@ -142,7 +143,7 @@ impl RingtonePlayer {
                 false
             };
             if !played_external {
-                deskphone_core::rtp::AudioDeviceManager::play_call_waiting_tone(0.10);
+                deskphone_core::rtp::AudioDeviceManager::play_call_waiting_tone_on_device(&dev, 0.10);
             }
         });
     }
@@ -244,6 +245,8 @@ pub struct MainWindow {
     pub dial_entry: gtk::SearchEntry,
     /// Shows the in-call page with sample data (used for `--demo` screenshots).
     pub show_demo_call: Rc<dyn Fn()>,
+    /// Shows the contacts page (used for `--demo` screenshots).
+    pub show_demo_contacts: Rc<dyn Fn()>,
 }
 
 impl MainWindow {
@@ -274,6 +277,13 @@ impl MainWindow {
         };
         let is_unconfigured =
             !is_demo && (store.server_ip.trim().is_empty() || store.user_name.trim().is_empty());
+        EngineBridge::set_audio_devices(&store.audio_output_device, &store.audio_input_device);
+        let initial_caps = if is_demo {
+            crate::swyx_bridge::ProviderKind::Swyx.capabilities()
+        } else {
+            store.provider.capabilities()
+        };
+        let provider_caps = Rc::new(std::cell::Cell::new(initial_caps));
         let ringtone_player = RingtonePlayer::new();
 
         let (initial_width, initial_height, initial_maximized) = if is_demo {
@@ -768,10 +778,10 @@ impl MainWindow {
         let toast_overlay_cti = toast_overlay.clone();
         let on_toggle_cti = move |mode: TelephonyMode| {
             let msg = match mode {
-                TelephonyMode::Cti => "CTI-Modus aktiviert (Tischtelefon-Steuerung aktiv)",
-                TelephonyMode::Softphone => "Softphone-Modus aktiviert (PC-Audio aktiv)",
+                TelephonyMode::Cti => crate::i18n::tr("CTI mode enabled (desk phone control active)"),
+                TelephonyMode::Softphone => crate::i18n::tr("Softphone mode enabled (PC audio active)"),
             };
-            let toast = adw::Toast::new(msg);
+            let toast = adw::Toast::new(&msg);
             toast.set_timeout(2);
             toast_overlay_cti.add_toast(toast);
         };
@@ -780,6 +790,7 @@ impl MainWindow {
         let bridge_fwd = bridge.clone();
         let eb_fwd = engine_bridge.clone();
         let toast_fwd = toast_overlay.clone();
+        let caps_fwd = provider_caps.clone();
         let on_forward_changed = move |enabled: bool, number: String| {
             let mut st = bridge_fwd.load_or_init_data();
             let prev_enabled = st.forward_enabled;
@@ -788,12 +799,15 @@ impl MainWindow {
             st.forward_number = number.clone();
             bridge_fwd.save_data(&st);
 
-            if !st.passive_mode && (prev_enabled != enabled || (enabled && prev_num != number)) {
+            if !st.passive_mode
+                && caps_fwd.get().call_forwarding
+                && (prev_enabled != enabled || (enabled && prev_num != number))
+            {
                 eb_fwd.set_call_forwarding(enabled, number.clone());
                 let msg = if enabled && !number.is_empty() {
-                    format!("Rufumleitung an {} aktiv", number)
+                    crate::i18n::trf("Call forwarding active to {number}", &[("number", &number)])
                 } else {
-                    "Rufumleitung deaktiviert".to_string()
+                    crate::i18n::tr("Call forwarding disabled")
                 };
                 let t = adw::Toast::new(&msg);
                 t.set_timeout(2);
@@ -1040,26 +1054,27 @@ impl MainWindow {
             let dlg = adw::ShortcutsDialog::new();
 
             let sec_nav = adw::ShortcutsSection::new(Some(&tr("General")));
-            sec_nav.add(adw::ShortcutsItem::new(&tr("Search"), "<Control>f"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Search"), "<Primary>f"));
             sec_nav.add(adw::ShortcutsItem::new(&tr("Main Menu"), "F10"));
-            sec_nav.add(adw::ShortcutsItem::new(&tr("Open Preferences"), "<Control>comma"));
-            sec_nav.add(adw::ShortcutsItem::new(&tr("Show Keyboard Shortcuts"), "<Control>question"));
-            sec_nav.add(adw::ShortcutsItem::new(&tr("Close Window"), "<Control>w"));
-            sec_nav.add(adw::ShortcutsItem::new(&tr("Quit"), "<Control>q"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Open Preferences"), "<Primary>comma"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Show Keyboard Shortcuts"), "<Primary>question"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Close Window"), "<Primary>w"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Quit"), "<Primary>q"));
             dlg.add(sec_nav);
 
             let sec_call = adw::ShortcutsSection::new(Some(&tr("Telephony")));
             sec_call.add(adw::ShortcutsItem::new(&tr("Dial number directly (in dial field)"), "Return"));
+            sec_call.add(adw::ShortcutsItem::new(&tr("Open row actions menu"), "<Shift>F10 Menu"));
             sec_call.add(adw::ShortcutsItem::new(&tr("Close search"), "Escape"));
             dlg.add(sec_call);
 
             dlg.present(Some(&win_short));
         });
         window.add_action(&act_shortcuts);
-        app.set_accels_for_action("win.preferences", &["<Control>comma"]);
-        app.set_accels_for_action("win.shortcuts", &["<Control>question"]);
-        app.set_accels_for_action("win.close", &["<Control>w"]);
-        app.set_accels_for_action("win.quit", &["<Control>q"]);
+        app.set_accels_for_action("win.preferences", &["<Primary>comma"]);
+        app.set_accels_for_action("win.shortcuts", &["<Primary>question", "<Primary><Shift>question"]);
+        app.set_accels_for_action("win.close", &["<Primary>w"]);
+        app.set_accels_for_action("win.quit", &["<Primary>q"]);
 
         let act_close = gtk::gio::SimpleAction::new("close", None);
         let win_close = window.clone();
@@ -1070,8 +1085,18 @@ impl MainWindow {
 
         let act_about = gtk::gio::SimpleAction::new("about", None);
         let win_about = window.clone();
+        let eb_about = engine_bridge.clone();
         act_about.connect_activate(move |_, _| {
-            let about = adw::AboutDialog::builder()
+            let translator_credits = crate::i18n::tr("translator-credits");
+            let debug_info = format!(
+                "Deskphone {}\nProvider: {:?}\nSandboxed (Flatpak): {}\nDesktop: {}\nDisplay: {}\n",
+                env!("CARGO_PKG_VERSION"),
+                eb_about.resolved_provider(),
+                std::path::Path::new("/.flatpak-info").exists(),
+                std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into()),
+                std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into()),
+            );
+            let mut builder = adw::AboutDialog::builder()
                 .application_name("Deskphone")
                 .application_icon(crate::APP_ID)
                 .version(env!("CARGO_PKG_VERSION"))
@@ -1081,9 +1106,12 @@ impl MainWindow {
                 .website("https://deskphone.martingawron.com")
                 .issue_url("https://github.com/megawron/deskphone/issues")
                 .comments(&crate::i18n::tr("Modern native SIP and PBX softphone for GNOME"))
-                .license_type(gtk::License::Gpl30)
-                .build();
-            about.present(Some(&win_about));
+                .debug_info(&debug_info)
+                .license_type(gtk::License::Gpl30);
+            if translator_credits != "translator-credits" {
+                builder = builder.translator_credits(&translator_credits);
+            }
+            builder.build().present(Some(&win_about));
         });
         window.add_action(&act_about);
 
@@ -1235,7 +1263,7 @@ impl MainWindow {
                     id: cur_hld.id,
                     caller_name: cur_hld.caller_name.clone(),
                     extension: cur_hld.extension.clone(),
-                    full_number: format!("DW {}", cur_hld.extension),
+                    full_number: cur_hld.extension.clone(),
                     duration_secs: cur_hld.duration_secs,
                     is_muted: false,
                     is_held: false,
@@ -1372,7 +1400,7 @@ impl MainWindow {
                     id: held.id,
                     caller_name: held.caller_name.clone(),
                     extension: held.extension.clone(),
-                    full_number: format!("DW {}", held.extension),
+                    full_number: held.extension.clone(),
                     duration_secs: held.duration_secs,
                     is_muted: false,
                     is_held: false,
@@ -2360,7 +2388,7 @@ impl MainWindow {
                     id: format!("ext-{}", number),
                     name: if name.is_empty() { number.clone() } else { name },
                     extension: number.clone(),
-                    department: "Kurzwahl-Kontakt".into(),
+                    department: crate::i18n::tr("Speed Dial"),
                     presence: crate::models::PresenceState::Available,
                     phone: number,
                     avatar_file_id: None,
@@ -2407,6 +2435,7 @@ impl MainWindow {
             journal_entries.clone(),
             contacts_list.clone(),
             speed_dials.clone(),
+            provider_caps.clone(),
             toast_overlay.clone(),
             store.seen_call_ids.clone(),
             trigger_call.clone(),
@@ -2422,7 +2451,7 @@ impl MainWindow {
                         id: format!("ext-{}", number),
                         name: if name.is_empty() { number.clone() } else { name },
                         extension: number.clone(),
-                        department: "Rufjournal-Kontakt".into(),
+                        department: crate::i18n::tr("Call Journal"),
                         presence: crate::models::PresenceState::Available,
                         phone: number,
                         avatar_file_id: None,
@@ -2470,6 +2499,7 @@ impl MainWindow {
         let contacts_view_comps = create_contacts_view(
             contacts_list.clone(),
             speed_dials.clone(),
+            provider_caps.clone(),
             toast_overlay.clone(),
             trigger_call.clone(),
             move |name, num| tc_c(name, num),
@@ -2547,8 +2577,12 @@ impl MainWindow {
 
         let vb_status = adw::StatusPage::builder()
             .icon_name("media-tape-symbolic")
-            .title(&crate::i18n::tr("No New Voicemails"))
-            .description(&crate::i18n::tr("Your voicemail inbox is currently empty."))
+            .title(&crate::i18n::tr("Voicemail"))
+            .description(&if initial_caps.voicemail_list {
+                crate::i18n::tr("Your voicemail inbox is currently empty.")
+            } else {
+                crate::i18n::tr("Call your voicemail box, or configure a custom voicemail number in Preferences → Advanced.")
+            })
             .build();
 
         let vb_call_btn = gtk::Button::builder()
@@ -2578,7 +2612,7 @@ impl MainWindow {
             } else {
                 "VoiceBox".to_string()
             };
-            tc_vb("Voice Box".to_string(), target);
+            tc_vb(crate::i18n::tr("Voicemail"), target);
         });
 
         vb_status.set_child(Some(&vb_call_btn));
@@ -2593,6 +2627,35 @@ impl MainWindow {
         vb_clamp.set_child(Some(&voicebox_view));
         vb_scroll.set_child(Some(&vb_clamp));
         content_stack.add_named(&vb_scroll, Some("voicebox"));
+
+        let apply_provider_caps: Rc<dyn Fn(crate::swyx_bridge::ProviderCapabilities)> = {
+            let caps_cell = provider_caps.clone();
+            let sb_apply = sidebar_comps.apply_capabilities.clone();
+            let c_rel = contacts_view_comps.reload.clone();
+            let j_rel = journal_view_comps.reload.clone();
+            let tray_h = tray_handle.clone();
+            let vb_st = vb_status.clone();
+            let vb_lb = vb_list_box.clone();
+            Rc::new(move |caps| {
+                caps_cell.set(caps);
+                sb_apply(caps);
+                if let Some(ref h) = *tray_h.borrow() {
+                    let pbx_pres = caps.pbx_presence;
+                    h.update(move |t| {
+                        t.pbx_presence = pbx_pres;
+                    });
+                }
+                if !caps.voicemail_list && !vb_lb.is_visible() {
+                    vb_st.set_title(&crate::i18n::tr("Voicemail"));
+                    vb_st.set_description(Some(&crate::i18n::tr(
+                        "Call your voicemail box, or configure a custom voicemail number in Preferences → Advanced.",
+                    )));
+                }
+                c_rel();
+                j_rel();
+            })
+        };
+        apply_provider_caps(initial_caps);
 
         // 5.4 Page: In-Call (Full Flush View)
         content_stack.add_named(&incall_comps.container, Some("incall"));
@@ -3389,7 +3452,11 @@ impl MainWindow {
                                         .as_ref(),
                                 );
                                 p_name.set_text(&clean_colleague);
-                                let dept = if !colleague.department.is_empty() && colleague.department != "Swyx Intern" {
+                                let internal_lbl = crate::i18n::tr("Internal");
+                                let dept = if !colleague.department.is_empty()
+                                    && colleague.department != "Swyx Intern"
+                                    && colleague.department != internal_lbl
+                                {
                                     format!(" • {}", colleague.department)
                                 } else {
                                     String::new()
@@ -3459,6 +3526,7 @@ impl MainWindow {
         let i_ext_eng = incall_comps.caller_ext_label.clone();
         let i_timer_eng = incall_comps.timer_label.clone();
         let s_timer_eng = sidebar_comps.docked_timer_label.clone();
+        let apply_caps_eng = apply_provider_caps.clone();
 
         glib::spawn_future_local(async move {
             while let Ok(event) = engine_rx.recv().await {
@@ -3469,6 +3537,9 @@ impl MainWindow {
                             registered, account, message
                         );
                         if registered {
+                            let resolved_caps = eb_own_eng.capabilities();
+                            apply_caps_eng(resolved_caps);
+
                             *is_backend_ready_eng.borrow_mut() = true;
                             if !account.trim().is_empty() {
                                 *registered_account_eng.borrow_mut() = account.trim().to_string();
@@ -3500,7 +3571,7 @@ impl MainWindow {
                             let short = if !cfg_user_name.is_empty() {
                                 crate::ui::clean_name_for_avatar(&cfg_user_name)
                             } else {
-                                format!("Durchwahl {}", account)
+                                crate::i18n::trf("Extension {ext}", &[("ext", &account)])
                             };
                             let display_name = if !account.is_empty() && !short.contains(&account) {
                                 format!("{} ({})", short, account)
@@ -3527,10 +3598,12 @@ impl MainWindow {
                             // Native CDS Contacts, Journal & Voicemail Initial-Synchronisation
                             do_sync_j_loop();
                             do_sync_c_loop();
-                            do_sync_vm_loop();
+                            if resolved_caps.voicemail_list {
+                                do_sync_vm_loop();
+                            }
 
-                            // Eigenes Profilbild vom Swyx-Server abrufen (GET /user/{id}/image)
-                            {
+                            // Fetch own profile picture from server (only for providers supporting server avatars)
+                            if resolved_caps.server_avatar {
                                 let eb_own_av = eb_own_eng.clone();
                                 let av_widget = u_avatar_eng.clone();
                                 let own_name_alias = cfg_user_name.clone();
@@ -3558,7 +3631,10 @@ impl MainWindow {
                                 });
                             }
                         } else {
-                            if message.contains("Verbinde") {
+                            let is_connecting = message.contains("Connecting")
+                                || message.contains("Verbinde")
+                                || message.ends_with('…');
+                            if is_connecting {
                                 conn_banner_eng.set_title(&message);
                             } else if !message.is_empty() {
                                 *is_backend_ready_eng.borrow_mut() = false;
@@ -4091,10 +4167,22 @@ impl MainWindow {
             })
         };
 
+        let show_demo_contacts: Rc<dyn Fn()> = {
+            let sel = on_select.clone();
+            let lb = sidebar_comps.list_box.clone();
+            Rc::new(move || {
+                if let Some(row) = lb.row_at_index(1) {
+                    lb.select_row(Some(&row));
+                }
+                sel("contacts");
+            })
+        };
+
         MainWindow {
             window,
             dial_entry: sidebar_comps.search_entry.clone(),
             show_demo_call,
+            show_demo_contacts,
         }
     }
 }

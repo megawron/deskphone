@@ -50,6 +50,7 @@ pub struct SidebarComponents {
     pub refresh_hotkeys_presence: Rc<dyn Fn()>,
     pub set_backend_ready: Rc<dyn Fn(bool)>,
     pub refresh_dial_sensitivity: Rc<dyn Fn()>,
+    pub apply_capabilities: Rc<dyn Fn(crate::swyx_bridge::ProviderCapabilities)>,
 }
 
 /// Prüft eine Eingabe in der Schnellwahlleiste und löst entweder einen bekannten Kontakt
@@ -316,6 +317,7 @@ where
 
     let pres_checks: Rc<RefCell<Vec<(PresenceState, gtk::Image)>>> =
         Rc::new(RefCell::new(Vec::new()));
+    let pbx_only_pres_btns: Rc<RefCell<Vec<gtk::Button>>> = Rc::new(RefCell::new(Vec::new()));
     let initial_pres = *current_presence.borrow();
 
     for state in states {
@@ -325,7 +327,11 @@ where
         s_dot.add_css_class(state.css_class());
         s_dot.set_valign(gtk::Align::Center);
 
-        let s_lbl = gtk::Label::new(Some(&state.label()));
+        let own_status_label = match state {
+            PresenceState::Busy => crate::i18n::tr("Do Not Disturb"),
+            other => other.label(),
+        };
+        let s_lbl = gtk::Label::new(Some(&own_status_label));
         s_lbl.set_halign(gtk::Align::Start);
 
         let s_check = gtk::Image::from_icon_name("object-select-symbolic");
@@ -342,6 +348,9 @@ where
         let item_btn = gtk::Button::new();
         item_btn.set_child(Some(&btn_box));
         item_btn.add_css_class("flat");
+        if matches!(state, PresenceState::Away | PresenceState::LoggedOut) {
+            pbx_only_pres_btns.borrow_mut().push(item_btn.clone());
+        }
 
         let p_ref = current_presence.clone();
         let dot_clone = dot.clone();
@@ -375,11 +384,13 @@ where
         }
     });
 
-    // --- SECTION 2: Rufumleitung (Kompakt & aufgeräumt ohne Extra-Icons im Hauptfenster) ---
+    // --- SECTION 2: Call Forwarding (shown only for providers supporting server-side forwarding) ---
+    let fwd_section_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+
     let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
     sep.set_margin_top(6);
     sep.set_margin_bottom(4);
-    pop_box.append(&sep);
+    fwd_section_box.append(&sep);
 
     let sec2_lbl = gtk::Label::new(Some(&crate::i18n::tr("CALL FORWARDING")));
     sec2_lbl.add_css_class("caption");
@@ -387,13 +398,9 @@ where
     sec2_lbl.set_halign(gtk::Align::Start);
     sec2_lbl.set_margin_start(6);
     sec2_lbl.set_margin_top(2);
-    pop_box.append(&sec2_lbl);
+    fwd_section_box.append(&sec2_lbl);
 
-    let initial_num = if initial_forward_number.is_empty() {
-        String::from("0170 1234567")
-    } else {
-        initial_forward_number
-    };
+    let initial_num = initial_forward_number;
     let initial_mode = if initial_forward_enabled { 1 } else { 0 };
 
     let forward_state = Rc::new(RefCell::new(initial_mode)); // 0 = Aus, 1 = Aktiv an Zielnummer
@@ -415,7 +422,7 @@ where
     check_off.set_opacity(if !initial_forward_enabled { 1.0 } else { 0.0 });
     box_fwd_off.append(&check_off);
     btn_fwd_off.set_child(Some(&box_fwd_off));
-    pop_box.append(&btn_fwd_off);
+    fwd_section_box.append(&btn_fwd_off);
 
     // 2) Weiterleiten an Rufnummer (1-Klick Auswahl!)
     let btn_fwd_on = gtk::Button::new();
@@ -434,7 +441,7 @@ where
     check_on.set_opacity(if initial_forward_enabled { 1.0 } else { 0.0 });
     box_fwd_on.append(&check_on);
     btn_fwd_on.set_child(Some(&box_fwd_on));
-    pop_box.append(&btn_fwd_on);
+    fwd_section_box.append(&btn_fwd_on);
 
     // 3) Rufnummer bearbeiten (Direktes Eingabefeld)
     let entry_fwd = gtk::Entry::new();
@@ -444,7 +451,9 @@ where
     entry_fwd.set_margin_bottom(2);
     entry_fwd.set_margin_start(4);
     entry_fwd.set_margin_end(4);
-    pop_box.append(&entry_fwd);
+    fwd_section_box.append(&entry_fwd);
+
+    pop_box.append(&fwd_section_box);
 
     // Popover-Inhalt setzen
     popover.set_child(Some(&pop_box));
@@ -477,7 +486,11 @@ where
 
             let num = f_num.borrow().clone();
             if new_mode == 1 {
-                let display_num = if num.is_empty() { "Mobil".to_string() } else { num.clone() };
+                let display_num = if num.is_empty() {
+                    crate::i18n::tr("Mobile")
+                } else {
+                    num.clone()
+                };
                 f_icon.set_visible(true);
                 u_label.set_text(&base_name);
                 s_pill.set_tooltip_text(Some(&crate::i18n::trf("Status • Call forwarding active to: {number}", &[("number", &display_num)])));
@@ -498,7 +511,11 @@ where
 
     // Wende den initial gespeicherten Zustand auf die UI an (Pfeil-Icon / Tooltip)
     if initial_forward_enabled {
-        let display_num = if initial_num.is_empty() { "Mobil".to_string() } else { initial_num.clone() };
+        let display_num = if initial_num.is_empty() {
+            crate::i18n::tr("Mobile")
+        } else {
+            initial_num.clone()
+        };
         fwd_icon.set_visible(true);
         let base_name = if !initial_user_name.is_empty() {
             crate::ui::clean_name_for_avatar(&initial_user_name)
@@ -934,51 +951,64 @@ where
         raw_name: String,
         display_name: String,
         led: gtk::Box,
+        row: gtk::Box,
         btn: gtk::Button,
         live_presence: Rc<Cell<PresenceState>>,
     }
 
+    let sidebar_caps = Rc::new(Cell::new(
+        crate::swyx_bridge::ProviderKind::Swyx.capabilities(),
+    ));
+
     fn apply_hotkey_presence(
         led: &gtk::Box,
+        row_wrap: &gtk::Box,
         hk_btn: &gtk::Button,
         display_name: &str,
         number: &str,
-        presence: PresenceState,
+        presence: Option<PresenceState>,
     ) {
-        crate::ui::update_presence_dot(led, Some(presence));
+        crate::ui::update_presence_dot(led, presence);
+        row_wrap.remove_css_class("hotkey-chip-busy");
+        row_wrap.remove_css_class("hotkey-chip-ringing");
         hk_btn.remove_css_class("hotkey-chip-busy");
         hk_btn.remove_css_class("hotkey-chip-ringing");
-        match presence {
-            PresenceState::Busy => hk_btn.add_css_class("hotkey-chip-busy"),
-            PresenceState::Ringing => hk_btn.add_css_class("hotkey-chip-ringing"),
-            _ => {}
-        }
-        let status_color = match presence {
-            PresenceState::Available => "#2ec27e",
-            PresenceState::Busy => "#e01b24",
-            PresenceState::Away => "#f6d32d",
-            PresenceState::LoggedOut => "#77767b",
-            PresenceState::Ringing => "#ff7800",
-        };
-        let action_hint = if presence == PresenceState::Ringing {
-            crate::i18n::tr("Ringing! Click to pick up • Drag a line here or right-click to transfer")
+        if let Some(p) = presence {
+            match p {
+                PresenceState::Busy => row_wrap.add_css_class("hotkey-chip-busy"),
+                PresenceState::Ringing => row_wrap.add_css_class("hotkey-chip-ringing"),
+                _ => {}
+            }
+            let action_hint = if p == PresenceState::Ringing {
+                crate::i18n::tr("Ringing! Click to pick up • Drag a line here or use actions menu to transfer")
+            } else {
+                crate::i18n::tr("Click to call • Drag a line here or use actions menu to transfer")
+            };
+            let tip = format!(
+                "<b>{}</b> ({})\n{}: <b>{}</b>\n<span size=\"small\" alpha=\"75%\">{}</span>",
+                gtk::glib::markup_escape_text(display_name),
+                gtk::glib::markup_escape_text(number),
+                crate::i18n::tr("Status"),
+                gtk::glib::markup_escape_text(&p.label()),
+                action_hint
+            );
+            hk_btn.set_tooltip_markup(Some(&tip));
         } else {
-            crate::i18n::tr("Click to call • Drag a line here or right-click to transfer")
-        };
-        let tip = format!(
-            "<b>{}</b> ({})\nStatus: <span foreground=\"{}\">{}</span>\n<span size=\"small\" alpha=\"75%\">{}</span>",
-            gtk::glib::markup_escape_text(display_name),
-            gtk::glib::markup_escape_text(number),
-            status_color,
-            presence.label(),
-            action_hint
-        );
-        hk_btn.set_tooltip_markup(Some(&tip));
+            let action_hint = crate::i18n::tr("Click to call • Drag a line here or use actions menu to transfer");
+            let tip = format!(
+                "<b>{}</b> ({})\n<span size=\"small\" alpha=\"75%\">{}</span>",
+                gtk::glib::markup_escape_text(display_name),
+                gtk::glib::markup_escape_text(number),
+                action_hint
+            );
+            hk_btn.set_tooltip_markup(Some(&tip));
+        }
     }
 
     let hk_list_pop = hotkey_list_box.clone();
     let sd_pop = speed_dials.clone();
     let contacts_hk = contacts.clone();
+    let caps_hk = sidebar_caps.clone();
     let toast_hk = toast_overlay.clone();
     let on_hk_click = on_hotkey_click.clone();
     let on_hk_transfer = on_transfer_call.clone();
@@ -998,6 +1028,7 @@ where
 
         let sds = sd_pop.borrow().clone();
         let c_list = contacts_hk.borrow();
+        let caps = caps_hk.get();
 
         if sds.is_empty() {
             let empty_lbl = gtk::Label::new(Some(&crate::i18n::tr(
@@ -1025,6 +1056,10 @@ where
             let presence = matched
                 .map(|c| c.presence)
                 .unwrap_or_else(|| PresenceState::from_swyx_clmgr_state(sd.state));
+            let visible_presence = caps
+                .pbx_presence
+                .then_some(presence)
+                .filter(|_| matched.map(|c| c.has_pbx_presence()).unwrap_or(true));
 
             let raw_name = if !sd.name.is_empty() {
                 &sd.name
@@ -1035,6 +1070,10 @@ where
             };
             let display_name = format_hotkey_display_name(raw_name);
             let number = sd.number.clone();
+
+            let row_wrap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            row_wrap.add_css_class("hotkey-row");
+            row_wrap.set_hexpand(true);
 
             let chip_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             chip_box.set_valign(gtk::Align::Center);
@@ -1058,7 +1097,7 @@ where
             hk_btn.add_css_class("hotkey-chip");
             hk_btn.set_hexpand(true);
 
-            apply_hotkey_presence(&led, &hk_btn, &display_name, &number, presence);
+            apply_hotkey_presence(&led, &row_wrap, &hk_btn, &display_name, &number, visible_presence);
             let live_presence = Rc::new(Cell::new(presence));
 
             // Linksklick: Anrufen (oder Heranholen wenn Kollege gerade klingelt)
@@ -1078,6 +1117,7 @@ where
                 raw_name: sd.name.clone(),
                 display_name: display_name.clone(),
                 led: led.clone(),
+                row: row_wrap.clone(),
                 btn: hk_btn.clone(),
                 live_presence,
             });
@@ -1090,14 +1130,9 @@ where
                 on_hk_transfer.clone(),
             );
 
-            // Rechtsklick-Kontextmenü auf Hotkey (Telefonat abgeben, Nummer kopieren, Aus Kurzwahl entfernen)
+            // Keyboard- and touch-accessible actions popover (also triggered by right-click or Menu/Shift+F10)
             let pop = gtk::Popover::new();
-            pop.set_parent(&hk_btn);
             pop.set_has_arrow(true);
-            let pop_unparent = pop.clone();
-            hk_btn.connect_destroy(move |_| {
-                pop_unparent.unparent();
-            });
 
             let m_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             m_box.set_margin_top(4);
@@ -1131,15 +1166,16 @@ where
             });
             m_box.append(&trans_btn);
 
-            // Sofortnachricht / Chat (falls interner Swyx Kontakt)
+            // Instant message / chat (only when provider supports chat and contact is internal)
             let is_swyx_internal = crate::models::is_internal_extension(&number)
                 || matched.as_ref().map(|c| c.is_internal()).unwrap_or(false);
 
-            if is_swyx_internal {
+            if caps.chat && is_swyx_internal {
                 let chat_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_btn.add_css_class("flat");
                 chat_btn.add_css_class("circular");
                 chat_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &display_name)])));
+                chat_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Send instant message to {name}", &[("name", &display_name)]))]);
 
                 let p_ch = pop.clone();
                 let on_ch = on_hk_chat.clone();
@@ -1156,6 +1192,7 @@ where
             copy_btn.add_css_class("flat");
             copy_btn.add_css_class("circular");
             copy_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy number")));
+            copy_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy number"))]);
             let p_cp = pop.clone();
             let on_cp = on_hk_copy.clone();
             let num_cp = number.clone();
@@ -1170,6 +1207,7 @@ where
             rem_btn.add_css_class("circular");
             rem_btn.add_css_class("favorite-star-gold");
             rem_btn.set_tooltip_text(Some(&crate::i18n::tr("Remove from speed dial / favorites")));
+            rem_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Remove from favorites"))]);
             let p_rm = pop.clone();
             let sd_rm = sd_pop.clone();
             let toast_rm = toast_hk.clone();
@@ -1197,18 +1235,46 @@ where
 
             pop.set_child(Some(&m_box));
 
-            let p_rc = pop.clone();
+            let more_btn = gtk::MenuButton::builder()
+                .icon_name("view-more-symbolic")
+                .popover(&pop)
+                .tooltip_text(&crate::i18n::tr("More actions"))
+                .valign(gtk::Align::Center)
+                .build();
+            more_btn.add_css_class("flat");
+            more_btn.add_css_class("circular");
+            more_btn.add_css_class("hotkey-more-btn");
+            more_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                "More actions for {name}",
+                &[("name", &display_name)],
+            ))]);
+
+            let mb_rc = more_btn.clone();
             let rc = gtk::GestureClick::new();
             rc.set_button(3);
-            rc.connect_pressed(move |gesture, _, x, y| {
+            rc.connect_pressed(move |gesture, _, _, _| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                let rect = gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1);
-                p_rc.set_pointing_to(Some(&rect));
-                p_rc.popup();
+                mb_rc.popup();
             });
             hk_btn.add_controller(rc);
 
-            hk_list_pop.append(&hk_btn);
+            let mb_key = more_btn.clone();
+            let key_ctrl = gtk::EventControllerKey::new();
+            key_ctrl.connect_key_pressed(move |_, keyval, _, state| {
+                let is_menu_key = keyval == gtk::gdk::Key::Menu
+                    || (keyval == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+                if is_menu_key {
+                    mb_key.popup();
+                    gtk::glib::Propagation::Stop
+                } else {
+                    gtk::glib::Propagation::Proceed
+                }
+            });
+            hk_btn.add_controller(key_ctrl);
+
+            row_wrap.append(&hk_btn);
+            row_wrap.append(&more_btn);
+            hk_list_pop.append(&row_wrap);
         }
     });
 
@@ -1218,7 +1284,9 @@ where
     let hk_items_pres = hotkey_items.clone();
     let contacts_hk_pres = contacts.clone();
     let sd_hk_pres = speed_dials.clone();
+    let caps_hk_pres = sidebar_caps.clone();
     let refresh_hotkeys_presence: Rc<dyn Fn()> = Rc::new(move || {
+        let show_pbx = caps_hk_pres.get().pbx_presence;
         let c_list = contacts_hk_pres.borrow();
         let sds = sd_hk_pres.borrow();
         for item in hk_items_pres.borrow().iter() {
@@ -1237,18 +1305,44 @@ where
                 .map(|sd| PresenceState::from_swyx_clmgr_state(sd.state))
                 .unwrap_or(PresenceState::LoggedOut);
             let new_pres = matched.map(|c| c.presence).unwrap_or(fallback_state);
-            if item.live_presence.get() != new_pres {
+            let visible_pres = show_pbx
+                .then_some(new_pres)
+                .filter(|_| matched.map(|c| c.has_pbx_presence()).unwrap_or(true));
+            if item.live_presence.get() != new_pres || !show_pbx {
                 item.live_presence.set(new_pres);
                 apply_hotkey_presence(
                     &item.led,
+                    &item.row,
                     &item.btn,
                     &item.display_name,
                     &item.number,
-                    new_pres,
+                    visible_pres,
                 );
             }
         }
     });
+
+    let apply_capabilities: Rc<dyn Fn(crate::swyx_bridge::ProviderCapabilities)> = {
+        let caps_cell = sidebar_caps.clone();
+        let fwd_sec = fwd_section_box.clone();
+        let fwd_ico = fwd_icon.clone();
+        let fwd_st = forward_state.clone();
+        let pbx_btns = pbx_only_pres_btns.clone();
+        let pill_cap = status_pill.clone();
+        let reload_hk_cap = populate_hotkeys.clone();
+        Rc::new(move |caps| {
+            caps_cell.set(caps);
+            fwd_sec.set_visible(caps.call_forwarding);
+            fwd_ico.set_visible(caps.call_forwarding && *fwd_st.borrow() == 1);
+            for btn in pbx_btns.borrow().iter() {
+                btn.set_visible(caps.pbx_presence);
+            }
+            if !caps.call_forwarding {
+                pill_cap.set_tooltip_text(Some(&crate::i18n::tr("Change availability status (click to select)")));
+            }
+            reload_hk_cap();
+        })
+    };
 
     // 3. Docked Active Call Card (When in call)
     let docked_call_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -2137,5 +2231,6 @@ where
         refresh_hotkeys_presence,
         set_backend_ready,
         refresh_dial_sensitivity,
+        apply_capabilities,
     }
 }
