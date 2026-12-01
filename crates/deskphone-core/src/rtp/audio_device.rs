@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use anyhow::Result;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -8,6 +8,7 @@ use tracing::{info, warn};
 
 pub struct AudioDeviceManager {
     is_muted: Arc<AtomicBool>,
+    codec_sample_rate: Arc<AtomicU32>,
     _input_stream: Option<Stream>,
     _output_stream: Option<Stream>,
     output_buffer: Arc<Mutex<VecDeque<f32>>>,
@@ -141,9 +142,15 @@ impl AudioDeviceManager {
         devices
     }
 
-    /// Attempts to initialize the default audio input and output devices.
+    /// Attempts to initialize the default audio input and output devices (default 8 kHz codec rate).
     /// Returns None if no audio hardware is available (e.g. headless container).
     pub fn try_init() -> Option<Self> {
+        Self::try_init_with_rate(DEFAULT_TELEPHONY_RATE)
+    }
+
+    /// Attempts to initialize the default audio input and output devices for the given codec sample rate
+    /// (8,000 Hz for G.711, 16,000 Hz for G.722 HD-Voice, 48,000 Hz for Opus Fullband).
+    pub fn try_init_with_rate(sample_rate: u32) -> Option<Self> {
         let host = cpal::default_host();
         let in_dev = host.default_input_device();
         let out_dev = host.default_output_device();
@@ -153,18 +160,21 @@ impl AudioDeviceManager {
             return None;
         }
 
+        let rate = sample_rate.max(8_000);
         info!(
-            "Audio hardware detected: Input={:?}, Output={:?}",
+            "Audio hardware detected: Input={:?}, Output={:?} (codec rate: {} Hz)",
             in_dev.as_ref().and_then(|d| d.name().ok()),
-            out_dev.as_ref().and_then(|d| d.name().ok())
+            out_dev.as_ref().and_then(|d| d.name().ok()),
+            rate
         );
 
         let mut mgr = Self {
             is_muted: Arc::new(AtomicBool::new(false)),
+            codec_sample_rate: Arc::new(AtomicU32::new(rate)),
             _input_stream: None,
             _output_stream: None,
-            output_buffer: Arc::new(Mutex::new(VecDeque::with_capacity(16000))),
-            input_buffer: Arc::new(Mutex::new(VecDeque::with_capacity(16000))),
+            output_buffer: Arc::new(Mutex::new(VecDeque::with_capacity(48_000))),
+            input_buffer: Arc::new(Mutex::new(VecDeque::with_capacity(48_000))),
             input_primed: AtomicBool::new(false),
         };
 
@@ -179,6 +189,27 @@ impl AudioDeviceManager {
         Some(mgr)
     }
 
+    /// Dynamically switches the codec PCM sample rate (e.g. 8 kHz <-> 16 kHz <-> 48 kHz)
+    /// without reopening audio hardware streams. Flushes stale buffers only when the rate changes.
+    pub fn set_codec_sample_rate(&self, sample_rate: u32) {
+        let rate = sample_rate.max(8_000);
+        let prev = self.codec_sample_rate.swap(rate, Ordering::SeqCst);
+        if prev != rate {
+            info!("Audio pipeline codec rate switched: {} Hz -> {} Hz", prev, rate);
+            if let Ok(mut buf) = self.output_buffer.lock() {
+                buf.clear();
+            }
+            if let Ok(mut buf) = self.input_buffer.lock() {
+                buf.clear();
+            }
+            self.input_primed.store(false, Ordering::SeqCst);
+        }
+    }
+
+    pub fn codec_sample_rate(&self) -> u32 {
+        self.codec_sample_rate.load(Ordering::Relaxed)
+    }
+
     /// Sets microphone mute state
     pub fn set_muted(&self, muted: bool) {
         self.is_muted.store(muted, Ordering::SeqCst);
@@ -188,12 +219,15 @@ impl AudioDeviceManager {
         self.is_muted.load(Ordering::SeqCst)
     }
 
-    /// Feeds incoming decoded 8 kHz PCM audio (from RTP) into the speaker playback buffer
+    /// Feeds incoming decoded PCM audio (at the active codec sample rate) into the speaker playback buffer
     pub fn play_pcm_samples(&self, samples: &[i16]) {
+        let rate = self.codec_sample_rate.load(Ordering::Relaxed).max(8_000) as usize;
+        let max_samples = (rate * MAX_BUFFER_MS) / 1000;
+        let trim_target = (rate * TRIM_TARGET_MS) / 1000;
         if let Ok(mut buf) = self.output_buffer.lock() {
             // Latenz begrenzen: mehr als 200 ms im Puffer -> auf 100 ms kürzen
-            if buf.len() > MAX_BUFFER_SAMPLES {
-                let excess = buf.len() - TRIM_TARGET_SAMPLES;
+            if buf.len() > max_samples {
+                let excess = buf.len() - trim_target;
                 buf.drain(..excess);
             }
             for &s in samples {
@@ -245,12 +279,13 @@ impl AudioDeviceManager {
             format
         );
 
+        let rate = self.codec_sample_rate.clone();
         let stream = match format {
-            SampleFormat::F32 => build_output::<f32>(&device, &config, self.output_buffer.clone())?,
-            SampleFormat::I16 => build_output::<i16>(&device, &config, self.output_buffer.clone())?,
-            SampleFormat::U16 => build_output::<u16>(&device, &config, self.output_buffer.clone())?,
-            SampleFormat::I32 => build_output::<i32>(&device, &config, self.output_buffer.clone())?,
-            SampleFormat::F64 => build_output::<f64>(&device, &config, self.output_buffer.clone())?,
+            SampleFormat::F32 => build_output::<f32>(&device, &config, self.output_buffer.clone(), rate)?,
+            SampleFormat::I16 => build_output::<i16>(&device, &config, self.output_buffer.clone(), rate)?,
+            SampleFormat::U16 => build_output::<u16>(&device, &config, self.output_buffer.clone(), rate)?,
+            SampleFormat::I32 => build_output::<i32>(&device, &config, self.output_buffer.clone(), rate)?,
+            SampleFormat::F64 => build_output::<f64>(&device, &config, self.output_buffer.clone(), rate)?,
             other => {
                 warn!("Nicht unterstütztes Ausgabe-Sampleformat {:?}", other);
                 return Ok(());
@@ -284,12 +319,13 @@ impl AudioDeviceManager {
 
         let buffer = self.input_buffer.clone();
         let muted = self.is_muted.clone();
+        let rate = self.codec_sample_rate.clone();
         let stream = match format {
-            SampleFormat::F32 => build_input::<f32>(&device, &config, buffer, muted)?,
-            SampleFormat::I16 => build_input::<i16>(&device, &config, buffer, muted)?,
-            SampleFormat::U16 => build_input::<u16>(&device, &config, buffer, muted)?,
-            SampleFormat::I32 => build_input::<i32>(&device, &config, buffer, muted)?,
-            SampleFormat::F64 => build_input::<f64>(&device, &config, buffer, muted)?,
+            SampleFormat::F32 => build_input::<f32>(&device, &config, buffer, muted, rate)?,
+            SampleFormat::I16 => build_input::<i16>(&device, &config, buffer, muted, rate)?,
+            SampleFormat::U16 => build_input::<u16>(&device, &config, buffer, muted, rate)?,
+            SampleFormat::I32 => build_input::<i32>(&device, &config, buffer, muted, rate)?,
+            SampleFormat::F64 => build_input::<f64>(&device, &config, buffer, muted, rate)?,
             other => {
                 warn!("Nicht unterstütztes Eingabe-Sampleformat {:?}", other);
                 return Ok(());
@@ -303,27 +339,28 @@ impl AudioDeviceManager {
     }
 }
 
-/// Telephony sample rate (G.711)
-const TELEPHONY_RATE: f64 = 8000.0;
-/// Jitter buffer pre-fill before playback starts (60 ms @ 8 kHz)
-const PLAYBACK_PREFILL_SAMPLES: usize = 480;
-/// Upper bound of buffered audio (200 ms @ 8 kHz)
-const MAX_BUFFER_SAMPLES: usize = 1600;
-/// Buffer level after trimming (100 ms @ 8 kHz)
-const TRIM_TARGET_SAMPLES: usize = 800;
+/// Default telephony sample rate (G.711)
+const DEFAULT_TELEPHONY_RATE: u32 = 8_000;
+/// Jitter buffer pre-fill duration before playback starts (60 ms)
+const PLAYBACK_PREFILL_MS: usize = 60;
+/// Upper bound of buffered audio (200 ms)
+const MAX_BUFFER_MS: usize = 200;
+/// Buffer level after trimming (100 ms)
+const TRIM_TARGET_MS: usize = 100;
 
 fn build_output<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     buffer: Arc<Mutex<VecDeque<f32>>>,
+    codec_sample_rate: Arc<AtomicU32>,
 ) -> Result<Stream>
 where
     T: cpal::SizedSample + cpal::FromSample<f32>,
 {
     let channels = config.channels.max(1) as usize;
-    let step = TELEPHONY_RATE / config.sample_rate.0.max(1) as f64;
+    let dev_rate = config.sample_rate.0.max(1) as f64;
 
-    // Linearer Interpolations-Resampler 8 kHz -> Geräterate
+    // Linearer Interpolations-Resampler (8/16/48 kHz -> Geräterate; 1:1 bei gleicher Rate)
     let mut primed = false;
     let mut pos = 0.0f64;
     let mut cur = 0.0f32;
@@ -332,6 +369,10 @@ where
     let stream = device.build_output_stream(
         config,
         move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+            let codec_rate = codec_sample_rate.load(Ordering::Relaxed).max(8_000) as f64;
+            let step = codec_rate / dev_rate;
+            let prefill_samples = ((codec_rate as usize) * PLAYBACK_PREFILL_MS) / 1000;
+
             let mut buf = match buffer.lock() {
                 Ok(g) => g,
                 Err(_) => {
@@ -358,10 +399,11 @@ where
                     }
                     v
                 } else {
-                    if buf.len() >= PLAYBACK_PREFILL_SAMPLES {
+                    if buf.len() >= prefill_samples {
                         primed = true;
                         pos = 0.0;
-                        next = buf.pop_front().unwrap_or(0.0);
+                        cur = buf.pop_front().unwrap_or(0.0);
+                        next = buf.pop_front().unwrap_or(cur);
                     }
                     0.0
                 };
@@ -533,18 +575,22 @@ fn build_input<T>(
     config: &cpal::StreamConfig,
     buffer: Arc<Mutex<VecDeque<i16>>>,
     is_muted: Arc<AtomicBool>,
+    codec_sample_rate: Arc<AtomicU32>,
 ) -> Result<Stream>
 where
     T: cpal::SizedSample,
     f32: cpal::FromSample<T>,
 {
     let channels = config.channels.max(1) as usize;
-    let ratio = TELEPHONY_RATE / config.sample_rate.0.max(1) as f64;
+    let dev_rate = config.sample_rate.0.max(1) as f64;
 
-    // Mittelwert-Dezimierung Geräterate -> 8 kHz (einfacher Anti-Aliasing-Tiefpass)
+    // Resampler Geräterate -> Codec-Rate (8/16/48 kHz):
+    // - Downsampling / 1:1 (ratio <= 1.0): Mittelwert-Dezimierung (Anti-Aliasing-Tiefpass, 1:1 bei 48->48 kHz)
+    // - Upsampling (ratio > 1.0, z. B. 44.1 kHz -> 48 kHz): lineare Interpolation
     let mut phase = 0.0f64;
     let mut acc = 0.0f32;
     let mut n = 0u32;
+    let mut prev_mono = 0.0f32;
 
     let stream = device.build_input_stream(
         config,
@@ -552,25 +598,50 @@ where
             if is_muted.load(Ordering::SeqCst) {
                 return;
             }
-            let mut out: Vec<i16> = Vec::with_capacity(data.len() / channels / 4 + 2);
-            for frame in data.chunks(channels) {
-                let mono: f32 =
-                    frame.iter().map(|&s| <f32 as cpal::Sample>::from_sample(s)).sum::<f32>() / frame.len() as f32;
-                acc += mono;
-                n += 1;
-                phase += ratio;
-                if phase >= 1.0 {
+            let codec_rate = codec_sample_rate.load(Ordering::Relaxed).max(8_000) as f64;
+            let ratio = codec_rate / dev_rate;
+            let max_buf = ((codec_rate as usize) * MAX_BUFFER_MS) / 1000;
+            let trim_target = ((codec_rate as usize) * TRIM_TARGET_MS) / 1000;
+
+            let est_out = ((data.len() / channels) as f64 * ratio).ceil() as usize + 4;
+            let mut out: Vec<i16> = Vec::with_capacity(est_out);
+
+            if ratio <= 1.0 {
+                for frame in data.chunks(channels) {
+                    let mono: f32 =
+                        frame.iter().map(|&s| <f32 as cpal::Sample>::from_sample(s)).sum::<f32>() / frame.len() as f32;
+                    acc += mono;
+                    n += 1;
+                    phase += ratio;
+                    if phase >= 1.0 {
+                        phase -= 1.0;
+                        let avg = acc / n as f32;
+                        out.push((avg.clamp(-1.0, 1.0) * 32767.0) as i16);
+                        acc = 0.0;
+                        n = 0;
+                    }
+                    prev_mono = mono;
+                }
+            } else {
+                // Upsampling (e.g. 44.1 kHz hardware -> 48 kHz Opus)
+                let inv_ratio = 1.0 / ratio;
+                for frame in data.chunks(channels) {
+                    let mono: f32 =
+                        frame.iter().map(|&s| <f32 as cpal::Sample>::from_sample(s)).sum::<f32>() / frame.len() as f32;
+                    while phase < 1.0 {
+                        let sample = prev_mono + (mono - prev_mono) * phase as f32;
+                        out.push((sample.clamp(-1.0, 1.0) * 32767.0) as i16);
+                        phase += inv_ratio;
+                    }
                     phase -= 1.0;
-                    let avg = acc / n as f32;
-                    out.push((avg.clamp(-1.0, 1.0) * 32767.0) as i16);
-                    acc = 0.0;
-                    n = 0;
+                    prev_mono = mono;
                 }
             }
+
             if let Ok(mut buf) = buffer.lock() {
                 buf.extend(out);
-                if buf.len() > MAX_BUFFER_SAMPLES {
-                    let excess = buf.len() - TRIM_TARGET_SAMPLES;
+                if buf.len() > max_buf {
+                    let excess = buf.len() - trim_target;
                     buf.drain(..excess);
                 }
             }

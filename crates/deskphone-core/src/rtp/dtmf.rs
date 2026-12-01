@@ -36,13 +36,22 @@ impl DtmfEvent {
     }
 
     /// Generates a complete sequence of RFC 4733 packets for a single keypress (typically ~100ms)
+    /// using the standard 8 kHz clock rate.
     pub fn generate_keypress_sequence(digit: char) -> Option<Vec<Bytes>> {
+        Self::generate_keypress_sequence_with_clock(digit, 8_000)
+    }
+
+    /// Generates a complete sequence of RFC 4733 packets for a single keypress (~100ms)
+    /// scaled to the negotiated telephone-event RTP clock rate (e.g. 8000 Hz or 48000 Hz).
+    pub fn generate_keypress_sequence_with_clock(digit: char, clock_rate: u32) -> Option<Vec<Bytes>> {
         let code = Self::code_from_char(digit)?;
         let mut sequence = Vec::new();
+        let step = (clock_rate.max(8_000) / 50).min(12_000) as u16;
+        let final_duration = step.saturating_mul(5);
 
-        // Send 5 continuation frames (20ms each, duration incrementing: 160, 320, 480, 640, 800)
-        for i in 1..=5 {
-            let duration = (i * 160) as u16;
+        // Send 5 continuation frames (20ms each, duration incrementing: 1*step .. 5*step)
+        for i in 1..=5u16 {
+            let duration = step.saturating_mul(i);
             let pkt = DtmfEvent {
                 event_code: code,
                 end_of_event: false,
@@ -58,7 +67,7 @@ impl DtmfEvent {
                 event_code: code,
                 end_of_event: true,
                 volume: 10,
-                duration: 800,
+                duration: final_duration,
             };
             sequence.push(end_pkt.serialize());
         }
