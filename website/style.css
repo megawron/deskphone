@@ -1,35 +1,47 @@
 :root {
-  /* GNOME Adwaita-inspired light and dark color tokens */
+  /* GNOME Libadwaita light and dark color tokens */
   --bg-light: #fafafa;
-  --bg-dark: #1e1e24;
+  --bg-dark: #242424;
   --surface-light: #ffffff;
-  --surface-dark: #2a2a32;
+  --surface-dark: #303030;
+  --surface-subtle-light: rgba(0, 0, 0, 0.055);
+  --surface-subtle-dark: rgba(255, 255, 255, 0.08);
+  --header-bg-light: rgba(250, 250, 250, 0.85);
+  --header-bg-dark: rgba(36, 36, 36, 0.85);
+  --hero-tint-light: rgba(53, 132, 228, 0.085);
+  --hero-tint-dark: rgba(98, 160, 234, 0.12);
+  --icon-bg-light: rgba(28, 113, 216, 0.12);
+  --icon-bg-dark: rgba(98, 160, 234, 0.16);
   --text-light: #241f31;
-  --text-dark: #f6f5f4;
+  --text-dark: #ffffff;
   --muted-light: #5e5c64;
-  --muted-dark: #b4b2bc;
-  --border-light: rgba(0, 0, 0, 0.1);
-  --border-dark: rgba(255, 255, 255, 0.12);
+  --muted-dark: #b6b6be;
   --accent-light: #1c71d8;
   --accent-dark: #62a0ea;
   --accent-text-light: #ffffff;
   --accent-text-dark: #141923;
-  --code-bg-light: #f0f0f2;
-  --code-bg-dark: #16161b;
-  --hover-bg-light: rgba(0, 0, 0, 0.05);
-  --hover-bg-dark: rgba(255, 255, 255, 0.08);
+  --code-bg-light: #f0f0f3;
+  --code-bg-dark: #1c1c1e;
+  --hover-bg-light: rgba(0, 0, 0, 0.075);
+  --hover-bg-dark: rgba(255, 255, 255, 0.11);
+  --card-shadow-light: 0 2px 12px rgba(0, 0, 0, 0.045);
+  --card-shadow-dark: 0 2px 12px rgba(0, 0, 0, 0.28);
   --shadow-light: 0 12px 32px rgba(0, 0, 0, 0.14);
   --shadow-dark: 0 12px 32px rgba(0, 0, 0, 0.45);
 
   --bg: var(--bg-light);
   --surface: var(--surface-light);
+  --surface-subtle: var(--surface-subtle-light);
+  --header-bg: var(--header-bg-light);
+  --hero-tint: var(--hero-tint-light);
+  --icon-bg: var(--icon-bg-light);
   --text: var(--text-light);
   --muted: var(--muted-light);
-  --border: var(--border-light);
   --accent: var(--accent-light);
   --accent-text: var(--accent-text-light);
   --code-bg: var(--code-bg-light);
   --hover-bg: var(--hover-bg-light);
+  --card-shadow: var(--card-shadow-light);
   --menu-shadow: var(--shadow-light);
 
   /* Touch-friendly target size (WCAG 2.5.8 / 2.5.5) */
@@ -40,13 +52,17 @@
   @media (prefers-color-scheme: dark) {
     --bg: var(--bg-dark);
     --surface: var(--surface-dark);
+    --surface-subtle: var(--surface-subtle-dark);
+    --header-bg: var(--header-bg-dark);
+    --hero-tint: var(--hero-tint-dark);
+    --icon-bg: var(--icon-bg-dark);
     --text: var(--text-dark);
     --muted: var(--muted-dark);
-    --border: var(--border-dark);
     --accent: var(--accent-dark);
     --accent-text: var(--accent-text-dark);
     --code-bg: var(--code-bg-dark);
     --hover-bg: var(--hover-bg-dark);
+    --card-shadow: var(--card-shadow-dark);
     --menu-shadow: var(--shadow-dark);
   }
 
@@ -54,13 +70,17 @@
   @supports (color: light-dark(white, black)) {
     --bg: light-dark(var(--bg-light), var(--bg-dark));
     --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-subtle: light-dark(var(--surface-subtle-light), var(--surface-subtle-dark));
+    --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
+    --hero-tint: light-dark(var(--hero-tint-light), var(--hero-tint-dark));
+    --icon-bg: light-dark(var(--icon-bg-light), var(--icon-bg-dark));
     --text: light-dark(var(--text-light), var(--text-dark));
     --muted: light-dark(var(--muted-light), var(--muted-dark));
-    --border: light-dark(var(--border-light), var(--border-dark));
     --accent: light-dark(var(--accent-light), var(--accent-dark));
     --accent-text: light-dark(var(--accent-text-light), var(--accent-text-dark));
     --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
     --hover-bg: light-dark(var(--hover-bg-light), var(--hover-bg-dark));
+    --card-shadow: light-dark(var(--card-shadow-light), var(--card-shadow-dark));
   }
 
   color-scheme: light dark;
@@ -91,7 +111,7 @@ html {
 
 body {
   margin: 0;
-  font-family: "Cantarell", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Adwaita Sans", "Cantarell", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.6;
   background-color: var(--bg);
   color: var(--text);
@@ -155,8 +175,8 @@ a:hover {
   position: sticky;
   inset-block-start: 0;
   z-index: 10;
-  border-block-end: 1px solid var(--border);
-  background-color: var(--surface);
+  background-color: var(--header-bg);
+  backdrop-filter: blur(14px) saturate(1.2);
   padding-block-start: env(safe-area-inset-top, 0px);
 }
 
@@ -208,9 +228,9 @@ a:hover {
   gap: 0.45rem;
   padding-block: 0.45rem;
   padding-inline: 0.85rem;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 999px;
-  background-color: transparent;
+  background-color: var(--surface-subtle);
   color: var(--text);
   font: inherit;
   font-size: 0.95rem;
@@ -249,8 +269,8 @@ a:hover {
   margin: 0;
   margin-block-start: 0.5rem;
   padding: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 16px;
   background-color: var(--surface);
   box-shadow: var(--menu-shadow);
   overflow: auto;
@@ -343,6 +363,10 @@ a:hover {
 }
 
 /* Hero */
+.hero-band {
+  background: radial-gradient(75% 85% at 50% 0%, var(--hero-tint), transparent 72%);
+}
+
 .hero-wrap {
   container: hero / inline-size;
 }
@@ -407,9 +431,8 @@ a:hover {
 }
 
 .btn-secondary {
-  background-color: var(--surface);
+  background-color: var(--surface-subtle);
   color: var(--text);
-  border: 1px solid var(--border);
 }
 
 .hero-meta {
@@ -432,8 +455,7 @@ a:hover {
   block-size: auto;
   aspect-ratio: 680 / 530;
   border-radius: clamp(10px, 2.5dvw, 15px);
-  border: 1px solid var(--border);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
   background-color: var(--bg);
 }
 
@@ -449,9 +471,9 @@ a:hover {
   justify-content: center;
   padding-block: 0.35rem;
   padding-inline: 0.95rem;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 999px;
-  background-color: var(--surface);
+  background-color: var(--surface-subtle);
   color: var(--muted);
   font: inherit;
   font-size: 0.85rem;
@@ -499,10 +521,22 @@ a:hover {
 
 .card {
   background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding-block: 1.25rem;
-  padding-inline: 1.35rem;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+  padding-block: 1.35rem;
+  padding-inline: 1.4rem;
+}
+
+.card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 999px;
+  background-color: var(--icon-bg);
+  color: var(--accent);
+  margin-block-end: 0.85rem;
 }
 
 .card h3 {
@@ -518,8 +552,7 @@ a:hover {
 
 .code-card {
   background-color: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   padding-block: 1rem;
   padding-inline: 1.25rem;
   overflow-x: auto;
@@ -558,10 +591,10 @@ pre code {
 
 .source-details {
   background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding-block: 0.85rem;
-  padding-inline: 1.15rem;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+  padding-block: 0.9rem;
+  padding-inline: 1.25rem;
 }
 
 .source-details summary {
@@ -589,7 +622,6 @@ pre code {
   display: flex;
   justify-content: center;
   overflow-x: auto;
-  border-block-end: 1px solid var(--border);
   scrollbar-width: thin;
 }
 
@@ -648,8 +680,7 @@ pre code {
   block-size: auto;
   aspect-ratio: 680 / 530;
   border-radius: clamp(10px, 2.5dvw, 15px);
-  border: 1px solid var(--border);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
 }
 
 .gallery-figure figcaption {
@@ -674,9 +705,8 @@ pre code {
 /* Footer */
 .site-footer {
   container: footer / inline-size;
-  margin-block-start: clamp(2rem, 5dvw, 3rem);
-  border-block-start: 1px solid var(--border);
-  padding-block: 1.5rem max(1.5rem, env(safe-area-inset-bottom, 0px));
+  margin-block-start: clamp(2.5rem, 6dvw, 4rem);
+  padding-block: 1.75rem max(1.75rem, env(safe-area-inset-bottom, 0px));
   font-size: 0.9rem;
   color: var(--muted);
 }
