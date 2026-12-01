@@ -14,7 +14,7 @@
 //!
 //! Jede Anfrage (`Dir=1`) wird vom Empfänger mit derselben `Type`/`ID` und `Dir=2` quittiert.
 
-pub const CONTENT_TYPE: &str = "application/x-ippbxim+xml; charset=utf-8";
+pub const CONTENT_TYPE: &str = "application/x-ippbxim+xml;charset=utf-8";
 
 pub const TYPE_HALLO: i32 = 1;
 pub const TYPE_BYE: i32 = 2;
@@ -56,7 +56,12 @@ impl IpPbxIm {
     }
 
     pub fn to_xml(&self) -> String {
-        let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?><IpPbxIM>");
+        // CLMgr.exe (`0x62966c` -> `0x53e21c`) decodes the UTF-8 SIP body into a UTF-16 BSTR
+        // and calls Windows MSXML `IXMLDOMDocument::loadXML(BSTR)`. Any XML prolog declaring
+        // `encoding="utf-8"` causes MSXML to fail with XML_E_SWITCHENCODING and silently drop
+        // the message. CLMgr.exe's own serializer (`0x62a4e7`, `IXMLDOMNode::get_xml`) emits
+        // bare `<IpPbxIM>...</IpPbxIM>` with no XML declaration.
+        let mut xml = String::from("<IpPbxIM>");
         xml.push_str(&format!("<Type>{}</Type>", self.msg_type));
         xml.push_str(&format!("<Dir>{}</Dir>", self.dir));
         xml.push_str(&format!("<ID>{}</ID>", self.id));
@@ -67,6 +72,8 @@ impl IpPbxIm {
             xml.push_str(&format!("<Text>{}</Text>", escape(text)));
             let rtf_b64 = encode_swyx_rtf_base64(text);
             xml.push_str(&format!("<RTF>{}</RTF>", rtf_b64));
+        } else {
+            xml.push_str("<Text></Text><RTF></RTF>");
         }
         xml.push_str("</IpPbxIM>");
         xml
@@ -109,16 +116,18 @@ pub fn is_ippbx_im_content_type(content_type: &str) -> bool {
 }
 
 fn now_timestamp() -> String {
-    // CLMgr.exe PTime::AsString(0) erwartet RFC 2822 / RFC 1123 ("wwwe, dd MMME yyyy hh:mm:ss z")
-    chrono::Local::now().to_rfc2822()
+    // CLMgr.exe PTime::AsString(0) erzeugt RFC 2822 mit zweistelligem Tag ("Tue, 01 Dec 2026 11:14:44 +0100")
+    chrono::Local::now()
+        .format("%a, %d %b %Y %H:%M:%S %z")
+        .to_string()
 }
 
 /// Erzeugt den von SwyxIt! `IMClient.exe` (`0x417720` / `0x4178a0`) und `CLMgr.exe` (`0x62a406`)
 /// erwarteten Base64-kodierten `<RTF>`-Block:
-/// 5 Bytes ASCII-Smiley-Anzahl (`"00000"`) gefolgt vom Windows-RichEdit-RTF-Dokument.
+/// 5 Bytes rechtsbündige Smiley-Anzahl (`"    0"`) gefolgt vom Windows-RichEdit-RTF-Dokument und NUL-Terminator.
 pub fn encode_swyx_rtf_base64(text: &str) -> String {
     let mut rtf = String::from(
-        "00000{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1031{\\fonttbl{\\f0\\fnil\\fcharset0 Segoe UI;}}\\viewkind4\\uc1\\pard\\f0\\fs18 ",
+        "    0{\\rtf1\\ansi\\ansicpg1252\\deff0\\deflang1031{\\fonttbl{\\f0\\fnil\\fcharset0 Segoe UI;}}\r\n\\viewkind4\\uc1\\pard\\f0\\fs17 ",
     );
     for ch in text.chars() {
         match ch {
@@ -136,7 +145,7 @@ pub fn encode_swyx_rtf_base64(text: &str) -> String {
             }
         }
     }
-    rtf.push_str("\\par\r\n}");
+    rtf.push_str("\\par\r\n}\r\n\0");
     base64_encode(rtf.as_bytes())
 }
 
@@ -177,8 +186,12 @@ pub fn decode_swyx_rtf_to_text(raw: &str) -> Option<String> {
 }
 
 fn strip_swyx_smiley_header(s: &str) -> Option<&str> {
-    if s.len() >= 5 && s.as_bytes()[..5].iter().all(|b| b.is_ascii_digit()) {
-        let count: usize = s[..5].parse().ok()?;
+    if s.len() >= 5
+        && s.as_bytes()[..5]
+            .iter()
+            .all(|b| b.is_ascii_digit() || *b == b' ')
+    {
+        let count: usize = s[..5].trim().parse().ok()?;
         let offset = 5usize.checked_add(count.checked_mul(10)?)?;
         if offset <= s.len() {
             return Some(&s[offset..]);
@@ -514,7 +527,11 @@ mod tests {
     fn roundtrip_message() {
         let im = IpPbxIm::new_message(5, "Hallo <Welt> & \"Kollegen\"");
         let xml = im.to_xml();
-        assert!(xml.contains("<Type>3</Type><Dir>1</Dir><ID>5</ID>"));
+        assert!(xml.starts_with("<IpPbxIM><Type>3</Type><Dir>1</Dir><ID>5</ID>"));
+        assert!(
+            !xml.contains("encoding="),
+            "Must not include XML encoding declaration (breaks MSXML loadXML(BSTR) in CLMgr.exe): {xml}"
+        );
         assert!(xml.contains("<RTF>"));
         let parsed = IpPbxIm::parse(&xml).unwrap();
         assert_eq!(parsed.text.as_deref(), Some("Hallo <Welt> & \"Kollegen\""));
@@ -523,13 +540,14 @@ mod tests {
 
     #[test]
     fn roundtrip_rtf_only_like_swyxit_imclient() {
-        // IMClient.exe (0x4282a2) sendet ausschließlich <RTF> (Base64 mit "00000" + RichEdit RTF) und KEIN <Text>!
+        // IMClient.exe (0x4282a2) sendet ausschließlich <RTF> (Base64 mit "    0" + RichEdit RTF + NUL) und leeres <Text></Text>
         let rtf_b64 = encode_swyx_rtf_base64("Hallo E. Musterfrau, schöne Grüße!");
         let decoded_bytes = base64_decode(&rtf_b64).unwrap();
-        assert!(decoded_bytes.starts_with(b"00000{\\rtf1"));
+        assert!(decoded_bytes.starts_with(b"    0{\\rtf1"));
+        assert!(decoded_bytes.ends_with(b"\0"));
 
         let xml = format!(
-            "<?xml version=\"1.0\"?><IpPbxIM><Type>3</Type><Dir>1</Dir><ID>1</ID><TimeStamp>Wed, 21 Oct 2026 08:30:00 +0200</TimeStamp><RTF>{}</RTF></IpPbxIM>",
+            "<IpPbxIM><Type>3</Type><Dir>1</Dir><ID>1</ID><TimeStamp>Wed, 21 Oct 2026 08:30:00 +0200</TimeStamp><Text></Text><RTF>{}</RTF></IpPbxIM>",
             rtf_b64
         );
         let parsed = IpPbxIm::parse(&xml).unwrap();
