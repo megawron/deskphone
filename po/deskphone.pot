@@ -5,7 +5,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: deskphone 1.0.0\n"
+"Project-Id-Version: deskphone 1.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
 "POT-Creation-Date: 2026-11-24 09:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -899,16 +899,13 @@ msgstr ""
 msgid "Phone;VoIP;SIP;Softphone;Swyx;Asterisk;PBX;Deskphone;Call;"
 msgstr ""
 
-msgid "Simple office and SIP deskphone"
+msgid "Make SIP calls"
 msgstr ""
 
-msgid "Deskphone brings your office phone system to GNOME. Make clear, encrypted calls from your desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box, and standard SIP)."
+msgid "Deskphone brings your SIP phone system to GNOME for clear, encrypted calls from your desktop with Asterisk / FreePBX, FRITZ!Box, SwyxWare, and any standard SIP server."
 msgstr ""
 
-msgid "Features:"
-msgstr ""
-
-msgid "Encrypted calls and automatic connection setup (UDP, TCP, TLS, SRTP, IPv6, and NAT support)"
+msgid "Encrypted calls with automatic network setup (TLS, SRTP, IPv6, and STUN)"
 msgstr ""
 
 msgid "HD Voice audio with automatic fallback and separate ringtone output"
@@ -926,16 +923,28 @@ msgstr ""
 msgid "System keyring password storage, tel: and sip: link support, and background notifications"
 msgstr ""
 
-msgid "Call journal, speed dial presence, and dialpad in light mode"
-msgstr ""
-
-msgid "Call journal, speed dial presence, and dialpad in dark mode"
+msgid "Three-pane desktop layout with call journal, dialpad, and live colleague status"
 msgstr ""
 
 msgid "Active phone call with mute, keypad, transfer, and hold controls"
 msgstr ""
 
 msgid "Searchable colleague directory and GNOME Contacts integration"
+msgstr ""
+
+msgid "Compact single-pane view with slide-out dialpad for slim desktop strips or mobile"
+msgstr ""
+
+msgid "Authenticated SIP MWI (RFC 3842) voicemail subscriptions with automatic refresh"
+msgstr ""
+
+msgid "Standard SIP BLF (RFC 4235) colleague presence and one-click call pickup"
+msgstr ""
+
+msgid "TLS/TCP SIP signaling, SDES-SRTP encryption, IPv6, DNS-SRV, and STUN support"
+msgstr ""
+
+msgid "Adaptive layouts for wide desktop and compact views, Ctrl+F search, and cleaner About dialog"
 msgstr ""
 
 msgid "First public release."

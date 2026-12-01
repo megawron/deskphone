@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: deskphone 1.0.0\n"
+"Project-Id-Version: deskphone 1.2.0\n"
 "Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
 "POT-Creation-Date: 2026-11-24 09:40+0100\n"
 "PO-Revision-Date: 2026-11-24 09:45+0100\n"
@@ -903,17 +903,14 @@ msgstr "SIP- und Telefonanlagen-Anrufe führen"
 msgid "Phone;VoIP;SIP;Softphone;Swyx;Asterisk;PBX;Deskphone;Call;"
 msgstr "Telefon;VoIP;SIP;Softphone;Swyx;Asterisk;Telefonanlage;Deskphone;Anruf;"
 
-msgid "Simple office and SIP deskphone"
-msgstr "Einfaches Büro- und SIP-Tischtelefon"
+msgid "Make SIP calls"
+msgstr "SIP-Anrufe führen"
 
-msgid "Deskphone brings your office phone system to GNOME. Make clear, encrypted calls from your desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box, and standard SIP)."
-msgstr "Deskphone bringt deine Büro-Telefonanlage auf GNOME. Führe klare, verschlüsselte Gespräche direkt vom Desktop (SwyxWare, Asterisk / FreePBX, FRITZ!Box und Standard-SIP)."
+msgid "Deskphone brings your SIP phone system to GNOME for clear, encrypted calls from your desktop with Asterisk / FreePBX, FRITZ!Box, SwyxWare, and any standard SIP server."
+msgstr "Deskphone bringt deine SIP-Telefonanlage auf GNOME für klare, verschlüsselte Gespräche vom Desktop mit Asterisk / FreePBX, FRITZ!Box, SwyxWare und jedem Standard-SIP-Server."
 
-msgid "Features:"
-msgstr "Funktionen:"
-
-msgid "Encrypted calls and automatic connection setup (UDP, TCP, TLS, SRTP, IPv6, and NAT support)"
-msgstr "Verschlüsselte Gespräche und automatische Verbindungseinrichtung (UDP, TCP, TLS, SRTP, IPv6 und NAT)"
+msgid "Encrypted calls with automatic network setup (TLS, SRTP, IPv6, and STUN)"
+msgstr "Verschlüsselte Gespräche mit automatischer Netzwerkeinrichtung (TLS, SRTP, IPv6 und STUN)"
 
 msgid "HD Voice audio with automatic fallback and separate ringtone output"
 msgstr "HD-Voice-Audio mit automatischem Fallback und getrennter Klingelton-Ausgabe"
@@ -930,17 +927,29 @@ msgstr "Rufjournal mit Filtern, durchsuchbarem Telefonbuch, Kurzwahlen und Mailb
 msgid "System keyring password storage, tel: and sip: link support, and background notifications"
 msgstr "Passwortspeicherung im System-Schlüsselbund, tel:- und sip:-Link-Unterstützung sowie Hintergrund-Benachrichtigungen"
 
-msgid "Call journal, speed dial presence, and dialpad in light mode"
-msgstr "Rufjournal, Kurzwahl-Präsenz und Wählfeld im hellen Modus"
-
-msgid "Call journal, speed dial presence, and dialpad in dark mode"
-msgstr "Rufjournal, Kurzwahl-Präsenz und Wählfeld im dunklen Modus"
+msgid "Three-pane desktop layout with call journal, dialpad, and live colleague status"
+msgstr "Dreispalten-Desktopansicht mit Rufjournal, Wählfeld und Live-Kollegenstatus"
 
 msgid "Active phone call with mute, keypad, transfer, and hold controls"
 msgstr "Aktives Telefonat mit Stummschaltung, Tastenfeld, Weiterleiten und Halten"
 
 msgid "Searchable colleague directory and GNOME Contacts integration"
 msgstr "Durchsuchbares Telefonbuch und Integration mit GNOME Kontakte"
+
+msgid "Compact single-pane view with slide-out dialpad for slim desktop strips or mobile"
+msgstr "Kompakte Einzelansicht mit ausklappbarem Wählfeld für schmale Fenster oder Mobilgeräte"
+
+msgid "Authenticated SIP MWI (RFC 3842) voicemail subscriptions with automatic refresh"
+msgstr "Authentifizierte SIP-MWI-Mailbox-Abonnements (RFC 3842) mit automatischer Erneuerung"
+
+msgid "Standard SIP BLF (RFC 4235) colleague presence and one-click call pickup"
+msgstr "Standard-SIP-BLF-Kollegenpräsenz (RFC 4235) und Rufübernahme per Klick"
+
+msgid "TLS/TCP SIP signaling, SDES-SRTP encryption, IPv6, DNS-SRV, and STUN support"
+msgstr "TLS/TCP-SIP-Signalisierung, SDES-SRTP-Verschlüsselung, IPv6, DNS-SRV und STUN-Unterstützung"
+
+msgid "Adaptive layouts for wide desktop and compact views, Ctrl+F search, and cleaner About dialog"
+msgstr "Adaptive Ansichten für breite und kompakte Fenster, Strg+F-Suche und verschlankter Über-Dialog"
 
 msgid "First public release."
 msgstr "Erste öffentliche Version."
