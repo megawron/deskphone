@@ -573,6 +573,14 @@ mod tests {
         assert_eq!(old_m, 5);
         assert_eq!(acc.as_deref(), Some("sip:100@swyx.local"));
 
+        let bracketed_body =
+            "Messages-Waiting: yes\r\nMessage-Account: <sip:*97@my-pbx.example.com>\r\nVoice-Message: 1/0\r\n";
+        let (bw, bn, bo, bacc) = crate::sip::client::parse_mwi_summary(bracketed_body);
+        assert!(bw);
+        assert_eq!(bn, 1);
+        assert_eq!(bo, 0);
+        assert_eq!(bacc.as_deref(), Some("sip:*97@my-pbx.example.com"));
+
         let pres_xml = SoapBuilder::build_set_presence(42, 1, "Away", "alice", "tok123");
         assert!(pres_xml.contains("<SetRichPresenceInfo"));
         assert!(pres_xml.contains("<status>1</status>"));
@@ -776,6 +784,187 @@ mod tests {
             .send_swyx_instant_message("101", "Test offline message", Some(42), Some(43))
             .await;
         assert!(res.is_ok(), "Expected authenticated Swyx IM to succeed, got {:?}", res);
+    }
+
+    #[tokio::test]
+    async fn test_sip_mwi_subscribe_auth_notify_and_unsubscribe() {
+        let server_sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let server_port = server_sock.local_addr().unwrap().port();
+
+        let config = SipConfig {
+            server_ip: "127.0.0.1".into(),
+            server_port,
+            username: "204".into(),
+            password: "secret_mwi_pw".into(),
+            realm: "pbx.local".into(),
+            local_ip: "127.0.0.1".into(),
+            local_port: 0,
+            swyx_compat: false,
+            ..Default::default()
+        };
+        let (client, mut event_rx) = SipClient::new(config).await.expect("Failed to create SipClient");
+
+        let server_handle = tokio::spawn(async move {
+            let mut buf = vec![0u8; 4096];
+
+            // Step 1: initial unauthenticated MWI SUBSCRIBE -> reply 401
+            let (len1, client_addr) = server_sock.recv_from(&mut buf).await.unwrap();
+            let req1 = SipMessage::parse(&buf[..len1]).unwrap();
+            assert_eq!(req1.method(), Some("SUBSCRIBE"));
+            assert_eq!(req1.get_header("Event"), Some("message-summary"));
+            assert_eq!(
+                req1.get_header("Accept"),
+                Some("application/simple-message-summary")
+            );
+            let sub_call_id = req1.get_header("Call-ID").unwrap().to_string();
+
+            let mut resp401 = SipMessage::new_response(401, "Unauthorized");
+            for h in ["Via", "From", "To", "Call-ID", "CSeq"] {
+                if let Some(v) = req1.get_header(h) {
+                    resp401.set_header(h, v);
+                }
+            }
+            resp401.set_header(
+                "WWW-Authenticate",
+                "Digest realm=\"pbx.local\", nonce=\"mwi-nonce-1\", qop=\"auth\", algorithm=MD5",
+            );
+            server_sock.send_to(&resp401.serialize(), client_addr).await.unwrap();
+
+            // Step 2: authenticated MWI SUBSCRIBE -> assert Digest auth & reply 200 OK
+            let (len2, src2) = server_sock.recv_from(&mut buf).await.unwrap();
+            let req2 = SipMessage::parse(&buf[..len2]).unwrap();
+            assert_eq!(req2.method(), Some("SUBSCRIBE"));
+            let auth = req2
+                .get_header("Authorization")
+                .expect("Missing Authorization header on MWI SUBSCRIBE retry");
+            assert!(auth.contains("Digest"), "Expected Digest auth: {auth}");
+            assert!(auth.contains("response=\""), "Missing Digest response hash: {auth}");
+
+            let mut ok200 = SipMessage::new_response(200, "OK");
+            for h in ["Via", "From", "Call-ID", "CSeq"] {
+                if let Some(v) = req2.get_header(h) {
+                    ok200.set_header(h, v);
+                }
+            }
+            let base_to = req2.get_header("To").unwrap_or("<sip:204@pbx.local>");
+            ok200.set_header("To", &format!("{};tag=srv-mwi-1", base_to));
+            ok200.set_header("Expires", "1800");
+            server_sock.send_to(&ok200.serialize(), src2).await.unwrap();
+
+            // Step 3: send NOTIFY message-summary -> expect 200 OK from SipClient
+            let notify_body = b"Messages-Waiting: yes\r\nMessage-Account: <sip:*97@my-pbx.local>\r\nVoice-Message: 2/1 (0/0)\r\n";
+            let mut notify = SipMessage::new_request(
+                "NOTIFY",
+                &format!("sip:204@127.0.0.1:{}", src2.port()),
+            );
+            notify.set_header(
+                "Via",
+                &format!("SIP/2.0/UDP 127.0.0.1:{};branch=z9hG4bKmwi1", server_port),
+            );
+            notify.set_header("Max-Forwards", "70");
+            notify.set_header("From", "<sip:204@pbx.local>;tag=srv-mwi-1");
+            notify.set_header("To", req2.get_header("From").unwrap_or("<sip:204@pbx.local>"));
+            notify.set_header("Call-ID", &sub_call_id);
+            notify.set_header("CSeq", "1 NOTIFY");
+            notify.set_header("Event", "message-summary");
+            notify.set_header("Subscription-State", "active;expires=1800");
+            notify.set_header("Content-Type", "application/simple-message-summary");
+            notify.body = notify_body.to_vec();
+            server_sock.send_to(&notify.serialize(), src2).await.unwrap();
+
+            let (len3, _) = server_sock.recv_from(&mut buf).await.unwrap();
+            let notify_ok = SipMessage::parse(&buf[..len3]).unwrap();
+            assert_eq!(notify_ok.status_code(), Some(200));
+
+            // Step 4: expect unsubscribe SUBSCRIBE with Expires: 0, same Call-ID & To tag
+            let (len4, src4) = server_sock.recv_from(&mut buf).await.unwrap();
+            let unsub = SipMessage::parse(&buf[..len4]).unwrap();
+            assert_eq!(unsub.method(), Some("SUBSCRIBE"));
+            assert_eq!(unsub.get_header("Expires"), Some("0"));
+            assert_eq!(unsub.get_header("Call-ID"), Some(sub_call_id.as_str()));
+            assert!(
+                unsub.get_header("To").unwrap_or("").contains("tag=srv-mwi-1"),
+                "Unsubscribe must reuse dialog To tag: {:?}",
+                unsub.get_header("To")
+            );
+            let mut unsub_ok = SipMessage::new_response(200, "OK");
+            for h in ["Via", "From", "To", "Call-ID", "CSeq"] {
+                if let Some(v) = unsub.get_header(h) {
+                    unsub_ok.set_header(h, v);
+                }
+            }
+            server_sock.send_to(&unsub_ok.serialize(), src4).await.unwrap();
+        });
+
+        let subscribed = client.subscribe_voicemail().await.unwrap();
+        assert!(subscribed, "Expected authenticated MWI subscribe to succeed");
+
+        let ev = tokio::time::timeout(std::time::Duration::from_secs(3), event_rx.recv())
+            .await
+            .expect("Timed out waiting for SipEvent::VoicemailSummary")
+            .expect("Event channel closed");
+        match ev {
+            crate::sip::client::SipEvent::VoicemailSummary {
+                waiting,
+                new_messages,
+                old_messages,
+                account,
+            } => {
+                assert!(waiting);
+                assert_eq!(new_messages, 2);
+                assert_eq!(old_messages, 1);
+                assert_eq!(account.as_deref(), Some("sip:*97@my-pbx.local"));
+            }
+            other => panic!("Expected VoicemailSummary event, got {:?}", other),
+        }
+
+        client.unsubscribe_voicemail().await;
+        server_handle.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_sip_mwi_unsupported_disables_further_subscribes() {
+        let server_sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let server_port = server_sock.local_addr().unwrap().port();
+        let request_count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count_srv = request_count.clone();
+
+        let config = SipConfig {
+            server_ip: "127.0.0.1".into(),
+            server_port,
+            username: "205".into(),
+            password: "secret".into(),
+            realm: "pbx.local".into(),
+            local_ip: "127.0.0.1".into(),
+            local_port: 0,
+            swyx_compat: false,
+            ..Default::default()
+        };
+        let (client, _rx) = SipClient::new(config).await.expect("Failed to create SipClient");
+
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 2048];
+            loop {
+                let (len, src) = server_sock.recv_from(&mut buf).await.unwrap();
+                count_srv.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let req = SipMessage::parse(&buf[..len]).unwrap();
+                let mut bad = SipMessage::new_response(489, "Bad Event");
+                for h in ["Via", "From", "To", "Call-ID", "CSeq"] {
+                    if let Some(v) = req.get_header(h) {
+                        bad.set_header(h, v);
+                    }
+                }
+                server_sock.send_to(&bad.serialize(), src).await.unwrap();
+            }
+        });
+
+        assert!(!client.subscribe_voicemail().await.unwrap());
+        assert!(!client.subscribe_voicemail().await.unwrap());
+        assert_eq!(
+            request_count.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "489 Bad Event must disable subsequent MWI SUBSCRIBE attempts"
+        );
     }
 }
 

@@ -390,7 +390,10 @@ impl PbxProvider for SwyxProvider {
                 if let Err(e) = sip_client_arc.subscribe_swyx_events(3600).await {
                     tracing::debug!("Swyx Event: x-ippbx subscription note: {}", e);
                 }
-                let _ = sip_client_arc.subscribe_voicemail().await;
+                let mwi_client = sip_client_arc.clone();
+                tokio::spawn(async move {
+                    let _ = mwi_client.subscribe_voicemail().await;
+                });
             }
             Err(e) => {
                 tracing::warn!(
@@ -495,6 +498,7 @@ impl PbxProvider for SwyxProvider {
     async fn shutdown(&self) -> Result<()> {
         if let Some(sip) = self.session.as_ref().and_then(|s| s.sip_client.as_ref()) {
             let _ = sip.subscribe_swyx_events(0).await;
+            sip.unsubscribe_voicemail().await;
             sip.register(0).await?;
         }
         Ok(())
