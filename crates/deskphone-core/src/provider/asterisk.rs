@@ -34,9 +34,9 @@ impl AsteriskProvider {
             ami_port: 5038,
             username: username.to_string(),
             password: password.to_string(),
-            ami_user: "admin".to_string(),
-            ami_secret: "adminpass".to_string(),
-            context: "deskphone-test".to_string(),
+            ami_user: String::new(),
+            ami_secret: String::new(),
+            context: "from-internal".to_string(),
             sip_client: None,
             event_rx: None,
         }
@@ -49,8 +49,16 @@ impl AsteriskProvider {
         self
     }
 
+    pub fn with_context(mut self, context: &str) -> Self {
+        self.context = context.to_string();
+        self
+    }
+
     /// Query extension state from Asterisk via Asterisk Manager Interface (AMI)
     async fn query_ami_extension_state(&self) -> Result<(i32, String)> {
+        if self.ami_user.trim().is_empty() || self.ami_secret.trim().is_empty() {
+            return Err(anyhow!("Asterisk AMI credentials not configured"));
+        }
         let addr = format!("{}:{}", self.server_host, self.ami_port);
         let stream = timeout(Duration::from_secs(2), TcpStream::connect(&addr)).await??;
         let (reader, mut writer) = stream.into_split();
@@ -185,6 +193,7 @@ impl PbxProvider for AsteriskProvider {
             realm: self.server_host.clone(),
             local_ip: local_ip.to_string(),
             local_port: local_sip_port,
+            swyx_compat: false,
         };
 
         let (client, rx) = SipClient::new(cfg).await?;
@@ -330,36 +339,9 @@ impl PbxProvider for AsteriskProvider {
     }
 
     async fn get_phonebook(&self) -> Result<Vec<crate::events::PhonebookEntry>> {
-        Ok(vec![
-            crate::events::PhonebookEntry {
-                name: "Echo Application".into(),
-                number: "600".into(),
-                extension: Some("600".into()),
-                department: Some("Testing".into()),
-                ..Default::default()
-            },
-            crate::events::PhonebookEntry {
-                name: "Milliwatt 1000Hz Tone".into(),
-                number: "700".into(),
-                extension: Some("700".into()),
-                department: Some("Testing".into()),
-                ..Default::default()
-            },
-            crate::events::PhonebookEntry {
-                name: "User 1001".into(),
-                number: "1001".into(),
-                extension: Some("1001".into()),
-                department: Some("Support".into()),
-                ..Default::default()
-            },
-            crate::events::PhonebookEntry {
-                name: "User 1002".into(),
-                number: "1002".into(),
-                extension: Some("1002".into()),
-                department: Some("Sales".into()),
-                ..Default::default()
-            },
-        ])
+        // Standard Asterisk / FreePBX does not expose a uniform directory over SIP;
+        // contacts can be synced from GNOME Contacts / CardDAV instead.
+        Ok(Vec::new())
     }
 
     async fn send_message(&self, target: &str, message: &str) -> Result<()> {

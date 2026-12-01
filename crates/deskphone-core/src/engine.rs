@@ -167,7 +167,7 @@ impl SoftphoneEngine {
             message: if sip_ok {
                 format!("Successfully registered with {}", prov.name())
             } else {
-                "Telefonanlage erreichbar, aber SIP-Registrierung fehlgeschlagen - Telefonie nicht verfügbar (neuer Versuch läuft)".to_string()
+                "Phone system reachable, but SIP registration failed — calling unavailable (retrying)".to_string()
             },
         });
 

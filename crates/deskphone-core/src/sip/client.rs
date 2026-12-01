@@ -261,6 +261,10 @@ pub struct SipConfig {
     pub realm: String,
     pub local_ip: String,
     pub local_port: u16,
+    /// When `true`, sends the SwyxIt! `User-Agent` format required by SwyxWare's
+    /// `SDeviceInfo::ParseSIPUserAgentString`. For standard SIP / Asterisk servers,
+    /// sends an honest `Deskphone/<version>` header without hardware MAC information.
+    pub swyx_compat: bool,
 }
 
 impl SipConfig {
@@ -270,19 +274,23 @@ impl SipConfig {
         self.username.replace('{', "%7b").replace('}', "%7d")
     }
 
-    /// Returns the SwyxIt! `User-Agent` header expected by `SDeviceInfo::ParseSIPUserAgentString` (`0xaff8b0`).
-    ///
-    /// **Important (`CtiMaster=No`)**: In `Swyx.Core_14.21` (`0xaffe57..0xaffe9d`), `(CtiMaster=Yes)`
-    /// classifies the endpoint as `DeviceType = 14` (Terminal-Server CTI-Master without audio),
-    /// causing `IpPbxSrv` to suppress incoming SIP `INVITE`s and ring only a paired desk phone.
-    /// `(CtiMaster=No)` classifies the endpoint as `DeviceType = 13` (full SwyxIt! SIP softphone),
-    /// enabling parallel incoming call signaling alongside a physical SwyxPhone desk phone.
+    /// Returns the SIP `User-Agent` header for this connection:
+    /// - When `swyx_compat` is `true`, emits the SwyxIt! format expected by
+    ///   `SDeviceInfo::ParseSIPUserAgentString` (`0xaff8b0`) with `(CtiMaster=No)` so
+    ///   `IpPbxSrv` classifies this endpoint as `DeviceType = 13` (softphone) and delivers
+    ///   parallel incoming `INVITE`s alongside a physical desk phone.
+    /// - For all standard SIP / Asterisk servers, emits `Deskphone/<version>` without leaking
+    ///   OS spoofing or local hardware MAC addresses.
     pub fn user_agent(&self) -> String {
-        format!(
-            "SwyxIt!/14.20.0 (Language=Deutsch) (LineMgr=CLMgr.exe/14.21) (OS=Windows 7) (IP={}) (MAC={}) (CtiMaster=No)",
-            self.local_ip,
-            detect_local_mac()
-        )
+        if self.swyx_compat {
+            format!(
+                "SwyxIt!/14.20.0 (Language=Deutsch) (LineMgr=CLMgr.exe/14.21) (OS=Windows 7) (IP={}) (MAC={}) (CtiMaster=No)",
+                self.local_ip,
+                detect_local_mac()
+            )
+        } else {
+            concat!("Deskphone/", env!("CARGO_PKG_VERSION")).to_string()
+        }
     }
 
     /// Our address-of-record (`sip:<user>@<realm>`), identical to the registered binding
@@ -340,6 +348,7 @@ struct OutgoingInvite {
 
 pub struct SipClient {
     pub config: SipConfig,
+    server_addr: SocketAddr,
     socket: Arc<UdpSocket>,
     cseq: Arc<AtomicU32>,
     is_registered: Arc<AtomicBool>,
@@ -749,9 +758,17 @@ impl SipClient {
 
         let socket = Arc::new(socket);
         let cseq = Arc::new(AtomicU32::new(1));
-        let server_addr: SocketAddr = format!("{}:{}", config.server_ip, config.server_port)
-            .parse()
-            .map_err(|e| anyhow!("Ungültige SIP-Serveradresse {}:{} ({})", config.server_ip, config.server_port, e))?;
+        let server_addr: SocketAddr =
+            crate::provider::network::resolve_socket_addr_v4(&config.server_ip, config.server_port)
+                .await
+                .map_err(|e| {
+                    anyhow!(
+                        "Could not resolve SIP server address {}:{} ({})",
+                        config.server_ip,
+                        config.server_port,
+                        e
+                    )
+                })?;
 
         let swyx_context: Arc<std::sync::RwLock<Option<SwyxLineContext>>> =
             Arc::new(std::sync::RwLock::new(None));
@@ -1144,6 +1161,7 @@ impl SipClient {
 
         let client = Self {
             config,
+            server_addr,
             socket,
             cseq,
             is_registered: Arc::new(AtomicBool::new(false)),
@@ -1183,9 +1201,7 @@ impl SipClient {
     }
 
     fn server_addr(&self) -> SocketAddr {
-        format!("{}:{}", self.config.server_ip, self.config.server_port)
-            .parse()
-            .unwrap_or_else(|_| SocketAddr::from(([127, 0, 0, 1], self.config.server_port)))
+        self.server_addr
     }
 
     /// Returns true if the last SIP REGISTER succeeded
