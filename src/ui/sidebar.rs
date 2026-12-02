@@ -343,16 +343,13 @@ where
     popover.set_parent(&status_pill);
     popover.set_position(gtk::PositionType::Bottom);
     popover.add_css_class("menu");
+    popover.add_css_class("presence-popover");
     let pop_unparent = popover.clone();
     status_pill.connect_destroy(move |_| {
         pop_unparent.unparent();
     });
-    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    pop_box.set_size_request(260, -1);
-    pop_box.set_margin_top(6);
-    pop_box.set_margin_bottom(6);
-    pop_box.set_margin_start(6);
-    pop_box.set_margin_end(6);
+    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 1);
+    pop_box.set_size_request(248, -1);
 
     let states = [
         PresenceState::Available,
@@ -367,11 +364,14 @@ where
     let initial_pres = *current_presence.borrow();
 
     for state in states {
-        let btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let s_dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        s_dot.add_css_class("presence-badge-dot");
+        s_dot.add_css_class("presence-dot-menu");
         s_dot.add_css_class(state.css_class());
         s_dot.set_valign(gtk::Align::Center);
+        // 3px + 10px dot + 3px = 16px column, aligned with 16px symbolic icons below
+        s_dot.set_margin_start(3);
+        s_dot.set_margin_end(3);
 
         let own_status_label = match state {
             PresenceState::Busy => crate::i18n::tr("Do Not Disturb"),
@@ -383,6 +383,7 @@ where
         let s_check = gtk::Image::from_icon_name("object-select-symbolic");
         s_check.set_hexpand(true);
         s_check.set_halign(gtk::Align::End);
+        s_check.set_margin_start(8);
         s_check.set_pixel_size(14);
         s_check.set_opacity(if state == initial_pres { 1.0 } else { 0.0 });
         pres_checks.borrow_mut().push((state, s_check.clone()));
@@ -394,6 +395,7 @@ where
         let item_btn = gtk::Button::new();
         item_btn.set_child(Some(&btn_box));
         item_btn.add_css_class("flat");
+        item_btn.add_css_class("popover-menu-item");
         if matches!(state, PresenceState::Away | PresenceState::LoggedOut) {
             pbx_only_pres_btns.borrow_mut().push(item_btn.clone());
         }
@@ -431,19 +433,14 @@ where
     });
 
     // --- SECTION 2: Call Forwarding (shown only for providers supporting server-side forwarding) ---
-    let fwd_section_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let fwd_section_box = gtk::Box::new(gtk::Orientation::Vertical, 1);
 
     let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
-    sep.set_margin_top(6);
-    sep.set_margin_bottom(4);
     fwd_section_box.append(&sep);
 
     let sec2_lbl = gtk::Label::new(Some(&crate::i18n::tr("CALL FORWARDING")));
-    sec2_lbl.add_css_class("caption");
-    sec2_lbl.add_css_class("dim-label");
+    sec2_lbl.add_css_class("popover-section-title");
     sec2_lbl.set_halign(gtk::Align::Start);
-    sec2_lbl.set_margin_start(6);
-    sec2_lbl.set_margin_top(2);
     fwd_section_box.append(&sec2_lbl);
 
     let initial_num = initial_forward_number;
@@ -455,15 +452,17 @@ where
     // 1) Aus (Keine Umleitung)
     let btn_fwd_off = gtk::Button::new();
     btn_fwd_off.add_css_class("flat");
-    let box_fwd_off = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    btn_fwd_off.add_css_class("popover-menu-item");
+    let box_fwd_off = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let icon_fwd_off = gtk::Image::from_icon_name("action-unavailable-symbolic");
-    icon_fwd_off.set_pixel_size(14);
+    icon_fwd_off.set_pixel_size(16);
     let lbl_fwd_off = gtk::Label::new(Some(&crate::i18n::tr("Off (No Forwarding)")));
     box_fwd_off.append(&icon_fwd_off);
     box_fwd_off.append(&lbl_fwd_off);
     let check_off = gtk::Image::from_icon_name("object-select-symbolic");
     check_off.set_hexpand(true);
     check_off.set_halign(gtk::Align::End);
+    check_off.set_margin_start(8);
     check_off.set_pixel_size(14);
     check_off.set_opacity(if !initial_forward_enabled { 1.0 } else { 0.0 });
     box_fwd_off.append(&check_off);
@@ -473,16 +472,18 @@ where
     // 2) Forward to number (1-click toggle)
     let btn_fwd_on = gtk::Button::new();
     btn_fwd_on.add_css_class("flat");
-    let box_fwd_on = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    btn_fwd_on.add_css_class("popover-menu-item");
+    let box_fwd_on = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let icon_fwd_on = gtk::Image::from_icon_name("go-jump-symbolic");
     icon_fwd_on.add_css_class("fwd-active-icon");
-    icon_fwd_on.set_pixel_size(14);
+    icon_fwd_on.set_pixel_size(16);
     let lbl_fwd_on = gtk::Label::new(Some(&crate::i18n::tr("Forward to:")));
     box_fwd_on.append(&icon_fwd_on);
     box_fwd_on.append(&lbl_fwd_on);
     let check_on = gtk::Image::from_icon_name("object-select-symbolic");
     check_on.set_hexpand(true);
     check_on.set_halign(gtk::Align::End);
+    check_on.set_margin_start(8);
     check_on.set_pixel_size(14);
     check_on.set_opacity(if initial_forward_enabled { 1.0 } else { 0.0 });
     box_fwd_on.append(&check_on);
@@ -491,12 +492,9 @@ where
 
     // 3) Edit forwarding number (direct entry)
     let entry_fwd = gtk::Entry::new();
+    entry_fwd.add_css_class("popover-fwd-entry");
     entry_fwd.set_placeholder_text(Some(&crate::i18n::tr("Phone number (Enter)")));
     entry_fwd.set_text(&initial_num);
-    entry_fwd.set_margin_top(4);
-    entry_fwd.set_margin_bottom(2);
-    entry_fwd.set_margin_start(4);
-    entry_fwd.set_margin_end(4);
     fwd_section_box.append(&entry_fwd);
 
     pop_box.append(&fwd_section_box);
