@@ -242,6 +242,21 @@ mod tests {
         sidebar.docked_call_box.set_visible(false);
         assert!(!sidebar.lines_revealer.reveals_child());
 
+        // Verify minimalist sidebar ringtone mute indicator transitions
+        (sidebar.update_ringtone_indicator)(false, 80);
+        assert_eq!(sidebar.ringtone_mute_btn.icon_name().as_deref(), Some("audio-volume-high-symbolic"));
+        assert!(!sidebar.ringtone_mute_btn.has_css_class("ringtone-muted"));
+        (sidebar.update_ringtone_indicator)(false, 50);
+        assert_eq!(sidebar.ringtone_mute_btn.icon_name().as_deref(), Some("audio-volume-medium-symbolic"));
+        (sidebar.update_ringtone_indicator)(false, 20);
+        assert_eq!(sidebar.ringtone_mute_btn.icon_name().as_deref(), Some("audio-volume-low-symbolic"));
+        (sidebar.update_ringtone_indicator)(true, 80);
+        assert_eq!(sidebar.ringtone_mute_btn.icon_name().as_deref(), Some("audio-volume-muted-symbolic"));
+        assert!(sidebar.ringtone_mute_btn.has_css_class("ringtone-muted"));
+        (sidebar.update_ringtone_indicator)(false, 0);
+        assert_eq!(sidebar.ringtone_mute_btn.icon_name().as_deref(), Some("audio-volume-muted-symbolic"));
+        assert!(sidebar.ringtone_mute_btn.has_css_class("ringtone-muted"));
+
         // Verify inline speed dial list contains populated item & live in-place presence refresh works
         let scroll = sidebar
             .hotkeys_revealer
@@ -741,27 +756,38 @@ mod tests {
         assert_eq!(store.audio_output_device, "default");
         assert_eq!(store.audio_input_device, "default");
         assert_eq!(store.audio_ring_device, "default");
+        assert!(!store.ringtone_muted);
+        assert_eq!(store.ringtone_volume, 80);
         assert_eq!(store.voicemail_number, "");
         assert_eq!(store.window_width, 680);
         assert_eq!(store.window_height, 530);
         assert!(!store.window_maximized);
 
-        // Legacy data.json without window geometry fields must deserialize with safe defaults
+        // Legacy data.json without window/ringtone fields must deserialize with safe defaults
         let legacy: SwyxDataStore = serde_json::from_str("{}").expect("legacy JSON should deserialize");
         assert_eq!(legacy.window_width, 680);
         assert_eq!(legacy.window_height, 530);
         assert!(!legacy.window_maximized);
+        assert!(!legacy.ringtone_muted);
+        assert_eq!(legacy.ringtone_volume, 80);
 
-        // Custom window size & maximized state round-trip cleanly
+        // Zero-volume ringtone playback must stay completely silent
+        assert!(!crate::ui::window::play_ringtone_once("default", 0, None));
+
+        // Custom window size, maximized, and ringtone settings round-trip cleanly
         let mut custom = store.clone();
         custom.window_width = 1040;
         custom.window_height = 680;
         custom.window_maximized = true;
+        custom.ringtone_muted = true;
+        custom.ringtone_volume = 35;
         let json = serde_json::to_string(&custom).unwrap();
         let decoded: SwyxDataStore = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded.window_width, 1040);
         assert_eq!(decoded.window_height, 680);
         assert!(decoded.window_maximized);
+        assert!(decoded.ringtone_muted);
+        assert_eq!(decoded.ringtone_volume, 35);
 
         let out_devs = EngineBridge::list_output_devices();
         let in_devs = EngineBridge::list_input_devices();

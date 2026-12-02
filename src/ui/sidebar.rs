@@ -15,6 +15,8 @@ pub struct SidebarComponents {
     pub journal_badge: gtk::Label,
     pub voicemail_badge: gtk::Label,
     pub device_button: gtk::Button,
+    pub ringtone_mute_btn: gtk::ToggleButton,
+    pub update_ringtone_indicator: Rc<dyn Fn(bool, u8)>,
     pub line1_chip: gtk::Box,
     pub line1_badge: gtk::Label,
     pub line1_icon: gtk::Image,
@@ -611,6 +613,50 @@ where
     });
     header_bar.add_controller(hdr_click);
 
+    let ringtone_mute_btn = gtk::ToggleButton::new();
+    ringtone_mute_btn.set_icon_name("audio-volume-high-symbolic");
+    ringtone_mute_btn.add_css_class("flat");
+    ringtone_mute_btn.add_css_class("circular");
+    ringtone_mute_btn.add_css_class("sidebar-ringtone-btn");
+    ringtone_mute_btn.set_valign(gtk::Align::Center);
+    ringtone_mute_btn.set_tooltip_text(Some(&crate::i18n::tr("Ringtone active - Click to mute")));
+
+    let update_ringtone_indicator: Rc<dyn Fn(bool, u8)> = {
+        let btn = ringtone_mute_btn.clone();
+        Rc::new(move |muted: bool, volume: u8| {
+            let vol = volume.min(100);
+            let effectively_muted = muted || vol == 0;
+            let icon = if effectively_muted {
+                "audio-volume-muted-symbolic"
+            } else if vol <= 33 {
+                "audio-volume-low-symbolic"
+            } else if vol <= 66 {
+                "audio-volume-medium-symbolic"
+            } else {
+                "audio-volume-high-symbolic"
+            };
+            btn.set_icon_name(icon);
+            if effectively_muted {
+                btn.add_css_class("ringtone-muted");
+            } else {
+                btn.remove_css_class("ringtone-muted");
+            }
+            let tip = if muted {
+                crate::i18n::tr("Ringtone muted - Click to unmute")
+            } else if vol == 0 {
+                crate::i18n::tr("Ringtone volume is 0% - Adjust in Preferences")
+            } else {
+                crate::i18n::trf(
+                    "Ringtone active ({percent}%) - Click to mute",
+                    &[("percent", &vol.to_string())],
+                )
+            };
+            btn.set_tooltip_text(Some(&tip));
+            btn.update_property(&[gtk::accessible::Property::Label(&tip)]);
+        })
+    };
+
+    header_bar.pack_end(&ringtone_mute_btn);
     header_bar.pack_end(&device_button);
     container.append(&header_bar);
 
@@ -2221,6 +2267,8 @@ where
         journal_badge: badge_j,
         voicemail_badge: badge_vb,
         device_button,
+        ringtone_mute_btn,
+        update_ringtone_indicator,
         line1_chip: chip_line1,
         line1_badge: badge_line1,
         line1_icon: speaker1,

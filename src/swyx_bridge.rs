@@ -211,6 +211,10 @@ pub struct SwyxDataStore {
     #[serde(default = "default_audio_device")]
     pub audio_ring_device: String,
     #[serde(default)]
+    pub ringtone_muted: bool,
+    #[serde(default = "default_ringtone_volume")]
+    pub ringtone_volume: u8,
+    #[serde(default)]
     pub voicemail_number: String,
     #[serde(default = "default_background_on_close")]
     pub show_hotkeys_sidebar: bool,
@@ -240,6 +244,10 @@ fn default_background_on_close() -> bool {
 
 fn default_audio_device() -> String {
     "default".to_string()
+}
+
+fn default_ringtone_volume() -> u8 {
+    80
 }
 
 fn default_window_width() -> i32 {
@@ -279,6 +287,8 @@ impl Default for SwyxDataStore {
             audio_output_device: default_audio_device(),
             audio_input_device: default_audio_device(),
             audio_ring_device: default_audio_device(),
+            ringtone_muted: false,
+            ringtone_volume: default_ringtone_volume(),
             voicemail_number: String::new(),
             show_hotkeys_sidebar: true,
             show_dialpad: true,
@@ -450,6 +460,8 @@ pub fn build_demo_store() -> SwyxDataStore {
         audio_output_device: default_audio_device(),
         audio_input_device: default_audio_device(),
         audio_ring_device: default_audio_device(),
+        ringtone_muted: false,
+        ringtone_volume: default_ringtone_volume(),
         voicemail_number: "900".into(),
         show_hotkeys_sidebar: true,
         show_dialpad: false,

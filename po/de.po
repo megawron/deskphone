@@ -1082,3 +1082,18 @@ msgstr "Avatar-Entfernung erfordert die Swyx REST API"
 
 msgid "Softphone engine not connected"
 msgstr "Softphone-Engine nicht verbunden"
+
+msgid "Ringtone Volume"
+msgstr "Klingelton-Lautstärke"
+
+msgid "Ringtone active - Click to mute"
+msgstr "Klingelton aktiv - Klicken zum Stummschalten"
+
+msgid "Ringtone muted - Click to unmute"
+msgstr "Klingelton stumm - Klicken zum Aktivieren"
+
+msgid "Ringtone volume is 0% - Adjust in Preferences"
+msgstr "Klingelton-Lautstärke ist 0 % - In den Einstellungen anpassen"
+
+msgid "Ringtone active ({percent}%) - Click to mute"
+msgstr "Klingelton aktiv ({percent} %) - Klicken zum Stummschalten"

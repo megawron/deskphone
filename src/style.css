@@ -767,6 +767,23 @@ banner.conn-banner-warning > revealer > widget {
     background-color: color-mix(in srgb, var(--window-fg-color) 11%, transparent);
 }
 
+.sidebar-ringtone-btn {
+    min-height: 28px;
+    min-width: 28px;
+    padding: 2px;
+    border: none;
+    box-shadow: none;
+}
+
+.sidebar-ringtone-btn.ringtone-muted {
+    color: var(--warning-color);
+    background-color: color-mix(in srgb, var(--warning-color) 14%, transparent);
+}
+
+.sidebar-ringtone-btn.ringtone-muted:hover {
+    background-color: color-mix(in srgb, var(--warning-color) 22%, transparent);
+}
+
 /* Collapsible speed-dial pane on the right edge of the window (full-height divider) */
 .hotkeys-sidebar {
     background-color: var(--sidebar-bg-color);
