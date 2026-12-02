@@ -9,6 +9,103 @@ use gtk::glib;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+/// Plays one ringtone cycle on `device_id` at `volume_percent` (`0..=100`).
+/// Uses freedesktop system sounds via `pw-play` / `paplay` when available and falls back
+/// to the built-in pure-Rust chime synthesizer (guaranteed to work inside Flatpak sandboxes).
+pub fn play_ringtone_once(
+    device_id: &str,
+    volume_percent: u8,
+    keep_playing: Option<&Arc<AtomicBool>>,
+) -> bool {
+    let vol_pct = volume_percent.min(100);
+    if vol_pct == 0 {
+        return false;
+    }
+    let dev = device_id.trim();
+    let vol_f32 = vol_pct as f32 / 100.0;
+    let pa_vol = ((vol_f32 * 65536.0).round() as u32).clamp(1, 65536);
+    let pw_vol = format!("{:.2}", vol_f32);
+
+    let candidates = [
+        "/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga",
+        "/usr/share/sounds/freedesktop/stereo/bell.oga",
+    ];
+    let played_external = if let Some(sound_path) =
+        candidates.iter().find(|p| std::path::Path::new(p).exists())
+    {
+        let spawn_result = if !dev.is_empty() && dev != "default" {
+            std::process::Command::new("paplay")
+                .arg(format!("--device={}", dev))
+                .arg(format!("--volume={}", pa_vol))
+                .arg(sound_path)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .or_else(|_| {
+                    std::process::Command::new("pw-play")
+                        .env("LC_ALL", "C")
+                        .arg(format!("--target={}", dev))
+                        .arg(format!("--volume={}", pw_vol))
+                        .arg(sound_path)
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                })
+        } else {
+            std::process::Command::new("pw-play")
+                .env("LC_ALL", "C")
+                .arg(format!("--volume={}", pw_vol))
+                .arg(sound_path)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .or_else(|_| {
+                    std::process::Command::new("paplay")
+                        .arg(format!("--volume={}", pa_vol))
+                        .arg(sound_path)
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                })
+        };
+
+        if let Ok(mut child) = spawn_result {
+            if let Some(flag) = keep_playing {
+                loop {
+                    if !flag.load(Ordering::SeqCst) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return true;
+                    }
+                    match child.try_wait() {
+                        Ok(Some(_)) => break,
+                        Ok(None) => std::thread::sleep(Duration::from_millis(80)),
+                        Err(_) => break,
+                    }
+                }
+                true
+            } else {
+                child.wait().map(|s| s.success()).unwrap_or(false)
+            }
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    if played_external {
+        return true;
+    }
+
+    let synth_vol = (vol_f32 * 0.45).clamp(0.02, 0.45);
+    deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst_on_device(
+        dev,
+        keep_playing,
+        synth_vol,
+    )
+}
+
 #[derive(Clone)]
 struct RingtonePlayer {
     is_ringing: Arc<AtomicBool>,
@@ -21,67 +118,20 @@ impl RingtonePlayer {
         }
     }
 
-    fn start(&self, device_id: &str) {
+    fn start(&self, device_id: &str, volume_percent: u8, muted: bool) {
+        if muted || volume_percent == 0 {
+            return;
+        }
         if self.is_ringing.swap(true, Ordering::SeqCst) {
             return;
         }
         let ringing = self.is_ringing.clone();
         let dev = device_id.trim().to_string();
+        let vol = volume_percent.min(100);
         std::thread::spawn(move || {
-            let sound_path = "/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga";
             while ringing.load(Ordering::SeqCst) {
-                let played_external = if std::path::Path::new(sound_path).exists() {
-                    let spawn_result = if !dev.is_empty() && dev != "default" {
-                        std::process::Command::new("paplay")
-                            .arg(format!("--device={}", dev))
-                            .arg(sound_path)
-                            .spawn()
-                            .or_else(|_| {
-                                std::process::Command::new("pw-play")
-                                    .arg(format!("--target={}", dev))
-                                    .arg(sound_path)
-                                    .spawn()
-                            })
-                    } else {
-                        std::process::Command::new("pw-play")
-                            .arg(sound_path)
-                            .spawn()
-                            .or_else(|_| {
-                                std::process::Command::new("paplay")
-                                    .arg(sound_path)
-                                    .spawn()
-                            })
-                    };
-
-                    if let Ok(mut child) = spawn_result {
-                        loop {
-                            if !ringing.load(Ordering::SeqCst) {
-                                let _ = child.kill();
-                                let _ = child.wait();
-                                return;
-                            }
-                            match child.try_wait() {
-                                Ok(Some(_)) => break,
-                                Ok(None) => std::thread::sleep(Duration::from_millis(80)),
-                                Err(_) => break,
-                            }
-                        }
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                };
-
-                if !played_external {
-                    if !deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst_on_device(
-                        &dev,
-                        Some(&ringing),
-                        0.28,
-                    ) {
-                        break;
-                    }
+                if !play_ringtone_once(&dev, vol, Some(&ringing)) {
+                    break;
                 }
 
                 // Pause between rings (approx 1.2s) unless stopped
@@ -101,7 +151,10 @@ impl RingtonePlayer {
 
     /// Plays a subtle single call-waiting beep (10% volume) so an active call
     /// is never drowned out by the full ringtone.
-    fn play_call_waiting_beep(&self, device_id: &str) {
+    fn play_call_waiting_beep(&self, device_id: &str, muted: bool) {
+        if muted {
+            return;
+        }
         let dev = device_id.trim().to_string();
         std::thread::spawn(move || {
             let sound_path = "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga";
@@ -957,6 +1010,33 @@ impl MainWindow {
             }
         });
 
+        let ringtone_vol_cache = Rc::new(std::cell::Cell::new(store.ringtone_volume.min(100)));
+        sidebar_comps.ringtone_mute_btn.set_active(store.ringtone_muted);
+        (sidebar_comps.update_ringtone_indicator)(store.ringtone_muted, store.ringtone_volume);
+        {
+            let br_rt = bridge.clone();
+            let rp_rt = ringtone_player.clone();
+            let upd_rt = sidebar_comps.update_ringtone_indicator.clone();
+            let vol_rt = ringtone_vol_cache.clone();
+            sidebar_comps.ringtone_mute_btn.connect_toggled(move |btn| {
+                let muted = btn.is_active();
+                let vol = if is_demo {
+                    vol_rt.get()
+                } else {
+                    let mut st = br_rt.load_or_init_data();
+                    st.ringtone_muted = muted;
+                    br_rt.save_data(&st);
+                    let v = st.ringtone_volume.min(100);
+                    vol_rt.set(v);
+                    v
+                };
+                (upd_rt)(muted, vol);
+                if muted {
+                    rp_rt.stop();
+                }
+            });
+        }
+
         content_header.pack_end(&conn_spinner);
 
         // Compact DTMF keypad popover for the docked sidebar call bar
@@ -1014,6 +1094,8 @@ impl MainWindow {
         let c_rel_set = contacts_reload_holder.clone();
         let gc_sync_set = gnome_contacts_sync_holder.clone();
         let reconn_set = reconnect_holder.clone();
+        let upd_rt_set = sidebar_comps.update_ringtone_indicator.clone();
+        let vol_rt_set = ringtone_vol_cache.clone();
         act_pref.connect_activate(move |_, _| {
             let latest_st = br_set.load_or_init_data();
             *st_set.borrow_mut() = latest_st;
@@ -1021,6 +1103,8 @@ impl MainWindow {
             let c_cb = c_rel_set.clone();
             let gc_cb = gc_sync_set.clone();
             let rc_cb = reconn_set.clone();
+            let upd_cb = upd_rt_set.clone();
+            let vol_cb = vol_rt_set.clone();
             crate::ui::settings_dialog::open_settings_dialog(
                 &win_set,
                 br_set.clone(),
@@ -1046,6 +1130,10 @@ impl MainWindow {
                     if let Some(reconn) = rc_cb.borrow().as_ref() {
                         reconn();
                     }
+                }),
+                Rc::new(move |muted, vol| {
+                    vol_cb.set(vol.min(100));
+                    (upd_cb)(muted, vol);
                 }),
             );
         });
@@ -3900,10 +3988,10 @@ impl MainWindow {
                         let ring_dev = st_in.audio_ring_device;
                         if in_active_call {
                             if matched_colleague.is_none() && !is_group_call {
-                                ring_eng.play_call_waiting_beep(&ring_dev);
+                                ring_eng.play_call_waiting_beep(&ring_dev, st_in.ringtone_muted);
                             }
                         } else {
-                            ring_eng.start(&ring_dev);
+                            ring_eng.start(&ring_dev, st_in.ringtone_volume, st_in.ringtone_muted);
                         }
 
                         let notif = gtk::gio::Notification::new(&notif_title);

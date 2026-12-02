@@ -1078,3 +1078,18 @@ msgstr ""
 
 msgid "Softphone engine not connected"
 msgstr ""
+
+msgid "Ringtone Volume"
+msgstr ""
+
+msgid "Ringtone active - Click to mute"
+msgstr ""
+
+msgid "Ringtone muted - Click to unmute"
+msgstr ""
+
+msgid "Ringtone volume is 0% - Adjust in Preferences"
+msgstr ""
+
+msgid "Ringtone active ({percent}%) - Click to mute"
+msgstr ""

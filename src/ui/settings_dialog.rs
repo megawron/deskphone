@@ -20,6 +20,7 @@ pub fn open_settings_dialog(
     on_avatar_updated: Rc<dyn Fn()>,
     on_gnome_contacts_toggled: Rc<dyn Fn(bool)>,
     on_reconnect: Rc<dyn Fn()>,
+    on_ringtone_changed: Rc<dyn Fn(bool, u8)>,
 ) {
     use crate::i18n::{tr, trf};
     let dialog = adw::PreferencesDialog::builder()
@@ -466,43 +467,42 @@ pub fn open_settings_dialog(
         .selected(selected_ring_idx)
         .build();
 
+    let initial_ring_vol = current_store.ringtone_volume.min(100);
+    let row_ring_vol = adw::ActionRow::builder()
+        .title(&tr("Ringtone Volume"))
+        .build();
+    let ring_vol_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    ring_vol_box.set_valign(gtk::Align::Center);
+    let ring_vol_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
+    ring_vol_scale.set_value(initial_ring_vol as f64);
+    ring_vol_scale.set_draw_value(false);
+    ring_vol_scale.set_size_request(140, -1);
+    ring_vol_scale.set_valign(gtk::Align::Center);
+    let ring_vol_lbl = gtk::Label::new(Some(&format!("{}%", initial_ring_vol)));
+    ring_vol_lbl.add_css_class("dim-label");
+    ring_vol_lbl.add_css_class("numeric");
+    ring_vol_lbl.set_width_chars(4);
+    ring_vol_lbl.set_xalign(1.0);
+    ring_vol_box.append(&ring_vol_scale);
+    ring_vol_box.append(&ring_vol_lbl);
+    row_ring_vol.add_suffix(&ring_vol_box);
+
     let test_ring_btn = gtk::Button::from_icon_name("audio-volume-high-symbolic");
     test_ring_btn.add_css_class("flat");
     test_ring_btn.set_valign(gtk::Align::Center);
     test_ring_btn.set_tooltip_text(Some(&tr("Test ringtone")));
     let out_devs_for_test = output_devices.clone();
     let ring_row_for_test = row_audio_ring.clone();
+    let ring_vol_for_test = ring_vol_scale.clone();
     test_ring_btn.connect_clicked(move |_| {
         let idx = ring_row_for_test.selected() as usize;
         let dev_id = out_devs_for_test
             .get(idx)
             .map(|d| d.id.clone())
             .unwrap_or_else(|| "default".to_string());
+        let vol_pct = ring_vol_for_test.value().round().clamp(0.0, 100.0) as u8;
         std::thread::spawn(move || {
-            let candidates = [
-                "/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga",
-                "/usr/share/sounds/freedesktop/stereo/bell.oga",
-            ];
-            let mut played = false;
-            if let Some(sound) = candidates.iter().find(|p| std::path::Path::new(p).exists()) {
-                let mut cmd = std::process::Command::new("paplay");
-                if !dev_id.is_empty() && dev_id != "default" {
-                    cmd.arg(format!("--device={}", dev_id));
-                }
-                cmd.arg(sound);
-                if let Ok(status) = cmd
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-                {
-                    played = status.success();
-                }
-            }
-            if !played {
-                deskphone_core::rtp::AudioDeviceManager::play_ringtone_burst_on_device(
-                    &dev_id, None, 0.28,
-                );
-            }
+            crate::ui::window::play_ringtone_once(&dev_id, vol_pct, None);
         });
     });
     row_audio_ring.add_suffix(&test_ring_btn);
@@ -510,6 +510,7 @@ pub fn open_settings_dialog(
     audio_group.add(&row_audio_out);
     audio_group.add(&row_audio_in);
     audio_group.add(&row_audio_ring);
+    audio_group.add(&row_ring_vol);
 
     // 3. General (GNOME Contacts & Background Operation)
     let general_group = adw::PreferencesGroup::builder()
@@ -551,6 +552,7 @@ pub fn open_settings_dialog(
         let ao_row = row_audio_out.clone();
         let ai_row = row_audio_in.clone();
         let ar_row = row_audio_ring.clone();
+        let rv_scale = ring_vol_scale.clone();
         let gc_row = row_gnome_contacts.clone();
         let bg_row = row_background.clone();
         let store_save = store_ref.clone();
@@ -642,6 +644,7 @@ pub fn open_settings_dialog(
                 store.audio_output_device = out_id;
                 store.audio_input_device = in_id;
                 store.audio_ring_device = ring_id;
+                store.ringtone_volume = rv_scale.value().round().clamp(0.0, 100.0) as u8;
                 store.sync_gnome_contacts = gc_row.is_active();
                 bridge_save.save_data(&store);
             }
@@ -725,6 +728,20 @@ pub fn open_settings_dialog(
 
     let sc_ar = save_changes.clone();
     row_audio_ring.connect_selected_notify(move |_| sc_ar());
+
+    {
+        let sc_rv = save_changes.clone();
+        let lbl_rv = ring_vol_lbl.clone();
+        let st_rv = store_ref.clone();
+        let on_rt = on_ringtone_changed.clone();
+        ring_vol_scale.connect_value_changed(move |scale| {
+            let vol = scale.value().round().clamp(0.0, 100.0) as u8;
+            lbl_rv.set_text(&format!("{}%", vol));
+            sc_rv();
+            let muted = st_rv.borrow().ringtone_muted;
+            (on_rt)(muted, vol);
+        });
+    }
 
     let sc_gc = save_changes.clone();
     row_gnome_contacts.connect_active_notify(move |row| {
