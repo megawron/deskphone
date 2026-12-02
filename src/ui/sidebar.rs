@@ -43,6 +43,7 @@ pub struct SidebarComponents {
     pub user_label: gtk::Label,
     pub user_avatar: adw::Avatar,
     pub user_dot: gtk::Box,
+    pub update_user_identity: Rc<dyn Fn(Option<&str>, Option<&str>)>,
     pub autocomplete_popover: gtk::Popover,
     pub hotkeys_revealer: gtk::Revealer,
     pub hotkeys_toggle_btn: gtk::ToggleButton,
@@ -160,6 +161,51 @@ pub fn format_hotkey_display_name(name: &str) -> String {
     }
 }
 
+/// Formats the sidebar header display name (clean short name without extension)
+/// and hover tooltip text (including the user's extension and forwarding state).
+pub fn format_user_header(
+    raw_name: &str,
+    extension: &str,
+    call_forwarding_supported: bool,
+    forwarding_active: bool,
+    forward_number: &str,
+) -> (String, String) {
+    let trimmed_name = raw_name.trim();
+    let trimmed_ext = extension.trim();
+    let short_name = if !trimmed_name.is_empty() {
+        crate::ui::clean_name_for_avatar(trimmed_name)
+    } else if !trimmed_ext.is_empty() {
+        crate::i18n::trf("Extension {ext}", &[("ext", trimmed_ext)])
+    } else {
+        "Deskphone".to_string()
+    };
+
+    let identity = if !trimmed_ext.is_empty() && !short_name.contains(trimmed_ext) {
+        format!("{} ({})", short_name, trimmed_ext)
+    } else {
+        short_name.clone()
+    };
+
+    let action_hint = if call_forwarding_supported && forwarding_active {
+        let display_num = if forward_number.trim().is_empty() {
+            crate::i18n::tr("Mobile")
+        } else {
+            forward_number.trim().to_string()
+        };
+        crate::i18n::trf(
+            "Call forwarding active to: {number}",
+            &[("number", &display_num)],
+        )
+    } else if call_forwarding_supported {
+        crate::i18n::tr("Presence status & call forwarding (click to change)")
+    } else {
+        crate::i18n::tr("Change availability status (click to select)")
+    };
+
+    let tooltip = format!("{} • {}", identity, action_hint);
+    (short_name, tooltip)
+}
+
 pub fn create_sidebar<FCall, FSelect, FToggleCti, FForward, FPresence, FHotkey, FTransfer, FCopy, FFav, FChat, FDialpad>(
     contacts: Rc<RefCell<Vec<Contact>>>,
     speed_dials: Rc<RefCell<Vec<crate::models::SpeedDialEntry>>>,
@@ -205,6 +251,11 @@ where
 
     let is_user_typing = Rc::new(Cell::new(false));
     let popover_holder: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
+    let sidebar_caps = Rc::new(Cell::new(
+        crate::swyx_bridge::ProviderKind::Swyx.capabilities(),
+    ));
+    let user_name_state = Rc::new(RefCell::new(initial_user_name.clone()));
+    let user_ext_state = Rc::new(RefCell::new(initial_extension.clone()));
 
     // Pre-create Line 1 status widgets so CTI toggle can update them dynamically
     let chip_line1 = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -225,29 +276,23 @@ where
     header_bar.set_show_end_title_buttons(false);
     header_bar.set_show_title(false);
 
+    let (initial_short, initial_tooltip) = format_user_header(
+        &initial_user_name,
+        &initial_extension,
+        sidebar_caps.get().call_forwarding,
+        initial_forward_enabled,
+        &initial_forward_number,
+    );
+
     let status_pill = gtk::Button::new();
     status_pill.add_css_class("flat");
     status_pill.set_valign(gtk::Align::Center);
-    status_pill.set_tooltip_text(Some(&crate::i18n::tr("Change presence status (click to select)")));
+    status_pill.set_tooltip_text(Some(&initial_tooltip));
 
     let status_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     status_box.set_valign(gtk::Align::Center);
 
     // Native Libadwaita avatar showing user initials with badge dot overlay
-    let initial_short = if !initial_user_name.is_empty() {
-        crate::ui::clean_name_for_avatar(&initial_user_name)
-    } else {
-        "Deskphone".to_string()
-    };
-
-    let initial_display = if initial_forward_enabled {
-        initial_short.clone()
-    } else if !initial_extension.is_empty() && !initial_short.contains(&initial_extension) {
-        format!("{} ({})", initial_short, initial_extension)
-    } else {
-        initial_short.clone()
-    };
-
     let avatar = adw::Avatar::builder()
         .size(24)
         .text(&initial_short)
@@ -275,7 +320,7 @@ where
     dot.set_valign(gtk::Align::End);
     overlay.add_overlay(&dot);
 
-    let label = gtk::Label::new(Some(&initial_display));
+    let label = gtk::Label::new(Some(&initial_short));
     label.add_css_class("heading");
     label.set_valign(gtk::Align::Center);
     label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -459,73 +504,72 @@ where
     // Popover-Inhalt setzen
     popover.set_child(Some(&pop_box));
 
+    let refresh_user_header: Rc<dyn Fn()> = {
+        let u_name = user_name_state.clone();
+        let u_ext = user_ext_state.clone();
+        let caps_ref = sidebar_caps.clone();
+        let f_state = forward_state.clone();
+        let f_num = forward_number.clone();
+        let u_label = label.clone();
+        let u_avatar = avatar.clone();
+        let s_pill = status_pill.clone();
+        let f_icon = fwd_icon.clone();
+        Rc::new(move || {
+            let caps = caps_ref.get();
+            let fwd_active = *f_state.borrow() == 1;
+            let (short_name, tooltip) = format_user_header(
+                &u_name.borrow(),
+                &u_ext.borrow(),
+                caps.call_forwarding,
+                fwd_active,
+                &f_num.borrow(),
+            );
+            u_label.set_text(&short_name);
+            u_avatar.set_text(Some(&short_name));
+            s_pill.set_tooltip_text(Some(&tooltip));
+            f_icon.set_visible(caps.call_forwarding && fwd_active);
+        })
+    };
+
+    let update_user_identity: Rc<dyn Fn(Option<&str>, Option<&str>)> = {
+        let u_name = user_name_state.clone();
+        let u_ext = user_ext_state.clone();
+        let refresh = refresh_user_header.clone();
+        Rc::new(move |new_name, new_ext| {
+            if let Some(name) = new_name {
+                *u_name.borrow_mut() = name.to_string();
+            }
+            if let Some(ext) = new_ext {
+                *u_ext.borrow_mut() = ext.to_string();
+            }
+            refresh();
+        })
+    };
+
     // Umschalt-Logik
     let cb_fwd = on_forward_changed.clone();
     let update_fwd_ui = {
         let f_state = forward_state.clone();
         let f_num = forward_number.clone();
-        let s_pill = status_pill.clone();
         let c_off = check_off.clone();
         let c_on = check_on.clone();
-        let f_icon = fwd_icon.clone();
         let p_pop = popover.clone();
-        let u_label = label.clone();
         let on_change = cb_fwd.clone();
-        let u_name = initial_user_name.clone();
-        let u_ext = initial_extension.clone();
+        let refresh_hdr = refresh_user_header.clone();
 
         Rc::new(move |new_mode: i32| {
             *f_state.borrow_mut() = new_mode;
             c_off.set_opacity(if new_mode == 0 { 1.0 } else { 0.0 });
             c_on.set_opacity(if new_mode == 1 { 1.0 } else { 0.0 });
-
-            let base_name = if !u_name.is_empty() {
-                crate::ui::clean_name_for_avatar(&u_name)
-            } else {
-                "Deskphone".to_string()
-            };
-
+            refresh_hdr();
             let num = f_num.borrow().clone();
-            if new_mode == 1 {
-                let display_num = if num.is_empty() {
-                    crate::i18n::tr("Mobile")
-                } else {
-                    num.clone()
-                };
-                f_icon.set_visible(true);
-                u_label.set_text(&base_name);
-                s_pill.set_tooltip_text(Some(&crate::i18n::trf("Status • Call forwarding active to: {number}", &[("number", &display_num)])));
-            } else {
-                f_icon.set_visible(false);
-                let full_lbl = if !u_ext.is_empty() && !base_name.contains(&u_ext) {
-                    format!("{} ({})", base_name, u_ext)
-                } else {
-                    base_name
-                };
-                u_label.set_text(&full_lbl);
-                s_pill.set_tooltip_text(Some(&crate::i18n::tr("Presence status & call forwarding (click to change)")));
-            }
             on_change(new_mode == 1, num);
             p_pop.popdown();
         })
     };
 
-    // Wende den initial gespeicherten Zustand auf die UI an (Pfeil-Icon / Tooltip)
-    if initial_forward_enabled {
-        let display_num = if initial_num.is_empty() {
-            crate::i18n::tr("Mobile")
-        } else {
-            initial_num.clone()
-        };
-        fwd_icon.set_visible(true);
-        let base_name = if !initial_user_name.is_empty() {
-            crate::ui::clean_name_for_avatar(&initial_user_name)
-        } else {
-            "Deskphone".to_string()
-        };
-        label.set_text(&base_name);
-        status_pill.set_tooltip_text(Some(&crate::i18n::trf("Status • Call forwarding active to: {number}", &[("number", &display_num)])));
-    }
+    // Apply initial saved forwarding/identity state to header label, icon, and hover tooltip
+    refresh_user_header();
 
     let u1 = update_fwd_ui.clone();
     btn_fwd_off.connect_clicked(move |_| u1(0));
@@ -545,9 +589,11 @@ where
     let fn_change = forward_number.clone();
     let on_fwd_type = on_forward_changed.clone();
     let f_state_type = forward_state.clone();
+    let refresh_hdr_entry = refresh_user_header.clone();
     entry_fwd.connect_changed(move |e| {
         let text = e.text().trim().to_string();
         *fn_change.borrow_mut() = text.clone();
+        refresh_hdr_entry();
         on_fwd_type(*f_state_type.borrow() == 1, text);
     });
 
@@ -1002,10 +1048,6 @@ where
         live_visible: Rc<Cell<Option<PresenceState>>>,
     }
 
-    let sidebar_caps = Rc::new(Cell::new(
-        crate::swyx_bridge::ProviderKind::Swyx.capabilities(),
-    ));
-
     fn apply_hotkey_presence(
         led: &gtk::Box,
         row_wrap: &gtk::Box,
@@ -1396,21 +1438,16 @@ where
     let apply_capabilities: Rc<dyn Fn(crate::swyx_bridge::ProviderCapabilities)> = {
         let caps_cell = sidebar_caps.clone();
         let fwd_sec = fwd_section_box.clone();
-        let fwd_ico = fwd_icon.clone();
-        let fwd_st = forward_state.clone();
         let pbx_btns = pbx_only_pres_btns.clone();
-        let pill_cap = status_pill.clone();
+        let refresh_hdr_cap = refresh_user_header.clone();
         let reload_hk_cap = populate_hotkeys.clone();
         Rc::new(move |caps| {
             caps_cell.set(caps);
             fwd_sec.set_visible(caps.call_forwarding);
-            fwd_ico.set_visible(caps.call_forwarding && *fwd_st.borrow() == 1);
             for btn in pbx_btns.borrow().iter() {
                 btn.set_visible(caps.pbx_presence);
             }
-            if !caps.call_forwarding {
-                pill_cap.set_tooltip_text(Some(&crate::i18n::tr("Change availability status (click to select)")));
-            }
+            refresh_hdr_cap();
             reload_hk_cap();
         })
     };
@@ -2295,6 +2332,7 @@ where
         user_label: label,
         user_avatar: avatar,
         user_dot: dot,
+        update_user_identity,
         autocomplete_popover: popover,
         hotkeys_revealer,
         hotkeys_toggle_btn,

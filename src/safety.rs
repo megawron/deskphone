@@ -225,6 +225,34 @@ mod tests {
         );
 
         (sidebar.reload_hotkeys)();
+        // Sidebar header displays only the clean short name (extension lives in the hover tooltip)
+        assert_eq!(sidebar.user_label.text(), "Mustermann Max");
+        let status_pill_btn = sidebar
+            .user_label
+            .ancestor(gtk::Button::static_type())
+            .expect("user_label should live inside status_pill button");
+        let init_tip = status_pill_btn.tooltip_text().unwrap_or_default();
+        assert!(
+            init_tip.contains("Mustermann Max (100)"),
+            "Hover tooltip should contain user name and extension, got: {init_tip}"
+        );
+        (sidebar.update_user_identity)(Some("Gawron Martin"), Some("204"));
+        assert_eq!(sidebar.user_label.text(), "Martin Gawron");
+        assert!(
+            status_pill_btn
+                .tooltip_text()
+                .unwrap_or_default()
+                .contains("Martin Gawron (204)")
+        );
+        (sidebar.update_user_identity)(None, Some("305"));
+        assert_eq!(sidebar.user_label.text(), "Martin Gawron");
+        assert!(
+            status_pill_btn
+                .tooltip_text()
+                .unwrap_or_default()
+                .contains("Martin Gawron (305)")
+        );
+
         // When initial_dialpad_visible is true on compact height, inline Speed Dial starts folded
         assert!(!sidebar.hotkeys_revealer.reveals_child());
         assert!(!sidebar.hotkeys_toggle_btn.is_active());
@@ -1294,6 +1322,36 @@ mod tests {
         // Demo store must never hold real credentials or trigger live EDS sync
         assert!(demo.password.is_empty());
         assert!(!demo.sync_gnome_contacts);
+    }
+
+    #[test]
+    fn test_format_user_header() {
+        use crate::ui::sidebar::format_user_header;
+
+        let (label, tip) = format_user_header("Gawron Martin", "204", true, false, "");
+        assert_eq!(label, "Martin Gawron");
+        assert!(tip.starts_with("Martin Gawron (204) • "), "tip={tip}");
+
+        let (label_fwd, tip_fwd) =
+            format_user_header("Gawron Martin", "204", true, true, "017012345");
+        assert_eq!(label_fwd, "Martin Gawron");
+        assert!(tip_fwd.contains("Martin Gawron (204)"), "tip={tip_fwd}");
+        assert!(tip_fwd.contains("017012345"), "tip={tip_fwd}");
+
+        let (label_sip, tip_sip) = format_user_header("Gawron Martin", "204", false, false, "");
+        assert_eq!(label_sip, "Martin Gawron");
+        assert!(tip_sip.starts_with("Martin Gawron (204) • "), "tip={tip_sip}");
+
+        let (label_no_ext, tip_no_ext) = format_user_header("Gawron Martin", "", true, false, "");
+        assert_eq!(label_no_ext, "Martin Gawron");
+        assert!(!tip_no_ext.contains("()"), "tip={tip_no_ext}");
+
+        let (label_only_ext, tip_only_ext) = format_user_header("", "204", true, false, "");
+        assert!(label_only_ext.contains("204"), "label={label_only_ext}");
+        assert!(!tip_only_ext.contains("(204)"), "tip={tip_only_ext}");
+
+        let (label_empty, _) = format_user_header("", "", true, false, "");
+        assert_eq!(label_empty, "Deskphone");
     }
 }
 

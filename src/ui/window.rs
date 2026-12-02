@@ -1088,8 +1088,8 @@ impl MainWindow {
         let eb_set = engine_bridge.clone();
         let st_set = Rc::new(RefCell::new(store.clone()));
         let toast_set = toast_overlay.clone();
-        let u_lbl_set = sidebar_comps.user_label.clone();
         let u_av_set = sidebar_comps.user_avatar.clone();
+        let u_id_set = sidebar_comps.update_user_identity.clone();
         let j_rel_set = journal_reload_holder.clone();
         let c_rel_set = contacts_reload_holder.clone();
         let gc_sync_set = gnome_contacts_sync_holder.clone();
@@ -1111,8 +1111,8 @@ impl MainWindow {
                 eb_set.clone(),
                 st_set.clone(),
                 toast_set.clone(),
-                u_lbl_set.clone(),
                 u_av_set.clone(),
+                u_id_set.clone(),
                 Rc::new(move || {
                     if let Some(r) = c_cb.borrow().as_ref() {
                         r();
@@ -3610,7 +3610,7 @@ impl MainWindow {
 
         let conn_banner_eng = conn_banner.clone();
         let conn_spinner_eng = conn_spinner.clone();
-        let u_label_eng = sidebar_comps.user_label.clone();
+        let u_id_eng = sidebar_comps.update_user_identity.clone();
         let u_avatar_eng = sidebar_comps.user_avatar.clone();
         let u_dot_eng = sidebar_comps.user_dot.clone();
         let cfg_user_name = store.user_name.clone();
@@ -3681,19 +3681,8 @@ impl MainWindow {
                                 });
                             });
 
-                            // Benutzerprofil in Sidebar aktualisieren
-                            let short = if !cfg_user_name.is_empty() {
-                                crate::ui::clean_name_for_avatar(&cfg_user_name)
-                            } else {
-                                crate::i18n::trf("Extension {ext}", &[("ext", &account)])
-                            };
-                            let display_name = if !account.is_empty() && !short.contains(&account) {
-                                format!("{} ({})", short, account)
-                            } else {
-                                short.clone()
-                            };
-                            u_label_eng.set_text(&display_name);
-                            u_avatar_eng.set_text(Some(&short));
+                            // Benutzerprofil in Sidebar aktualisieren (Name im Header, Durchwahl im Hover-Tooltip)
+                            (u_id_eng)(None, Some(&account));
                             u_dot_eng.remove_css_class("presence-busy");
                             u_dot_eng.remove_css_class("presence-away");
                             u_dot_eng.remove_css_class("presence-offline");
