@@ -33,35 +33,35 @@
 
   <screenshots>
     <screenshot type="default" environment="gnome">
-      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-wide-light.png</image>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-wide-light.png</image>
       <caption>Three-pane desktop layout with call journal, dialpad, and live colleague status</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-wide-dark.png</image>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-wide-dark.png</image>
       <caption>Three-pane desktop layout with call journal, dialpad, and live colleague status</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-call-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-call-light.png</image>
       <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-call-dark.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-call-dark.png</image>
       <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-contacts-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-contacts-light.png</image>
       <caption>Searchable colleague directory and GNOME Contacts integration</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-contacts-dark.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-contacts-dark.png</image>
       <caption>Searchable colleague directory and GNOME Contacts integration</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="600" height="1040">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-compact-light.png</image>
+      <image type="source" width="600" height="1040">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-compact-light.png</image>
       <caption>Compact single-pane view with slide-out dialpad for slim desktop strips or mobile</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="600" height="1040">https://raw.githubusercontent.com/megawron/deskphone/v1.2.0/website/screenshots/deskphone-compact-dark.png</image>
+      <image type="source" width="600" height="1040">https://raw.githubusercontent.com/megawron/deskphone/v1.2.1/website/screenshots/deskphone-compact-dark.png</image>
       <caption>Compact single-pane view with slide-out dialpad for slim desktop strips or mobile</caption>
     </screenshot>
   </screenshots>
@@ -90,6 +90,15 @@
   </branding>
 
   <releases>
+    <release version="1.2.1" date="2026-12-02">
+      <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.2.1</url>
+      <description>
+        <ul>
+          <li>One-click ringtone mute toggle in the sidebar header</li>
+          <li>Adjustable ringtone volume slider (0-100%) with live test playback in Preferences</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-01">
       <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.2.0</url>
       <description>
