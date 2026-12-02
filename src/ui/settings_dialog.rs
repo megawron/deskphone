@@ -15,8 +15,8 @@ pub fn open_settings_dialog(
     engine_bridge: Rc<EngineBridge>,
     store_ref: Rc<RefCell<SwyxDataStore>>,
     toast_overlay: adw::ToastOverlay,
-    user_label: gtk::Label,
     user_avatar: adw::Avatar,
+    on_user_identity_changed: Rc<dyn Fn(Option<&str>, Option<&str>)>,
     on_avatar_updated: Rc<dyn Fn()>,
     on_gnome_contacts_toggled: Rc<dyn Fn(bool)>,
     on_reconnect: Rc<dyn Fn()>,
@@ -557,8 +557,7 @@ pub fn open_settings_dialog(
         let bg_row = row_background.clone();
         let store_save = store_ref.clone();
         let bridge_save = bridge.clone();
-        let u_lbl_save = user_label.clone();
-        let u_av_save = user_avatar.clone();
+        let on_id_save = on_user_identity_changed.clone();
         let eb_save = engine_bridge.clone();
 
         Rc::new(move || {
@@ -649,20 +648,8 @@ pub fn open_settings_dialog(
                 bridge_save.save_data(&store);
             }
 
-            // Sidebar Widgets aktualisieren
-            let short = if !new_user.is_empty() {
-                clean_name_for_avatar(&new_user)
-            } else {
-                "Deskphone".to_string()
-            };
-            let label_text = if !new_ext.is_empty() && !short.contains(&new_ext) {
-                format!("{} ({})", short, new_ext)
-            } else {
-                short.clone()
-            };
-
-            u_lbl_save.set_text(&label_text);
-            u_av_save.set_text(Some(&short));
+            // Sidebar Widgets aktualisieren (Name im Header, Durchwahl im Hover-Tooltip)
+            (on_id_save)(Some(&new_user), Some(&new_ext));
         })
     };
 

@@ -519,7 +519,7 @@ msgstr ""
 msgid "Phone number (Enter)"
 msgstr ""
 
-msgid "Status • Call forwarding active to: {number}"
+msgid "Call forwarding active to: {number}"
 msgstr ""
 
 msgid "Presence status & call forwarding (click to change)"

@@ -521,8 +521,8 @@ msgstr "Weiterleiten an:"
 msgid "Phone number (Enter)"
 msgstr "Rufnummer (Enter)"
 
-msgid "Status • Call forwarding active to: {number}"
-msgstr "Status • Rufumleitung aktiv an: {number}"
+msgid "Call forwarding active to: {number}"
+msgstr "Rufumleitung aktiv an: {number}"
 
 msgid "Presence status & call forwarding (click to change)"
 msgstr "Präsenzstatus & Rufumleitung (Klicken zum Ändern)"
