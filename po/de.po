@@ -4,7 +4,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: deskphone 1.2.0\n"
+"Project-Id-Version: deskphone 1.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
 "POT-Creation-Date: 2026-11-24 09:40+0100\n"
 "PO-Revision-Date: 2026-11-24 09:45+0100\n"
@@ -1097,3 +1097,9 @@ msgstr "Klingelton-Lautstärke ist 0 % - In den Einstellungen anpassen"
 
 msgid "Ringtone active ({percent}%) - Click to mute"
 msgstr "Klingelton aktiv ({percent} %) - Klicken zum Stummschalten"
+
+msgid "One-click ringtone mute toggle in the sidebar header"
+msgstr "Ein-Klick-Stummschaltung für den Klingelton in der Seitenleiste"
+
+msgid "Adjustable ringtone volume slider (0-100%) with live test playback in Preferences"
+msgstr "Regelbare Klingelton-Lautstärke (0-100 %) mit direktem Probehören in den Einstellungen"

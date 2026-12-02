@@ -5,7 +5,7 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: deskphone 1.2.0\n"
+"Project-Id-Version: deskphone 1.2.1\n"
 "Report-Msgid-Bugs-To: https://github.com/megawron/deskphone/issues\n"
 "POT-Creation-Date: 2026-11-24 09:40+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -1092,4 +1092,10 @@ msgid "Ringtone volume is 0% - Adjust in Preferences"
 msgstr ""
 
 msgid "Ringtone active ({percent}%) - Click to mute"
+msgstr ""
+
+msgid "One-click ringtone mute toggle in the sidebar header"
+msgstr ""
+
+msgid "Adjustable ringtone volume slider (0-100%) with live test playback in Preferences"
 msgstr ""
