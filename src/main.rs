@@ -78,20 +78,28 @@ fn main() {
     let raw_args: Vec<String> = std::env::args().collect();
     let demo_requested = raw_args.iter().any(|a| a == "--demo")
         || std::env::var_os("DESKPHONE_DEMO").is_some();
+    let debug_requested = raw_args.iter().any(|a| a == "--debug")
+        || std::env::var_os("DESKPHONE_DEBUG").is_some();
+    let non_unique = demo_requested
+        || raw_args.iter().any(|a| a == "--new-instance")
+        || std::env::var_os("DESKPHONE_NON_UNIQUE").is_some();
     if demo_requested {
         DEMO_MODE.store(true, Ordering::Relaxed);
     }
-    let filtered_args: Vec<String> = raw_args.into_iter().filter(|a| a != "--demo").collect();
+    let filtered_args: Vec<String> = raw_args
+        .into_iter()
+        .filter(|a| a != "--demo" && a != "--debug" && a != "--new-instance")
+        .collect();
 
-    init_logging();
+    init_logging(debug_requested);
     i18n::init_i18n();
 
     adw::glib::set_prgname(Some(APP_ID));
     adw::glib::set_application_name("Deskphone");
 
     let mut flags = adw::gio::ApplicationFlags::HANDLES_OPEN;
-    if demo_requested {
-        // Allow running `--demo` alongside an active production Deskphone instance
+    if non_unique {
+        // Allow running `--demo` or `--new-instance` alongside an active Deskphone instance
         flags |= adw::gio::ApplicationFlags::NON_UNIQUE;
     }
 
@@ -122,9 +130,10 @@ fn main() {
     app.run_with_args(&filtered_args);
 }
 
-/// Logging: always writes to `~/.cache/deskphone/deskphone.log` (and also stdout when
-/// launched from a terminal) so SIP/RTP packets are reliably captured.
-fn init_logging() {
+/// Logging: writes to `~/.cache/deskphone/deskphone.log` (and stdout when launched from a
+/// terminal). Defaults to `info`; pass `--debug`, `DESKPHONE_DEBUG=1`, or `RUST_LOG=debug`
+/// for verbose SIP/REST tracing.
+fn init_logging(debug_enabled: bool) {
     use std::io::{IsTerminal, Write};
     use std::sync::{Arc, Mutex};
 
@@ -160,14 +169,22 @@ fn init_logging() {
     }
 
     let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        tracing_subscriber::EnvFilter::new("info,deskphone_core=debug,deskphone=debug")
+        if debug_enabled {
+            tracing_subscriber::EnvFilter::new("info,deskphone_core=debug,deskphone=debug")
+        } else {
+            tracing_subscriber::EnvFilter::new("info")
+        }
     });
 
     let file = {
         let dir = adw::glib::user_cache_dir().join("deskphone");
-        std::fs::create_dir_all(&dir)
+        let log_path = dir.join("deskphone.log");
+        let _ = std::fs::create_dir_all(&dir);
+        if log_path.exists() {
+            let _ = std::fs::rename(&log_path, dir.join("deskphone.prev.log"));
+        }
+        std::fs::File::create(&log_path)
             .ok()
-            .and_then(|_| std::fs::File::create(dir.join("deskphone.log")).ok())
             .map(|f| Arc::new(Mutex::new(f)))
     };
 
