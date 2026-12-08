@@ -44,6 +44,8 @@ pub struct SidebarComponents {
     pub user_avatar: adw::Avatar,
     pub user_dot: gtk::Box,
     pub update_user_identity: Rc<dyn Fn(Option<&str>, Option<&str>)>,
+    pub sync_own_presence: Rc<dyn Fn(PresenceState, Option<&str>)>,
+    pub sync_call_forwarding: Rc<dyn Fn(bool, Option<&str>)>,
     pub autocomplete_popover: gtk::Popover,
     pub hotkeys_revealer: gtk::Revealer,
     pub hotkeys_toggle_btn: gtk::ToggleButton,
@@ -70,7 +72,14 @@ pub fn resolve_dial_input(
     }
     let q = trimmed.to_lowercase();
 
-    // 1. Exact match in phonebook (name, formatted display name, extension, or phone number)
+    // 1. Exact match in phonebook (name, formatted display name, extension, or phone numbers)
+    let clean_dial = |raw_num: &str| -> String {
+        raw_num
+            .trim()
+            .chars()
+            .filter(|ch| !matches!(ch, ' ' | '-' | '/' | '(' | ')' | '.'))
+            .collect()
+    };
     if let Some(c) = contacts.iter().find(|c| {
         let disp_lower = format_hotkey_display_name(&c.name).trim().to_lowercase();
         let clean_lower = crate::ui::clean_name_for_avatar(&c.name).trim().to_lowercase();
@@ -79,16 +88,23 @@ pub fn resolve_dial_input(
             || clean_lower == q
             || (!c.extension.trim().is_empty() && c.extension.trim().to_lowercase() == q)
             || (!c.phone.trim().is_empty() && c.phone.trim().to_lowercase() == q)
+            || c.extra_phones
+                .iter()
+                .any(|ep| !ep.number.trim().is_empty() && ep.number.trim().to_lowercase() == q)
     }) {
-        let raw_num = if !c.extension.trim().is_empty() {
+        let matched_extra = c
+            .extra_phones
+            .iter()
+            .find(|ep| !ep.number.trim().is_empty() && ep.number.trim().to_lowercase() == q)
+            .map(|ep| ep.number.trim());
+        let raw_num = if let Some(extra) = matched_extra {
+            extra
+        } else if !c.extension.trim().is_empty() {
             c.extension.trim()
         } else {
             c.phone.trim()
         };
-        let dial_num: String = raw_num
-            .chars()
-            .filter(|ch| !matches!(ch, ' ' | '-' | '/' | '(' | ')' | '.'))
-            .collect();
+        let dial_num = clean_dial(raw_num);
         if !dial_num.is_empty() {
             let disp_name = format_hotkey_display_name(&c.name);
             return Some((disp_name, dial_num));
@@ -163,12 +179,32 @@ pub fn format_hotkey_display_name(name: &str) -> String {
 
 /// Formats the sidebar header display name (clean short name without extension)
 /// and hover tooltip text (including the user's extension and forwarding state).
+#[allow(dead_code)]
 pub fn format_user_header(
     raw_name: &str,
     extension: &str,
     call_forwarding_supported: bool,
     forwarding_active: bool,
     forward_number: &str,
+) -> (String, String) {
+    format_user_header_with_status(
+        raw_name,
+        extension,
+        call_forwarding_supported,
+        forwarding_active,
+        forward_number,
+        "",
+    )
+}
+
+/// Formats the sidebar header display name and hover tooltip including an optional status note.
+pub fn format_user_header_with_status(
+    raw_name: &str,
+    extension: &str,
+    call_forwarding_supported: bool,
+    forwarding_active: bool,
+    forward_number: &str,
+    status_text: &str,
 ) -> (String, String) {
     let trimmed_name = raw_name.trim();
     let trimmed_ext = extension.trim();
@@ -202,14 +238,35 @@ pub fn format_user_header(
         crate::i18n::tr("Change availability status (click to select)")
     };
 
-    let tooltip = format!("{} • {}", identity, action_hint);
+    let clean_status = status_text.trim();
+    let tooltip = if clean_status.is_empty() {
+        format!("{} • {}", identity, action_hint)
+    } else {
+        format!("{} • {} • {}", identity, clean_status, action_hint)
+    };
     (short_name, tooltip)
+}
+
+fn update_status_clear_icon(entry: &gtk::Entry) {
+    if entry.text().trim().is_empty() {
+        entry.set_icon_from_icon_name(gtk::EntryIconPosition::Secondary, None);
+        entry.set_icon_tooltip_text(gtk::EntryIconPosition::Secondary, None);
+    } else {
+        entry.set_icon_from_icon_name(
+            gtk::EntryIconPosition::Secondary,
+            Some("edit-clear-symbolic"),
+        );
+        entry.set_icon_tooltip_text(
+            gtk::EntryIconPosition::Secondary,
+            Some(&crate::i18n::tr("Clear status note")),
+        );
+    }
 }
 
 pub fn create_sidebar<FCall, FSelect, FToggleCti, FForward, FPresence, FHotkey, FTransfer, FCopy, FFav, FChat, FDialpad>(
     contacts: Rc<RefCell<Vec<Contact>>>,
     speed_dials: Rc<RefCell<Vec<crate::models::SpeedDialEntry>>>,
-    toast_overlay: adw::ToastOverlay,
+    toast_overlay: crate::ui::Toaster,
     _current_audio: Rc<RefCell<AudioMode>>,
     current_presence: Rc<RefCell<PresenceState>>,
     current_telephony_mode: Rc<RefCell<TelephonyMode>>,
@@ -217,9 +274,11 @@ pub fn create_sidebar<FCall, FSelect, FToggleCti, FForward, FPresence, FHotkey, 
     held_call: Rc<RefCell<Option<HeldCall>>>,
     initial_user_name: String,
     initial_extension: String,
+    initial_status_text: String,
     initial_forward_number: String,
     initial_forward_enabled: bool,
     initial_dialpad_visible: bool,
+    can_transfer: Rc<dyn Fn() -> bool>,
     on_trigger_call: FCall,
     on_select_page: FSelect,
     on_toggle_cti: FToggleCti,
@@ -237,7 +296,7 @@ where
     FSelect: Fn(&str) + 'static + Clone,
     FToggleCti: Fn(TelephonyMode) + 'static + Clone,
     FForward: Fn(bool, String) + 'static + Clone,
-    FPresence: Fn(PresenceState) + 'static + Clone,
+    FPresence: Fn(PresenceState, String) + 'static + Clone,
     FHotkey: Fn(String, String, PresenceState) + 'static + Clone,
     FTransfer: Fn(String, String) + 'static + Clone,
     FCopy: Fn(String) + 'static + Clone,
@@ -256,6 +315,7 @@ where
     ));
     let user_name_state = Rc::new(RefCell::new(initial_user_name.clone()));
     let user_ext_state = Rc::new(RefCell::new(initial_extension.clone()));
+    let current_status_text = Rc::new(RefCell::new(initial_status_text.trim().to_string()));
 
     // Pre-create Line 1 status widgets so CTI toggle can update them dynamically
     let chip_line1 = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -276,12 +336,13 @@ where
     header_bar.set_show_end_title_buttons(false);
     header_bar.set_show_title(false);
 
-    let (initial_short, initial_tooltip) = format_user_header(
+    let (initial_short, initial_tooltip) = format_user_header_with_status(
         &initial_user_name,
         &initial_extension,
         sidebar_caps.get().call_forwarding,
         initial_forward_enabled,
         &initial_forward_number,
+        &initial_status_text,
     );
 
     let status_pill = gtk::Button::new();
@@ -363,6 +424,14 @@ where
     let pbx_only_pres_btns: Rc<RefCell<Vec<gtk::Button>>> = Rc::new(RefCell::new(Vec::new()));
     let initial_pres = *current_presence.borrow();
 
+    let entry_status = gtk::Entry::new();
+    entry_status.add_css_class("popover-status-entry");
+    entry_status.set_placeholder_text(Some(&crate::i18n::tr("Status note…")));
+    entry_status.set_text(initial_status_text.trim());
+    update_status_clear_icon(&entry_status);
+    let suppress_status_events = Rc::new(Cell::new(false));
+    let suppress_fwd_events = Rc::new(Cell::new(false));
+
     for state in states {
         let btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         let s_dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -405,22 +474,29 @@ where
         let pop_clone = popover.clone();
         let on_pres = on_presence_changed.clone();
         let checks_click = pres_checks.clone();
+        let e_status_click = entry_status.clone();
+        let st_txt_click = current_status_text.clone();
         item_btn.connect_clicked(move |_| {
+            let note = e_status_click.text().trim().to_string();
+            *st_txt_click.borrow_mut() = note.clone();
             *p_ref.borrow_mut() = state;
             dot_clone.remove_css_class("presence-available");
             dot_clone.remove_css_class("presence-busy");
             dot_clone.remove_css_class("presence-away");
             dot_clone.remove_css_class("presence-offline");
+            dot_clone.remove_css_class("presence-ringing");
             dot_clone.add_css_class(state.css_class());
             for (st, img) in checks_click.borrow().iter() {
                 img.set_opacity(if *st == state { 1.0 } else { 0.0 });
             }
-            on_pres(state);
+            on_pres(state, note);
             pop_clone.popdown();
         });
 
         pop_box.append(&item_btn);
     }
+
+    pop_box.append(&entry_status);
 
     // Keep checkmarks synced with external presence changes (e.g. tray) without changing layout geometry
     let p_show = current_presence.clone();
@@ -508,6 +584,7 @@ where
         let caps_ref = sidebar_caps.clone();
         let f_state = forward_state.clone();
         let f_num = forward_number.clone();
+        let s_txt = current_status_text.clone();
         let u_label = label.clone();
         let u_avatar = avatar.clone();
         let s_pill = status_pill.clone();
@@ -515,17 +592,122 @@ where
         Rc::new(move || {
             let caps = caps_ref.get();
             let fwd_active = *f_state.borrow() == 1;
-            let (short_name, tooltip) = format_user_header(
+            let (short_name, tooltip) = format_user_header_with_status(
                 &u_name.borrow(),
                 &u_ext.borrow(),
                 caps.call_forwarding,
                 fwd_active,
                 &f_num.borrow(),
+                &s_txt.borrow(),
             );
             u_label.set_text(&short_name);
             u_avatar.set_text(Some(&short_name));
             s_pill.set_tooltip_text(Some(&tooltip));
             f_icon.set_visible(caps.call_forwarding && fwd_active);
+        })
+    };
+
+    {
+        let refresh_on_close = refresh_user_header.clone();
+        popover.connect_closed(move |_| {
+            refresh_on_close();
+        });
+    }
+
+    {
+        let sup_status = suppress_status_events.clone();
+        entry_status.connect_changed(move |e| {
+            update_status_clear_icon(e);
+            if sup_status.get() {
+                return;
+            }
+        });
+    }
+    {
+        let st_txt_act = current_status_text.clone();
+        let p_act = current_presence.clone();
+        let on_pres_act = on_presence_changed.clone();
+        let refresh_act = refresh_user_header.clone();
+        let pop_act = popover.clone();
+        entry_status.connect_activate(move |e| {
+            let note = e.text().trim().to_string();
+            *st_txt_act.borrow_mut() = note.clone();
+            refresh_act();
+            on_pres_act(*p_act.borrow(), note);
+            pop_act.popdown();
+        });
+    }
+    {
+        let st_txt_clr = current_status_text.clone();
+        let p_clr = current_presence.clone();
+        let on_pres_clr = on_presence_changed.clone();
+        let refresh_clr = refresh_user_header.clone();
+        entry_status.connect_icon_release(move |e, pos| {
+            if pos == gtk::EntryIconPosition::Secondary {
+                e.set_text("");
+                *st_txt_clr.borrow_mut() = String::new();
+                refresh_clr();
+                on_pres_clr(*p_clr.borrow(), String::new());
+            }
+        });
+    }
+
+    let sync_own_presence: Rc<dyn Fn(PresenceState, Option<&str>)> = {
+        let p_ref = current_presence.clone();
+        let dot_ref = dot.clone();
+        let checks_ref = pres_checks.clone();
+        let e_status = entry_status.clone();
+        let st_txt = current_status_text.clone();
+        let sup_status = suppress_status_events.clone();
+        let refresh_hdr = refresh_user_header.clone();
+        Rc::new(move |new_state, new_status_text| {
+            *p_ref.borrow_mut() = new_state;
+            dot_ref.remove_css_class("presence-available");
+            dot_ref.remove_css_class("presence-busy");
+            dot_ref.remove_css_class("presence-away");
+            dot_ref.remove_css_class("presence-offline");
+            dot_ref.remove_css_class("presence-ringing");
+            dot_ref.add_css_class(new_state.css_class());
+            for (st, img) in checks_ref.borrow().iter() {
+                img.set_opacity(if *st == new_state { 1.0 } else { 0.0 });
+            }
+            if let Some(txt) = new_status_text {
+                let trimmed = txt.trim();
+                *st_txt.borrow_mut() = trimmed.to_string();
+                if !e_status.has_focus() && e_status.text().as_str() != trimmed {
+                    sup_status.set(true);
+                    e_status.set_text(trimmed);
+                    update_status_clear_icon(&e_status);
+                    sup_status.set(false);
+                }
+            }
+            refresh_hdr();
+        })
+    };
+
+    let sync_call_forwarding: Rc<dyn Fn(bool, Option<&str>)> = {
+        let f_state = forward_state.clone();
+        let f_num = forward_number.clone();
+        let c_off = check_off.clone();
+        let c_on = check_on.clone();
+        let e_fwd = entry_fwd.clone();
+        let sup_fwd = suppress_fwd_events.clone();
+        let refresh_hdr = refresh_user_header.clone();
+        Rc::new(move |enabled, target| {
+            let mode = if enabled { 1 } else { 0 };
+            *f_state.borrow_mut() = mode;
+            c_off.set_opacity(if mode == 0 { 1.0 } else { 0.0 });
+            c_on.set_opacity(if mode == 1 { 1.0 } else { 0.0 });
+            if let Some(num) = target {
+                let trimmed = num.trim();
+                *f_num.borrow_mut() = trimmed.to_string();
+                if !e_fwd.has_focus() && e_fwd.text().as_str() != trimmed {
+                    sup_fwd.set(true);
+                    e_fwd.set_text(trimmed);
+                    sup_fwd.set(false);
+                }
+            }
+            refresh_hdr();
         })
     };
 
@@ -588,7 +770,11 @@ where
     let on_fwd_type = on_forward_changed.clone();
     let f_state_type = forward_state.clone();
     let refresh_hdr_entry = refresh_user_header.clone();
+    let sup_fwd_entry = suppress_fwd_events.clone();
     entry_fwd.connect_changed(move |e| {
+        if sup_fwd_entry.get() {
+            return;
+        }
         let text = e.text().trim().to_string();
         *fn_change.borrow_mut() = text.clone();
         refresh_hdr_entry();
@@ -1044,6 +1230,8 @@ where
         btn: gtk::Button,
         live_presence: Rc<Cell<PresenceState>>,
         live_visible: Rc<Cell<Option<PresenceState>>>,
+        live_status_text: Rc<RefCell<Option<String>>>,
+        live_forwarding: Rc<Cell<bool>>,
     }
 
     fn apply_hotkey_presence(
@@ -1053,6 +1241,8 @@ where
         display_name: &str,
         number: &str,
         presence: Option<PresenceState>,
+        status_text: Option<&str>,
+        forwarding_enabled: bool,
     ) {
         crate::ui::update_presence_dot(led, presence);
         row_wrap.remove_css_class("hotkey-chip-busy");
@@ -1070,12 +1260,13 @@ where
             } else {
                 crate::i18n::tr("Click to call • Drag a line here or use actions menu to transfer")
             };
+            let status_details =
+                crate::ui::format_presence_tooltip_details(p, status_text, forwarding_enabled);
             let tip = format!(
-                "<b>{}</b> ({})\n{}: <b>{}</b>\n<span size=\"small\" alpha=\"75%\">{}</span>",
+                "<b>{}</b> ({})\n{}\n<span size=\"small\" alpha=\"75%\">{}</span>",
                 gtk::glib::markup_escape_text(display_name),
                 gtk::glib::markup_escape_text(number),
-                crate::i18n::tr("Status"),
-                gtk::glib::markup_escape_text(&p.label()),
+                status_details,
                 action_hint
             );
             hk_btn.set_tooltip_markup(Some(&tip));
@@ -1097,6 +1288,7 @@ where
     let caps_hk = sidebar_caps.clone();
     let toast_hk = toast_overlay.clone();
     let on_hk_click = on_hotkey_click.clone();
+    let can_hk_transfer = can_transfer.clone();
     let on_hk_transfer = on_transfer_call.clone();
     let on_hk_copy = on_copy_number.clone();
     let on_hk_fav = on_fav_changed.clone();
@@ -1118,7 +1310,7 @@ where
 
         if sds.is_empty() {
             let empty_lbl = gtk::Label::new(Some(&crate::i18n::tr(
-                "No speed dials yet.\nAdd contacts via ★ in Contacts or Call Journal.",
+                "Favorite contacts to see them here",
             )));
             empty_lbl.add_css_class("caption");
             empty_lbl.add_css_class("dim-label");
@@ -1194,9 +1386,22 @@ where
             hk_btn.add_css_class("hotkey-chip");
             hk_btn.set_hexpand(true);
 
-            apply_hotkey_presence(&led, &row_wrap, &hk_btn, &display_name, &number, visible_presence);
+            let init_status_text = matched.and_then(|c| c.status_text.clone());
+            let init_forwarding = matched.map(|c| c.forwarding_enabled).unwrap_or(false);
+            apply_hotkey_presence(
+                &led,
+                &row_wrap,
+                &hk_btn,
+                &display_name,
+                &number,
+                visible_presence,
+                init_status_text.as_deref(),
+                init_forwarding,
+            );
             let live_presence = Rc::new(Cell::new(presence));
             let live_visible = Rc::new(Cell::new(visible_presence));
+            let live_status_text = Rc::new(RefCell::new(init_status_text));
+            let live_forwarding = Rc::new(Cell::new(init_forwarding));
 
             // Left-click: call colleague (or pick up call if currently ringing)
             let on_click = on_hk_click.clone();
@@ -1219,6 +1424,8 @@ where
                 btn: hk_btn.clone(),
                 live_presence,
                 live_visible,
+                live_status_text,
+                live_forwarding,
             });
 
             // Drag & drop target: drop a call line directly onto speed dial to transfer
@@ -1229,9 +1436,14 @@ where
                 on_hk_transfer.clone(),
             );
 
-            // Keyboard- and touch-accessible actions popover (also triggered by right-click or Menu/Shift+F10)
+            // Context actions popover (right-click at cursor, touch long-press, or Menu/Shift+F10)
             let pop = gtk::Popover::new();
             pop.set_has_arrow(true);
+            pop.set_parent(&hk_btn);
+            let pop_destroy = pop.clone();
+            hk_btn.connect_destroy(move |_| {
+                pop_destroy.unparent();
+            });
 
             let m_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             m_box.set_margin_top(4);
@@ -1239,22 +1451,18 @@ where
             m_box.set_margin_start(4);
             m_box.set_margin_end(4);
 
-            let trans_btn = gtk::Button::new();
+            let trans_btn = gtk::Button::from_icon_name("mail-forward-symbolic");
             trans_btn.add_css_class("flat");
+            trans_btn.add_css_class("circular");
             trans_btn.add_css_class("transfer-context-btn");
-            let t_box = gtk::Box::new(gtk::Orientation::Horizontal, 5);
-            let t_icon = gtk::Image::from_icon_name("mail-forward-symbolic");
-            t_icon.set_pixel_size(14);
-            let t_lbl = gtk::Label::new(Some(&crate::i18n::tr("Transfer Call")));
-            t_lbl.add_css_class("caption");
-            t_lbl.add_css_class("heading");
-            t_box.append(&t_icon);
-            t_box.append(&t_lbl);
-            trans_btn.set_child(Some(&t_box));
             trans_btn.set_tooltip_text(Some(&crate::i18n::trf(
                 "Transfer current or ringing call directly to {name} ({number})",
                 &[("name", &display_name), ("number", &number)],
             )));
+            trans_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                "Transfer Call to {name}",
+                &[("name", &display_name)],
+            ))]);
             let p_tr = pop.clone();
             let on_tr = on_hk_transfer.clone();
             let n_tr = display_name.clone();
@@ -1334,36 +1542,42 @@ where
 
             pop.set_child(Some(&m_box));
 
-            let more_btn = gtk::MenuButton::builder()
-                .icon_name("view-more-symbolic")
-                .popover(&pop)
-                .tooltip_text(&crate::i18n::tr("More actions"))
-                .valign(gtk::Align::Center)
-                .build();
-            more_btn.add_css_class("flat");
-            more_btn.add_css_class("circular");
-            more_btn.add_css_class("hotkey-more-btn");
-            more_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
-                "More actions for {name}",
-                &[("name", &display_name)],
-            ))]);
+            let show_pop: Rc<dyn Fn(Option<gtk::gdk::Rectangle>)> = {
+                let pop_vis = pop.clone();
+                let trans_vis = trans_btn.clone();
+                let can_trans_vis = can_hk_transfer.clone();
+                Rc::new(move |rect| {
+                    trans_vis.set_visible((can_trans_vis)());
+                    pop_vis.set_pointing_to(rect.as_ref());
+                    pop_vis.popup();
+                })
+            };
 
-            let mb_rc = more_btn.clone();
+            let show_rc = show_pop.clone();
             let rc = gtk::GestureClick::new();
             rc.set_button(3);
-            rc.connect_pressed(move |gesture, _, _, _| {
+            rc.connect_pressed(move |gesture, _, x, y| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                mb_rc.popup();
+                show_rc(Some(gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
             });
             hk_btn.add_controller(rc);
 
-            let mb_key = more_btn.clone();
+            let show_lp = show_pop.clone();
+            let lp = gtk::GestureLongPress::new();
+            lp.set_touch_only(true);
+            lp.connect_pressed(move |gesture, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                show_lp(Some(gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            });
+            hk_btn.add_controller(lp);
+
+            let show_key = show_pop.clone();
             let key_ctrl = gtk::EventControllerKey::new();
             key_ctrl.connect_key_pressed(move |_, keyval, _, state| {
                 let is_menu_key = keyval == gtk::gdk::Key::Menu
                     || (keyval == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
                 if is_menu_key {
-                    mb_key.popup();
+                    show_key(None);
                     gtk::glib::Propagation::Stop
                 } else {
                     gtk::glib::Propagation::Proceed
@@ -1372,7 +1586,6 @@ where
             hk_btn.add_controller(key_ctrl);
 
             row_wrap.append(&hk_btn);
-            row_wrap.append(&more_btn);
             hk_list_pop.append(&row_wrap);
         }
     });
@@ -1418,9 +1631,18 @@ where
             } else {
                 blf_presence
             };
-            if item.live_presence.get() != new_pres || item.live_visible.get() != visible_pres {
+            let new_status_text = matched.and_then(|c| c.status_text.clone());
+            let new_forwarding = matched.map(|c| c.forwarding_enabled).unwrap_or(false);
+            let meta_changed = *item.live_status_text.borrow() != new_status_text
+                || item.live_forwarding.get() != new_forwarding;
+            if item.live_presence.get() != new_pres
+                || item.live_visible.get() != visible_pres
+                || meta_changed
+            {
                 item.live_presence.set(new_pres);
                 item.live_visible.set(visible_pres);
+                *item.live_status_text.borrow_mut() = new_status_text.clone();
+                item.live_forwarding.set(new_forwarding);
                 apply_hotkey_presence(
                     &item.led,
                     &item.row,
@@ -1428,6 +1650,8 @@ where
                     &item.display_name,
                     &item.number,
                     visible_pres,
+                    new_status_text.as_deref(),
+                    new_forwarding,
                 );
             }
         }
@@ -1437,11 +1661,13 @@ where
         let caps_cell = sidebar_caps.clone();
         let fwd_sec = fwd_section_box.clone();
         let pbx_btns = pbx_only_pres_btns.clone();
+        let e_status_cap = entry_status.clone();
         let refresh_hdr_cap = refresh_user_header.clone();
         let reload_hk_cap = populate_hotkeys.clone();
         Rc::new(move |caps| {
             caps_cell.set(caps);
             fwd_sec.set_visible(caps.call_forwarding);
+            e_status_cap.set_visible(caps.pbx_presence);
             for btn in pbx_btns.borrow().iter() {
                 btn.set_visible(caps.pbx_presence);
             }
@@ -1644,6 +1870,7 @@ where
         name_lower: String,
         extension: String,
         phone: String,
+        extra_nums_lower: String,
         dept_lower: String,
         department: String,
         presence: crate::models::PresenceState,
@@ -1782,11 +2009,18 @@ where
             if cache.len() != c_borrow.len() {
                 cache.clear();
                 for c in c_borrow.iter() {
+                    let extra_nums_lower = c
+                        .extra_phones
+                        .iter()
+                        .map(|ep| ep.number.to_lowercase())
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     cache.push(CachedSearchEntry {
                         name: c.name.clone(),
                         name_lower: c.name.to_lowercase(),
                         extension: c.extension.clone(),
                         phone: c.phone.clone(),
+                        extra_nums_lower,
                         dept_lower: c.department.to_lowercase(),
                         department: c.department.clone(),
                         presence: c.presence,
@@ -1805,6 +2039,15 @@ where
                     if ce.phone != c.phone {
                         ce.phone = c.phone.clone();
                     }
+                    let extra_nums_lower = c
+                        .extra_phones
+                        .iter()
+                        .map(|ep| ep.number.to_lowercase())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    if ce.extra_nums_lower != extra_nums_lower {
+                        ce.extra_nums_lower = extra_nums_lower;
+                    }
                     if ce.department != c.department {
                         ce.department = c.department.clone();
                         ce.dept_lower = c.department.to_lowercase();
@@ -1818,11 +2061,20 @@ where
                 if c.name_lower.contains(&query)
                     || c.extension.contains(&query)
                     || c.phone.contains(&query)
+                    || c.extra_nums_lower.contains(&query)
                     || c.dept_lower.contains(&query)
                 {
                     let slot = &s_slots[count];
-                    slot.row.set_title(&c.name);
-                    slot.row.set_subtitle(&format!("{} • {}", c.extension, c.department));
+                    slot.row.set_title(&gtk::glib::markup_escape_text(&c.name));
+                    let primary_num = if !c.extension.is_empty() {
+                        &c.extension
+                    } else {
+                        &c.phone
+                    };
+                    slot.row.set_subtitle(&gtk::glib::markup_escape_text(&format!(
+                        "{} • {}",
+                        primary_num, c.department
+                    )));
 
                     let clean = crate::ui::clean_name_for_avatar(&c.name);
                     slot.avatar.set_text(Some(&clean));
@@ -2331,6 +2583,8 @@ where
         user_avatar: avatar,
         user_dot: dot,
         update_user_identity,
+        sync_own_presence,
+        sync_call_forwarding,
         autocomplete_popover: popover,
         hotkeys_revealer,
         hotkeys_toggle_btn,

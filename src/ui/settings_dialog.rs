@@ -9,16 +9,156 @@ use crate::engine_bridge::EngineBridge;
 use crate::swyx_bridge::{SwyxBridge, SwyxDataStore};
 use crate::ui::clean_name_for_avatar;
 
+fn sync_combo_subtitle(row: &adw::ComboRow) {
+    let text = row
+        .selected_item()
+        .and_then(|it| it.downcast::<gtk::StringObject>().ok())
+        .map(|s| s.string().to_string())
+        .unwrap_or_default();
+    row.set_subtitle(&text);
+}
+
+/// Configures an `adw::ComboRow` so neither the currently selected value nor any entry
+/// inside its dropdown popover is truncated with an ellipsis.
+pub(crate) fn configure_combo_row_no_truncation(row: &adw::ComboRow, use_subtitle: bool) {
+    row.set_subtitle_lines(0);
+    if use_subtitle {
+        row.set_use_markup(false);
+        row.set_use_subtitle(true);
+        sync_combo_subtitle(row);
+    } else {
+        let selected_factory = gtk::SignalListItemFactory::new();
+        selected_factory.connect_setup(|_, obj| {
+            let Some(list_item) = obj.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let lbl = gtk::Label::new(None);
+            lbl.set_xalign(1.0);
+            lbl.set_valign(gtk::Align::Center);
+            lbl.set_ellipsize(gtk::pango::EllipsizeMode::None);
+            list_item.set_child(Some(&lbl));
+        });
+        selected_factory.connect_bind(|_, obj| {
+            let Some(list_item) = obj.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let Some(lbl) = list_item.child().and_then(|w| w.downcast::<gtk::Label>().ok()) else {
+                return;
+            };
+            if let Some(s) = list_item
+                .item()
+                .and_then(|it| it.downcast::<gtk::StringObject>().ok())
+            {
+                lbl.set_text(&s.string());
+            }
+        });
+        row.set_factory(Some(&selected_factory));
+    }
+
+    type BoundListItems = Rc<
+        RefCell<
+            Vec<(
+                gtk::glib::WeakRef<gtk::ListItem>,
+                gtk::glib::WeakRef<gtk::Image>,
+            )>,
+        >,
+    >;
+    let bound_items: BoundListItems = Rc::new(RefCell::new(Vec::new()));
+    let list_factory = gtk::SignalListItemFactory::new();
+    list_factory.connect_setup(|_, obj| {
+        let Some(list_item) = obj.downcast_ref::<gtk::ListItem>() else {
+            return;
+        };
+        let box_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let lbl = gtk::Label::new(None);
+        lbl.set_xalign(0.0);
+        lbl.set_hexpand(true);
+        lbl.set_wrap(true);
+        lbl.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        lbl.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        lbl.set_max_width_chars(46);
+
+        let check = gtk::Image::from_icon_name("object-select-symbolic");
+        check.set_valign(gtk::Align::Center);
+        box_row.append(&lbl);
+        box_row.append(&check);
+        list_item.set_child(Some(&box_row));
+    });
+    {
+        let row_weak = row.downgrade();
+        let items_bind = bound_items.clone();
+        list_factory.connect_bind(move |_, obj| {
+            let Some(list_item) = obj.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let Some(box_row) = list_item.child().and_then(|w| w.downcast::<gtk::Box>().ok())
+            else {
+                return;
+            };
+            let Some(lbl) = box_row
+                .first_child()
+                .and_then(|w| w.downcast::<gtk::Label>().ok())
+            else {
+                return;
+            };
+            let Some(check) = box_row
+                .last_child()
+                .and_then(|w| w.downcast::<gtk::Image>().ok())
+            else {
+                return;
+            };
+            if let Some(s) = list_item
+                .item()
+                .and_then(|it| it.downcast::<gtk::StringObject>().ok())
+            {
+                lbl.set_text(&s.string());
+            }
+            let selected = row_weak
+                .upgrade()
+                .map(|r| r.selected())
+                .unwrap_or(gtk::INVALID_LIST_POSITION);
+            check.set_opacity(if list_item.position() == selected {
+                1.0
+            } else {
+                0.0
+            });
+            let mut items = items_bind.borrow_mut();
+            items.retain(|(li_w, ch_w)| {
+                li_w.upgrade().is_some_and(|li| li != *list_item) && ch_w.upgrade().is_some()
+            });
+            items.push((list_item.downgrade(), check.downgrade()));
+        });
+    }
+    row.set_list_factory(Some(&list_factory));
+
+    let items_notify = bound_items;
+    row.connect_selected_notify(move |r| {
+        if use_subtitle {
+            sync_combo_subtitle(r);
+        }
+        let selected = r.selected();
+        let mut items = items_notify.borrow_mut();
+        items.retain(|(li_w, ch_w)| {
+            let (Some(li), Some(ch)) = (li_w.upgrade(), ch_w.upgrade()) else {
+                return false;
+            };
+            ch.set_opacity(if li.position() == selected { 1.0 } else { 0.0 });
+            true
+        });
+    });
+}
+
 pub fn open_settings_dialog(
     parent: &adw::ApplicationWindow,
     bridge: Rc<SwyxBridge>,
     engine_bridge: Rc<EngineBridge>,
     store_ref: Rc<RefCell<SwyxDataStore>>,
-    toast_overlay: adw::ToastOverlay,
+    toast_overlay: crate::ui::Toaster,
     user_avatar: adw::Avatar,
     on_user_identity_changed: Rc<dyn Fn(Option<&str>, Option<&str>)>,
     on_avatar_updated: Rc<dyn Fn()>,
     on_gnome_contacts_toggled: Rc<dyn Fn(bool)>,
+    on_sync_dnd_toggled: Rc<dyn Fn(bool)>,
     on_reconnect: Rc<dyn Fn()>,
     on_ringtone_changed: Rc<dyn Fn(bool, u8)>,
 ) {
@@ -313,6 +453,7 @@ pub fn open_settings_dialog(
         .model(&provider_labels)
         .selected(current_store.provider.index())
         .build();
+    configure_combo_row_no_truncation(&row_provider, true);
 
     let tr_auto_lbl = tr("Automatic");
     let tr_tls_lbl = tr("TLS (Encrypted)");
@@ -328,6 +469,7 @@ pub fn open_settings_dialog(
         .model(&transport_labels)
         .selected(current_store.sip_transport.index())
         .build();
+    configure_combo_row_no_truncation(&row_transport, false);
 
     let srtp_auto_lbl = tr("Automatic (when using TLS)");
     let srtp_off_lbl = tr("Off");
@@ -342,6 +484,7 @@ pub fn open_settings_dialog(
         .model(&srtp_labels)
         .selected(current_store.srtp_mode.index())
         .build();
+    configure_combo_row_no_truncation(&row_srtp, true);
 
     let row_sip_port = adw::EntryRow::builder()
         .title(&tr("SIP Port"))
@@ -449,23 +592,24 @@ pub fn open_settings_dialog(
 
     let row_audio_out = adw::ComboRow::builder()
         .title(&tr("Headphones / Speakers"))
-        .subtitle(&tr("For calls"))
         .model(&out_list_call)
         .selected(selected_out_idx)
         .build();
+    configure_combo_row_no_truncation(&row_audio_out, true);
 
     let row_audio_in = adw::ComboRow::builder()
         .title(&tr("Microphone"))
         .model(&in_list)
         .selected(selected_in_idx)
         .build();
+    configure_combo_row_no_truncation(&row_audio_in, true);
 
     let row_audio_ring = adw::ComboRow::builder()
         .title(&tr("Ringtone"))
-        .subtitle(&tr("For incoming calls"))
         .model(&out_list_ring)
         .selected(selected_ring_idx)
         .build();
+    configure_combo_row_no_truncation(&row_audio_ring, true);
 
     let initial_ring_vol = current_store.ringtone_volume.min(100);
     let row_ring_vol = adw::ActionRow::builder()
@@ -523,6 +667,12 @@ pub fn open_settings_dialog(
         .active(current_store.sync_gnome_contacts)
         .build();
 
+    let row_sync_dnd = adw::SwitchRow::builder()
+        .title(&tr("Sync with system Do Not Disturb"))
+        .subtitle(&tr("Automatically set Do Not Disturb when GNOME notifications are paused"))
+        .active(current_store.sync_system_dnd)
+        .build();
+
     let row_background = adw::SwitchRow::builder()
         .title(&tr("Run in Background"))
         .subtitle(&tr("Keep Deskphone active for incoming calls when closing the window"))
@@ -530,6 +680,7 @@ pub fn open_settings_dialog(
         .build();
 
     general_group.add(&row_gnome_contacts);
+    general_group.add(&row_sync_dnd);
     general_group.add(&row_background);
 
     // Save changes automatically in real time (GNOME / Libadwaita convention)
@@ -554,6 +705,7 @@ pub fn open_settings_dialog(
         let ar_row = row_audio_ring.clone();
         let rv_scale = ring_vol_scale.clone();
         let gc_row = row_gnome_contacts.clone();
+        let dnd_row = row_sync_dnd.clone();
         let bg_row = row_background.clone();
         let store_save = store_ref.clone();
         let bridge_save = bridge.clone();
@@ -645,6 +797,7 @@ pub fn open_settings_dialog(
                 store.audio_ring_device = ring_id;
                 store.ringtone_volume = rv_scale.value().round().clamp(0.0, 100.0) as u8;
                 store.sync_gnome_contacts = gc_row.is_active();
+                store.sync_system_dnd = dnd_row.is_active();
                 bridge_save.save_data(&store);
             }
 
@@ -734,6 +887,12 @@ pub fn open_settings_dialog(
     row_gnome_contacts.connect_active_notify(move |row| {
         sc_gc();
         on_gnome_contacts_toggled(row.is_active());
+    });
+
+    let sc_dnd = save_changes.clone();
+    row_sync_dnd.connect_active_notify(move |row| {
+        sc_dnd();
+        on_sync_dnd_toggled(row.is_active());
     });
 
     let sc_bg = save_changes.clone();

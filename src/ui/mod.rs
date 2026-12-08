@@ -7,6 +7,36 @@ pub mod settings_dialog;
 pub mod sidebar;
 pub mod window;
 
+use libadwaita as adw;
+
+/// Shows toasts centered over the content page (Adwaita pattern). Two fixed overlays are used
+/// (content page and sidebar page) so that toasts stay visible in the collapsed single-page
+/// layout, without ever re-parenting widgets while the window is being resized.
+#[derive(Clone)]
+pub struct Toaster {
+    content: adw::ToastOverlay,
+    sidebar: adw::ToastOverlay,
+    split: adw::NavigationSplitView,
+}
+
+impl Toaster {
+    pub fn new(
+        content: adw::ToastOverlay,
+        sidebar: adw::ToastOverlay,
+        split: adw::NavigationSplitView,
+    ) -> Self {
+        Self { content, sidebar, split }
+    }
+
+    pub fn add_toast(&self, toast: adw::Toast) {
+        if self.split.is_collapsed() && !self.split.shows_content() {
+            self.sidebar.add_toast(toast);
+        } else {
+            self.content.add_toast(toast);
+        }
+    }
+}
+
 use gtk4 as gtk;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -519,6 +549,43 @@ pub fn attach_line_connect_drop_target<W, FConnect>(
     });
 
     widget.add_controller(drop_target);
+}
+
+/// Formats presence status, optional custom PBX status note, and active call-forwarding hint
+/// as Pango markup for contact and speed-dial hover tooltips.
+pub fn format_presence_tooltip_details(
+    presence: crate::models::PresenceState,
+    status_text: Option<&str>,
+    forwarding_enabled: bool,
+) -> String {
+    let label = presence.label();
+    let mut out = format!(
+        "{}: <b>{}</b>",
+        crate::i18n::tr("Status"),
+        gtk4::glib::markup_escape_text(&label),
+    );
+    if let Some(raw) = status_text {
+        let trimmed = raw.trim();
+        let is_redundant = trimmed.is_empty()
+            || trimmed.eq_ignore_ascii_case(&label)
+            || matches!(
+                trimmed.to_ascii_lowercase().as_str(),
+                "available" | "away" | "busy" | "offline" | "verfügbar" | "abwesend"
+            );
+        if !is_redundant {
+            out.push_str(&format!(
+                " • <i>{}</i>",
+                gtk4::glib::markup_escape_text(trimmed)
+            ));
+        }
+    }
+    if forwarding_enabled {
+        out.push_str(&format!(
+            "\n<span size=\"small\">↪ {}</span>",
+            gtk4::glib::markup_escape_text(&crate::i18n::tr("Call forwarding active"))
+        ));
+    }
+    out
 }
 
 

@@ -222,6 +222,10 @@ pub struct SwyxDataStore {
     pub show_dialpad: bool,
     #[serde(default = "default_background_on_close")]
     pub sync_gnome_contacts: bool,
+    #[serde(default = "default_background_on_close")]
+    pub sync_system_dnd: bool,
+    #[serde(default)]
+    pub status_text: String,
     #[serde(default = "default_window_width")]
     pub window_width: i32,
     #[serde(default = "default_window_height")]
@@ -255,7 +259,7 @@ fn default_window_width() -> i32 {
 }
 
 fn default_window_height() -> i32 {
-    530
+    620
 }
 
 impl Default for SwyxDataStore {
@@ -293,6 +297,8 @@ impl Default for SwyxDataStore {
             show_hotkeys_sidebar: true,
             show_dialpad: true,
             sync_gnome_contacts: true,
+            sync_system_dnd: true,
+            status_text: String::new(),
             window_width: default_window_width(),
             window_height: default_window_height(),
             window_maximized: false,
@@ -314,7 +320,11 @@ pub fn build_demo_store() -> SwyxDataStore {
             department: "Design".into(),
             presence: PresenceState::Available,
             phone: "+49 30 23125 201".into(),
+            extra_phones: Vec::new(),
+            status_text: Some("Im Homeoffice".into()),
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         },
         Contact {
             id: "demo-2".into(),
@@ -323,7 +333,11 @@ pub fn build_demo_store() -> SwyxDataStore {
             department: "Engineering".into(),
             presence: PresenceState::Busy,
             phone: "+49 30 23125 202".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         },
         Contact {
             id: "demo-3".into(),
@@ -332,7 +346,11 @@ pub fn build_demo_store() -> SwyxDataStore {
             department: "Product".into(),
             presence: PresenceState::Available,
             phone: "+49 30 23125 203".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         },
         Contact {
             id: "demo-4".into(),
@@ -341,7 +359,11 @@ pub fn build_demo_store() -> SwyxDataStore {
             department: "Operations".into(),
             presence: PresenceState::Away,
             phone: "+49 30 23125 205".into(),
+            extra_phones: Vec::new(),
+            status_text: Some("Termin bis 15:00".into()),
+            forwarding_enabled: true,
             avatar_file_id: None,
+            swyx_state_code: None,
         },
         Contact {
             id: "demo-5".into(),
@@ -350,7 +372,11 @@ pub fn build_demo_store() -> SwyxDataStore {
             department: "Support".into(),
             presence: PresenceState::Available,
             phone: "+49 30 23125 206".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         },
         Contact {
             id: "eds-demo-1".into(),
@@ -359,7 +385,11 @@ pub fn build_demo_store() -> SwyxDataStore {
             department: "GNOME Contacts".into(),
             presence: PresenceState::LoggedOut,
             phone: "+49 30 23125 192".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         },
     ];
 
@@ -466,6 +496,8 @@ pub fn build_demo_store() -> SwyxDataStore {
         show_hotkeys_sidebar: true,
         show_dialpad: false,
         sync_gnome_contacts: false,
+        sync_system_dnd: true,
+        status_text: String::new(),
         window_width: default_window_width(),
         window_height: default_window_height(),
         window_maximized: false,

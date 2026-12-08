@@ -203,10 +203,50 @@ impl PresenceState {
         }
     }
 
+    /// Maps Swyx UserState code to a manual presence state for server-to-client sync.
+    /// Ignores transient call states (2=InCall, 3=NoStatus, 6=Ringing) so active calls
+    /// never falsely toggle local SIP Do-Not-Disturb.
+    pub fn swyx_state_code_to_manual_presence(code: i64) -> Option<Self> {
+        match code {
+            1 => Some(Self::Available),
+            4 => Some(Self::Away),
+            5 => Some(Self::Busy),
+            0 => Some(Self::LoggedOut),
+            _ => None,
+        }
+    }
+
     /// Alias for from_swyx_user_state
     #[allow(dead_code)]
     pub fn from_swyx_code(code: i64) -> Self {
         Self::from_swyx_user_state(code)
+    }
+}
+
+/// Computes the next presence state and remembered pre-DND state when system
+/// "Do Not Disturb" transitions or is evaluated.
+pub fn compute_system_dnd_transition(
+    dnd_active: bool,
+    current: PresenceState,
+    saved_before_dnd: Option<PresenceState>,
+) -> (Option<PresenceState>, Option<PresenceState>) {
+    if dnd_active {
+        match current {
+            PresenceState::Available | PresenceState::Away => {
+                (Some(PresenceState::Busy), saved_before_dnd.or(Some(current)))
+            }
+            PresenceState::Busy | PresenceState::LoggedOut | PresenceState::Ringing => {
+                (None, saved_before_dnd)
+            }
+        }
+    } else if let Some(prev) = saved_before_dnd {
+        if current == PresenceState::Busy {
+            (Some(prev), None)
+        } else {
+            (None, None)
+        }
+    } else {
+        (None, None)
     }
 }
 
@@ -223,6 +263,12 @@ pub fn format_pickup_number(prefix: &str, extension: &str) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactPhone {
+    pub label: String,
+    pub number: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contact {
     pub id: String,
     pub name: String,
@@ -231,7 +277,15 @@ pub struct Contact {
     pub presence: PresenceState,
     pub phone: String,
     #[serde(default)]
+    pub extra_phones: Vec<ContactPhone>,
+    #[serde(default)]
+    pub status_text: Option<String>,
+    #[serde(default)]
+    pub forwarding_enabled: bool,
+    #[serde(default)]
     pub avatar_file_id: Option<String>,
+    #[serde(skip)]
+    pub swyx_state_code: Option<i64>,
 }
 
 impl Contact {
@@ -244,6 +298,63 @@ impl Contact {
     /// External address-book contacts (e.g. GNOME Contacts / EDS) do not carry PBX presence.
     pub fn has_pbx_presence(&self) -> bool {
         !self.id.starts_with("eds-")
+    }
+
+    /// Returns all unique dialable numbers for this contact, ordered with its primary
+    /// number first (`extension` for internal colleagues, `phone` for external contacts)
+    /// followed by any non-duplicate `extra_phones`.
+    pub fn all_dial_numbers(&self) -> Vec<ContactPhone> {
+        let mut out = Vec::new();
+        let mut seen_keys: Vec<String> = Vec::new();
+
+        let key_for = |num: &str| -> String {
+            crate::gnome_contacts::canonical_phone_key(num)
+                .unwrap_or_else(|| crate::gnome_contacts::normalize_phone_digits(num))
+        };
+
+        let ext = self.extension.trim();
+        let primary_phone = self.phone.trim();
+        if !ext.is_empty() {
+            out.push(ContactPhone {
+                label: crate::i18n::tr("Internal"),
+                number: ext.to_string(),
+            });
+            seen_keys.push(key_for(ext));
+            if !primary_phone.is_empty() {
+                let pk = key_for(primary_phone);
+                if !pk.is_empty() && !seen_keys.contains(&pk) {
+                    seen_keys.push(pk);
+                }
+            }
+        } else if !primary_phone.is_empty() {
+            out.push(ContactPhone {
+                label: crate::i18n::tr("Phone"),
+                number: primary_phone.to_string(),
+            });
+            seen_keys.push(key_for(primary_phone));
+        }
+
+        for ep in &self.extra_phones {
+            let num = ep.number.trim();
+            if num.is_empty() {
+                continue;
+            }
+            let k = key_for(num);
+            if k.is_empty() || seen_keys.contains(&k) {
+                continue;
+            }
+            seen_keys.push(k);
+            out.push(ContactPhone {
+                label: if ep.label.trim().is_empty() {
+                    crate::i18n::tr("Phone")
+                } else {
+                    ep.label.clone()
+                },
+                number: num.to_string(),
+            });
+        }
+
+        out
     }
 }
 
@@ -438,7 +549,11 @@ pub fn parse_swyx_phonebook(json: &serde_json::Value) -> Vec<Contact> {
             },
             presence,
             phone,
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         });
     }
 
