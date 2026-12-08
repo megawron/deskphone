@@ -958,7 +958,7 @@ msgid "Universal SIP calling over UDP, TCP, and encrypted TLS (SIPS) with SRTP, 
 msgstr "Universelle SIP-Telefonie über UDP, TCP und verschlüsseltes TLS (SIPS) mit SRTP, IPv6, DNS-SRV und NAT/STUN"
 
 msgid "HD Voice (Opus & G.722) with automatic G.711 fallback"
-msgstr "HD-Voice (Opus & G.722) mit automatischem G.711-Fallback"
+msgstr "HD-Voice (Opus und G.722) mit automatischem G.711-Fallback"
 
 msgid "Two lines with hold, swap, merge and call transfers"
 msgstr "Zwei Leitungen mit Halten, Makeln, Verbinden und Weiterleiten"
@@ -1121,9 +1121,6 @@ msgstr "Anruf an {name} weiterleiten"
 
 msgid "Could not open default Contacts app"
 msgstr "Standard-Kontakte-App konnte nicht geöffnet werden"
-
-msgid "Call forwarding active"
-msgstr "Rufumleitung aktiv"
 
 msgid "Status note…"
 msgstr "Statusnachricht…"

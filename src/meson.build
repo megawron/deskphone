@@ -4,7 +4,7 @@ cargo_options = [
   '--bin', 'deskphone',
 ]
 
-if get_option('buildtype') == 'release' or get_option('buildtype') == 'plain'
+if get_option('buildtype') in ['release', 'plain', 'debugoptimized']
   cargo_options += ['--release']
   rust_target = 'release'
 else

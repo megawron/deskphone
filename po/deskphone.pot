@@ -1118,9 +1118,6 @@ msgstr ""
 msgid "Could not open default Contacts app"
 msgstr ""
 
-msgid "Call forwarding active"
-msgstr ""
-
 msgid "Status note…"
 msgstr ""
 
