@@ -1156,3 +1156,18 @@ msgstr ""
 
 msgid "Connecting…"
 msgstr ""
+
+msgid "One contact per person with a number chooser on the call button"
+msgstr ""
+
+msgid "Sync GNOME Do Not Disturb with SIP and PBX availability"
+msgstr ""
+
+msgid "Removed three-dot buttons from lists and added saving unknown callers to Contacts"
+msgstr ""
+
+msgid "Custom PBX status notes, bidirectional status/forwarding sync, and automatic reconnect after suspend"
+msgstr ""
+
+msgid "Fixed cut-off text in Preferences"
+msgstr ""
