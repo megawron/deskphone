@@ -606,6 +606,9 @@ pub struct SipClient {
     active_dialogs: Arc<Mutex<HashMap<String, IncomingDialogInfo>>>,
     established: Arc<Mutex<HashMap<String, DialogState>>>,
     outgoing: Arc<Mutex<HashMap<String, OutgoingInvite>>>,
+    /// Call-IDs cancelled by the user before `dial_with_call_id` inserted them into `outgoing`
+    /// (e.g. fast hangup while STUN/RTP binding or consultation `hold()` is still running).
+    pre_cancelled: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
 impl Drop for SipClient {
@@ -1622,6 +1625,7 @@ impl SipClient {
             active_dialogs,
             established,
             outgoing: Arc::new(Mutex::new(HashMap::new())),
+            pre_cancelled: Arc::new(Mutex::new(HashMap::new())),
         };
 
         Ok((client, event_rx))
@@ -2415,7 +2419,23 @@ impl SipClient {
             request_uri, self.config.transport, to_header, call_id
         );
 
+        if self.take_pre_cancelled(call_id).await {
+            info!(
+                "Outgoing call {} was cancelled before RTP bind/INVITE — aborting dial",
+                call_id
+            );
+            return Err(anyhow!("Call canceled"));
+        }
+
         let (rtp, media_ip, media_port) = self.bind_rtp_and_media_addr().await?;
+        if self.take_pre_cancelled(call_id).await {
+            info!(
+                "Outgoing call {} was cancelled during RTP/STUN setup — aborting dial",
+                call_id
+            );
+            rtp.stop();
+            return Err(anyhow!("Call canceled"));
+        }
         let mut rx = self.register_transaction(call_id).await;
         self.outgoing
             .lock()
@@ -2445,16 +2465,24 @@ impl SipClient {
         result
     }
 
-    /// Requests cancellation of a still ringing outgoing call. Returns false if no such call exists.
+    /// Requests cancellation of a still ringing outgoing call. Returns false if no such call is
+    /// currently in `outgoing` (while still recording the Call-ID in `pre_cancelled` so a racing
+    /// `dial_with_call_id` aborts before sending an INVITE).
     pub async fn cancel_outgoing(&self, call_id: &str) -> bool {
-        match self.outgoing.lock().await.get_mut(call_id) {
-            Some(o) => {
-                info!("Cancel requested for outgoing call {}", call_id);
-                o.cancel_requested = true;
-                true
-            }
-            None => false,
+        if let Some(o) = self.outgoing.lock().await.get_mut(call_id) {
+            info!("Cancel requested for outgoing call {}", call_id);
+            o.cancel_requested = true;
+            return true;
         }
+        let mut pre = self.pre_cancelled.lock().await;
+        let now = Instant::now();
+        pre.retain(|_, ts| now.duration_since(*ts) < Duration::from_secs(30));
+        pre.insert(call_id.to_string(), now);
+        false
+    }
+
+    async fn take_pre_cancelled(&self, call_id: &str) -> bool {
+        self.pre_cancelled.lock().await.remove(call_id).is_some()
     }
 
     async fn cancel_requested(&self, call_id: &str) -> bool {
@@ -2600,7 +2628,11 @@ impl SipClient {
                     Ok(Some(m)) => m,
                     Ok(None) => return Err(anyhow!("SIP transaction channel closed")),
                     Err(_) => {
-                        if !reliable && !any_response && Instant::now() >= next_retx {
+                        if !reliable
+                            && !any_response
+                            && !cancel_requested
+                            && Instant::now() >= next_retx
+                        {
                             let _ = self.transport.send_to(&raw, self.server_addr()).await;
                             retx_interval *= 2;
                             next_retx = Instant::now() + retx_interval;
@@ -2628,7 +2660,10 @@ impl SipClient {
                                 .await;
                         }
                         let body = String::from_utf8_lossy(&msg.body).to_string();
-                        if body.contains("m=audio") {
+                        if body.contains("m=audio")
+                            && cancel_sent_at.is_none()
+                            && !self.cancel_requested(call_id).await
+                        {
                             if let Some(sdp) = apply_remote_sdp(rtp, &body) {
                                 if offer_srtp {
                                     if let Some((local_c, peer_c)) =
@@ -2655,7 +2690,10 @@ impl SipClient {
 
                         let body = String::from_utf8_lossy(&msg.body).to_string();
                         let mut negotiated_local_crypto: Option<SdesCryptoAttribute> = None;
-                        if body.contains("m=audio") {
+                        if body.contains("m=audio")
+                            && cancel_sent_at.is_none()
+                            && !self.cancel_requested(call_id).await
+                        {
                             if let Some(sdp) = apply_remote_sdp(rtp, &body) {
                                 if offer_srtp {
                                     if let Some((local_c, peer_c)) =
@@ -3268,11 +3306,19 @@ impl SipClient {
             return Ok(());
         }
         info!("Putting call {} on hold...", call.call_id);
-        self.reinvite(call, MediaDirection::SendOnly).await?;
+        // Pause local RTP BEFORE sending re-INVITE so even if the remote PBX rejects or times
+        // out on hold, this call can never leak live microphone or speaker audio into another line.
         if let Some(ref rtp) = call.rtp_session {
             rtp.pause();
         }
         call.on_hold = true;
+        if let Err(e) = self.reinvite(call, MediaDirection::SendOnly).await {
+            warn!(
+                "SIP hold re-INVITE failed for call {} (keeping local RTP paused): {}",
+                call.call_id, e
+            );
+            return Err(e);
+        }
         info!("Call {} placed on hold successfully", call.call_id);
         Ok(())
     }

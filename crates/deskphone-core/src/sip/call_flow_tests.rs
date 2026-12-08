@@ -1515,3 +1515,25 @@ async fn incoming_cancel_without_elsewhere_reason_reports_caller_cancelled() {
         "{ev:?}"
     );
 }
+
+#[tokio::test]
+async fn outbound_call_pre_cancelled_before_dial_sends_no_invite() {
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let pbx_port = pbx.local_addr().unwrap().port();
+    let client_port = free_udp_port();
+    let (client, _events) = SipClient::new(config(pbx_port, client_port)).await.unwrap();
+
+    // User clicks Hangup before `dial_with_call_id` has even started / bound RTP
+    assert!(!client.cancel_outgoing("cid-pre-cancel-1").await);
+
+    let err = client
+        .dial_with_call_id("cid-pre-cancel-1", "839")
+        .await
+        .expect_err("pre-cancelled dial must abort before sending INVITE");
+    assert!(err.to_string().contains("canceled"), "{err}");
+
+    // Verify no INVITE ever reached the PBX socket
+    let mut buf = [0u8; 512];
+    let recv = tokio::time::timeout(Duration::from_millis(120), pbx.recv_from(&mut buf)).await;
+    assert!(recv.is_err(), "no SIP INVITE should be transmitted for a pre-cancelled call");
+}

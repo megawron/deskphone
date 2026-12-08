@@ -297,15 +297,16 @@ pub(crate) enum OutgoingDialGuard {
     Allow,
     IgnoreDuplicate,
     BusyDialing,
+    AllLinesBusy,
 }
 
-/// Prevents accidental double-dials (e.g. double-clicking a speed dial or call button) and
-/// blocks starting a second call while Line 1 is still dialing/ringing (unconnected), because
-/// SIP cannot place an unconfirmed early dialog on hold and doing so leaves a zombie INVITE
-/// ringing at the callee's desk phone.
+/// Prevents accidental double-dials (e.g. double-clicking a speed dial or call button),
+/// blocks starting a second call while Line 1 is still dialing/ringing (unconnected), and
+/// blocks starting a 3rd call while both lines (active + held) are already occupied.
 pub(crate) fn check_outgoing_dial_guard(
     number: &str,
     active_call: Option<&ActiveCall>,
+    has_held_call: bool,
     last_dial: Option<(&str, Duration)>,
 ) -> OutgoingDialGuard {
     if let Some((prev_num, elapsed)) = last_dial {
@@ -320,8 +321,36 @@ pub(crate) fn check_outgoing_dial_guard(
             }
             return OutgoingDialGuard::BusyDialing;
         }
+        if has_held_call {
+            return OutgoingDialGuard::AllLinesBusy;
+        }
     }
     OutgoingDialGuard::Allow
+}
+
+/// Decision for [`check_incoming_answer_guard`] before answering an incoming call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IncomingAnswerGuard {
+    Allow,
+    IgnoreEmpty,
+    AllLinesBusy,
+}
+
+/// Prevents double-clicking Answer (empty Call-ID creating a phantom `"call-in"` line) and
+/// blocks answering a 3rd call when both Line 1 (connected) and Line 2 (held) are occupied.
+pub(crate) fn check_incoming_answer_guard(
+    call_id: &str,
+    is_demo: bool,
+    active_call: Option<&ActiveCall>,
+    has_held_call: bool,
+) -> IncomingAnswerGuard {
+    if call_id.trim().is_empty() && !is_demo {
+        return IncomingAnswerGuard::IgnoreEmpty;
+    }
+    if active_call.is_some_and(|c| c.is_connected) && has_held_call {
+        return IncomingAnswerGuard::AllLinesBusy;
+    }
+    IncomingAnswerGuard::Allow
 }
 
 /// Merges a live RFC 4235 SIP BLF state into an existing Swyx REST presence state so
@@ -599,6 +628,7 @@ impl MainWindow {
         let current_caller_number = Rc::new(RefCell::new(String::new()));
         let last_dial_attempt: Rc<RefCell<Option<(String, std::time::Instant)>>> =
             Rc::new(RefCell::new(None));
+        let line_op_in_flight = Rc::new(Cell::new(false));
 
         let can_transfer_call: Rc<dyn Fn() -> bool> = {
             let act = active_call.clone();
@@ -1440,21 +1470,36 @@ impl MainWindow {
         let i_mute_swap = incall_comps.mute_button.clone();
 
         let eb_swap = engine_bridge.clone();
+        let line_op_swap = line_op_in_flight.clone();
         let do_swap = move || {
+            if line_op_swap.get() {
+                return;
+            }
             let mut act = active_c_swap.borrow_mut();
             let mut hld = held_c_swap.borrow_mut();
 
             if let (Some(cur_act), Some(cur_hld)) = (act.clone(), hld.clone()) {
+                // Never swap an unconnected ringing call onto Line 2 (SIP cannot hold early dialogs)
+                if !cur_act.is_connected {
+                    return;
+                }
+                line_op_swap.set(true);
+                let line_op_done = line_op_swap.clone();
                 let eb = eb_swap.clone();
                 let act_id = cur_act.id.clone();
                 let act_was_held = cur_act.is_held;
                 let hld_id = cur_hld.id.clone();
                 glib::MainContext::default().spawn_local(async move {
                     if !act_was_held {
-                        let _ = eb.hold(&act_id).await;
+                        if let Err(e) = eb.hold(&act_id).await {
+                            tracing::warn!("Swap hold({}) failed (local RTP isolated): {}", act_id, e);
+                        }
                     }
-                    let _ = eb.unhold(&hld_id).await;
+                    if let Err(e) = eb.unhold(&hld_id).await {
+                        tracing::warn!("Swap unhold({}) failed: {}", hld_id, e);
+                    }
                     eb.set_mute(false).await;
+                    line_op_done.set(false);
                 });
                 *act = Some(ActiveCall {
                     id: cur_hld.id,
@@ -1569,7 +1614,7 @@ impl MainWindow {
         let h_hang = tray_handle.clone();
         let pres_hang = current_presence.clone();
 
-        let finish_active_call_ui = move || {
+        let finish_active_call_ui_with_hangup = move |hangup_cid: Option<String>| {
             ring_hang.stop();
             let mut act = active_c_hang.borrow_mut();
             let mut hld = held_c_hang.borrow_mut();
@@ -1586,10 +1631,14 @@ impl MainWindow {
             i_hold_hang.set_tooltip_text(Some(&crate::i18n::tr("Hold")));
 
             if let Some(held) = hld.take() {
-                // Promote held call to active AND unhold on SIP engine!
+                // Serialize hangup of Line 1 BEFORE unhold of Line 2 so SIP teardown completes
+                // cleanly before resuming the held call.
                 let held_id_unhold = held.id.clone();
                 let eb_u = eb_promote.clone();
                 glib::MainContext::default().spawn_local(async move {
+                    if let Some(cid) = hangup_cid {
+                        let _ = eb_u.hangup(&cid).await;
+                    }
                     let _ = eb_u.unhold(&held_id_unhold).await;
                     eb_u.set_mute(false).await;
                 });
@@ -1646,6 +1695,12 @@ impl MainWindow {
                 }
             } else {
                 // Call ended completely
+                if let Some(cid) = hangup_cid {
+                    let eb_h = eb_promote.clone();
+                    glib::MainContext::default().spawn_local(async move {
+                        let _ = eb_h.hangup(&cid).await;
+                    });
+                }
                 *act = None;
                 s_dock_box.set_visible(false);
                 s_chip1_hang.remove_css_class("line-chip-active");
@@ -1673,19 +1728,19 @@ impl MainWindow {
             }
         };
 
+        let finish_active_call_ui = {
+            let f = finish_active_call_ui_with_hangup.clone();
+            move || f(None)
+        };
+
         let active_c_for_hang = active_call.clone();
-        let finish_for_hang = finish_active_call_ui.clone();
+        let finish_for_hang = finish_active_call_ui_with_hangup.clone();
         let last_dial_hang = last_dial_attempt.clone();
+        let _ = eb_hang;
         let do_hangup = move || {
             last_dial_hang.borrow_mut().take();
             let active_cid = active_c_for_hang.borrow().as_ref().map(|c| c.id.clone());
-            if let Some(cid) = active_cid {
-                let eb = eb_hang.clone();
-                glib::MainContext::default().spawn_local(async move {
-                    let _ = eb.hangup(&cid).await;
-                });
-            }
-            finish_for_hang();
+            finish_for_hang(active_cid);
         };
 
         let hang_c1 = do_hangup.clone();
@@ -2018,11 +2073,23 @@ impl MainWindow {
             let toast_att = toast_overlay.clone();
             let clr_held = clear_held_line_ui.clone();
             let fin_act = finish_active_call_ui.clone();
+            let line_op_att = line_op_in_flight.clone();
             Rc::new(move || {
+                if line_op_att.get() {
+                    return;
+                }
                 let pair = {
                     let act = act_c.borrow();
                     let hld = hld_c.borrow();
                     if let (Some(cur_act), Some(cur_hld)) = (act.as_ref(), hld.as_ref()) {
+                        if !cur_act.is_connected {
+                            let t = adw::Toast::new(&crate::i18n::tr(
+                                "Wait until the second call is answered before merging.",
+                            ));
+                            t.set_timeout(2);
+                            toast_att.add_toast(t);
+                            return;
+                        }
                         Some((
                             cur_hld.id.clone(),
                             cur_hld.caller_name.clone(),
@@ -2045,6 +2112,8 @@ impl MainWindow {
                         t.set_timeout(3);
                         toast_att.add_toast(t);
                     } else {
+                        line_op_att.set(true);
+                        let line_op_done = line_op_att.clone();
                         let eb = eb_att.clone();
                         let t_toast = toast_att.clone();
                         let clr_h = clr_held.clone();
@@ -2071,6 +2140,7 @@ impl MainWindow {
                                     t_toast.add_toast(t);
                                 }
                             }
+                            line_op_done.set(false);
                         });
                     }
                 }
@@ -2159,8 +2229,25 @@ impl MainWindow {
         let dup_in_cids_ans = duplicate_incoming_call_ids.clone();
 
         answer_btn.connect_clicked(move |_| {
-            ring_ans.stop();
             let cid = in_cid_ans.borrow().clone();
+            match check_incoming_answer_guard(
+                &cid,
+                crate::is_demo_mode(),
+                act_ans.borrow().as_ref(),
+                hld_ans.borrow().is_some(),
+            ) {
+                IncomingAnswerGuard::Allow => {}
+                IncomingAnswerGuard::IgnoreEmpty => return,
+                IncomingAnswerGuard::AllLinesBusy => {
+                    let t = adw::Toast::new(&crate::i18n::tr(
+                        "Both lines are busy — hang up one call first.",
+                    ));
+                    t.set_timeout(3);
+                    toast_ans.add_toast(t);
+                    return;
+                }
+            }
+            ring_ans.stop();
             // Answered call is no longer ringing (prevents false "Missed call" toast on hangup)
             in_cid_ans.borrow_mut().clear();
             dup_in_cids_ans.borrow_mut().clear();
@@ -2173,35 +2260,41 @@ impl MainWindow {
 
             let disp_name = if !name.is_empty() { name.clone() } else { num.clone() };
 
-            // If a call is already active on Line 1, park it on Line 2 (hold)
+            // If a connected call is active on Line 1, park it on Line 2 (hold).
+            // If Line 1 is merely an unconnected outgoing dial, cancel it instead of parking a zombie call.
             let mut prev_to_hold: Option<String> = None;
+            let mut prev_to_cancel: Option<String> = None;
             {
                 let mut act = act_ans.borrow_mut();
                 let mut hld = hld_ans.borrow_mut();
                 if let Some(prev) = act.take() {
-                    if !prev.is_held {
-                        prev_to_hold = Some(prev.id.clone());
+                    if !prev.is_connected {
+                        prev_to_cancel = Some(prev.id);
+                    } else {
+                        if !prev.is_held {
+                            prev_to_hold = Some(prev.id.clone());
+                        }
+                        *hld = Some(HeldCall {
+                            id: prev.id,
+                            caller_name: prev.caller_name.clone(),
+                            extension: prev.extension.clone(),
+                            duration_secs: prev.duration_secs,
+                        });
+                        s_held_lbl_ans.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
+                        s_held_box_ans.set_visible(true);
+                        s_b2_ans.set_text(&crate::i18n::tr("On Hold"));
+                        s_i2_ans.set_icon_name(Some("audio-volume-high-symbolic"));
+                        s_vol2_ans.set_visible(true);
+                        i_held_lbl_ans.set_text(&format!(
+                            "{} ({}) • {} {:02}:{:02}",
+                            prev.caller_name,
+                            prev.extension,
+                            crate::i18n::tr("On hold"),
+                            prev.duration_secs / 60,
+                            prev.duration_secs % 60
+                        ));
+                        i_banner_ans.set_visible(true);
                     }
-                    *hld = Some(HeldCall {
-                        id: prev.id,
-                        caller_name: prev.caller_name.clone(),
-                        extension: prev.extension.clone(),
-                        duration_secs: prev.duration_secs,
-                    });
-                    s_held_lbl_ans.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
-                    s_held_box_ans.set_visible(true);
-                    s_b2_ans.set_text(&crate::i18n::tr("On Hold"));
-                    s_i2_ans.set_icon_name(Some("audio-volume-high-symbolic"));
-                    s_vol2_ans.set_visible(true);
-                    i_held_lbl_ans.set_text(&format!(
-                        "{} ({}) • {} {:02}:{:02}",
-                        prev.caller_name,
-                        prev.extension,
-                        crate::i18n::tr("On hold"),
-                        prev.duration_secs / 60,
-                        prev.duration_secs % 60
-                    ));
-                    i_banner_ans.set_visible(true);
                 }
                 *act = Some(ActiveCall {
                     id: if !cid.is_empty() { cid.clone() } else { "call-in".into() },
@@ -2249,8 +2342,13 @@ impl MainWindow {
             if !cid.is_empty() {
                 let hang_fail = hang_ans.clone();
                 glib::MainContext::default().spawn_local(async move {
+                    if let Some(cancel_id) = prev_to_cancel {
+                        let _ = eb.hangup(&cancel_id).await;
+                    }
                     if let Some(pid) = prev_to_hold {
-                        let _ = eb.hold(&pid).await;
+                        if let Err(e) = eb.hold(&pid).await {
+                            tracing::warn!("Answer hold({}) failed (local RTP isolated): {}", pid, e);
+                        }
                     }
                     eb.set_mute(false).await;
                     if let Err(e) = eb.answer(&cid).await {
@@ -2381,7 +2479,8 @@ impl MainWindow {
                     .as_ref()
                     .map(|(n, ts)| (n.as_str(), ts.elapsed()));
                 let active_guard = active_c_trig.borrow();
-                match check_outgoing_dial_guard(&number, active_guard.as_ref(), last_ref) {
+                let has_held = held_c_trig.borrow().is_some();
+                match check_outgoing_dial_guard(&number, active_guard.as_ref(), has_held, last_ref) {
                     OutgoingDialGuard::Allow => {}
                     OutgoingDialGuard::IgnoreDuplicate => return,
                     OutgoingDialGuard::BusyDialing => {
@@ -2389,6 +2488,14 @@ impl MainWindow {
                             "A call is already dialing — hang up first to call another number.",
                         ));
                         toast.set_timeout(2);
+                        toast_trig.add_toast(toast);
+                        return;
+                    }
+                    OutgoingDialGuard::AllLinesBusy => {
+                        let toast = adw::Toast::new(&crate::i18n::tr(
+                            "Both lines are busy — hang up one call first.",
+                        ));
+                        toast.set_timeout(3);
                         toast_trig.add_toast(toast);
                         return;
                     }
@@ -2428,7 +2535,18 @@ impl MainWindow {
                 let act_dial = active_c_trig_callid.clone();
                 glib::MainContext::default().spawn_local(async move {
                     if let Some(pid) = prev_to_hold {
-                        let _ = eb.hold(&pid).await;
+                        if let Err(e) = eb.hold(&pid).await {
+                            tracing::warn!("Consultation hold({}) failed (local RTP isolated): {}", pid, e);
+                        }
+                    }
+                    // Abort dialing if the user already hung up while hold() was in flight
+                    let still_active_before_dial = act_dial
+                        .borrow()
+                        .as_ref()
+                        .map(|c| c.id == cid_dial)
+                        .unwrap_or(false);
+                    if !still_active_before_dial {
+                        return;
                     }
                     eb.set_mute(false).await;
                     if let Err(e) = eb.dial(&cid_dial, &num_dial).await {
@@ -4671,9 +4789,11 @@ impl MainWindow {
                             s_timer_eng.set_text("00:00");
                         }
 
-                        let toast = adw::Toast::new(&crate::i18n::trf("Call connected: {target}", &[("target", &target_number)]));
-                        toast.set_timeout(2);
-                        toast_eng.add_toast(toast);
+                        if !target_number.trim().is_empty() {
+                            let toast = adw::Toast::new(&crate::i18n::trf("Call connected: {target}", &[("target", &target_number)]));
+                            toast.set_timeout(2);
+                            toast_eng.add_toast(toast);
+                        }
 
                         if let Some(ref h) = *tray_h_eng.borrow() {
                             let t_num = target_number.clone();

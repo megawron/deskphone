@@ -1178,3 +1178,15 @@ msgstr "Ein Anruf wird bereits gewählt — erst auflegen, um eine andere Nummer
 
 msgid "Prevent accidental double-dialing and duplicate parallel calls while a call is still ringing"
 msgstr "Versehentliches Doppelwählen und doppelte parallele Anrufe während des Klingelns verhindert"
+
+msgid "Both lines are busy — hang up one call first."
+msgstr "Beide Leitungen sind belegt — bitte erst ein Gespräch auflegen."
+
+msgid "Wait until the second call is answered before merging."
+msgstr "Bitte warten, bis das zweite Gespräch angenommen wurde, bevor du verbindest."
+
+msgid "Enforce strict single-line audio isolation so held calls can never leak microphone or speaker audio"
+msgstr "Strikte Audio-Isolation pro Leitung, sodass gehaltene Gespräche niemals Mikrofon- oder Lautsprecher-Audio durchlassen"
+
+msgid "Block 3rd-call overwrites when both lines are busy, guard Answer/Swap/Merge against double-clicks, and prevent fast-hangup dial races"
+msgstr "Schutz gegen Überschreiben bei zwei belegten Leitungen, Doppelklick-Schutz bei Annehmen/Makeln/Verbinden und sauberes Abbrechen beim schnellen Auflegen"
