@@ -1172,3 +1172,9 @@ msgstr "Eigene PBX-Statusnotizen, bidirektionale Status-/Umleitungs-Synchronisie
 
 msgid "Fixed cut-off text in Preferences"
 msgstr "Abgeschnittene Texte in den Einstellungen behoben"
+
+msgid "A call is already dialing — hang up first to call another number."
+msgstr "Ein Anruf wird bereits gewählt — erst auflegen, um eine andere Nummer zu wählen."
+
+msgid "Prevent accidental double-dialing and duplicate parallel calls while a call is still ringing"
+msgstr "Versehentliches Doppelwählen und doppelte parallele Anrufe während des Klingelns verhindert"

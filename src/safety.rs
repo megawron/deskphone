@@ -816,6 +816,56 @@ mod tests {
     }
 
     #[test]
+    fn test_outgoing_dial_guard_prevents_double_click_and_unconnected_second_call() {
+        use std::time::Duration;
+        use crate::models::ActiveCall;
+        use crate::ui::window::{check_outgoing_dial_guard, OutgoingDialGuard};
+
+        // Idle: dialing is allowed
+        assert_eq!(check_outgoing_dial_guard("839", None, None), OutgoingDialGuard::Allow);
+
+        // Rapid double-click to the same number within 1.5s is ignored
+        assert_eq!(
+            check_outgoing_dial_guard("839", None, Some(("839", Duration::from_millis(340)))),
+            OutgoingDialGuard::IgnoreDuplicate
+        );
+
+        // After debounce window with no active call, dialing again is allowed
+        assert_eq!(
+            check_outgoing_dial_guard("839", None, Some(("839", Duration::from_secs(2)))),
+            OutgoingDialGuard::Allow
+        );
+
+        // While an outgoing call is still ringing (not yet connected):
+        let dialing_call = ActiveCall {
+            id: "cid-1".into(),
+            caller_name: "Colleague".into(),
+            extension: "839".into(),
+            full_number: "839".into(),
+            duration_secs: 0,
+            is_muted: false,
+            is_held: false,
+            is_connected: false,
+        };
+        assert_eq!(
+            check_outgoing_dial_guard("839", Some(&dialing_call), None),
+            OutgoingDialGuard::IgnoreDuplicate
+        );
+        assert_eq!(
+            check_outgoing_dial_guard("836", Some(&dialing_call), None),
+            OutgoingDialGuard::BusyDialing
+        );
+
+        // Once Line 1 is connected, dialing a consultation call to another number is allowed
+        let mut connected_call = dialing_call;
+        connected_call.is_connected = true;
+        assert_eq!(
+            check_outgoing_dial_guard("836", Some(&connected_call), None),
+            OutgoingDialGuard::Allow
+        );
+    }
+
+    #[test]
     fn test_format_presence_tooltip_details() {
         use crate::models::PresenceState;
         use crate::ui::format_presence_tooltip_details;
