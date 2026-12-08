@@ -29,6 +29,9 @@
     {
       "name": "deskphone",
       "buildsystem": "meson",
+      "config-opts": [
+        "--buildtype=release"
+      ],
       "sources": [
         {
           "type": "git",
