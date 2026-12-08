@@ -1400,3 +1400,118 @@ async fn rfc4235_blf_gracefully_backs_off_on_489_bad_event() {
         "must stop sending BLF SUBSCRIBEs after 489 Bad Event"
     );
 }
+
+#[tokio::test]
+async fn incoming_cancel_with_multiple_reason_headers_detects_answered_elsewhere() {
+    let client_port = free_udp_port();
+    let (_client, mut events) = SipClient::new(config(5060, client_port)).await.unwrap();
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let target: std::net::SocketAddr = format!("127.0.0.1:{client_port}").parse().unwrap();
+
+    let inv = incoming_invite("cid-in-cancel-multi-reason", client_port, 40000);
+    pbx.send_to(&inv.serialize(), target).await.unwrap();
+    let _ = recv_msg(&pbx).await;
+    let _ = events.recv().await;
+
+    let raw_cancel = format!(
+        "CANCEL sip:x@127.0.0.1 SIP/2.0\r\n\
+         Via: {}\r\n\
+         From: {}\r\n\
+         To: {}\r\n\
+         Call-ID: cid-in-cancel-multi-reason\r\n\
+         CSeq: 7 CANCEL\r\n\
+         Reason: Q.850;cause=16;text=\"Normal call clearing\"\r\n\
+         Reason: SIP;cause=200;text=\"Call completed elsewhere\"\r\n\
+         Content-Length: 0\r\n\r\n",
+        inv.get_header("Via").unwrap(),
+        inv.get_header("From").unwrap(),
+        inv.get_header("To").unwrap(),
+    );
+    let parsed = SipMessage::parse(raw_cancel.as_bytes()).unwrap();
+    assert_eq!(
+        parsed.get_header("Reason"),
+        Some("Q.850;cause=16;text=\"Normal call clearing\", SIP;cause=200;text=\"Call completed elsewhere\"")
+    );
+
+    pbx.send_to(raw_cancel.as_bytes(), target).await.unwrap();
+    for _ in 0..2 {
+        let _ = recv_msg(&pbx).await;
+    }
+    let ev = tokio::time::timeout(TO, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(ev, SipEvent::CallEnded { ref reason, .. } if reason == "Answered elsewhere"),
+        "{ev:?}"
+    );
+}
+
+#[tokio::test]
+async fn incoming_cancel_with_q850_cause_26_detects_answered_elsewhere() {
+    let client_port = free_udp_port();
+    let (_client, mut events) = SipClient::new(config(5060, client_port)).await.unwrap();
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let target: std::net::SocketAddr = format!("127.0.0.1:{client_port}").parse().unwrap();
+
+    let inv = incoming_invite("cid-in-cancel-q850-26", client_port, 40000);
+    pbx.send_to(&inv.serialize(), target).await.unwrap();
+    let _ = recv_msg(&pbx).await;
+    let _ = events.recv().await;
+
+    let mut cancel = SipMessage::new_request("CANCEL", "sip:x@127.0.0.1");
+    cancel.set_header("Via", inv.get_header("Via").unwrap());
+    cancel.set_header("From", inv.get_header("From").unwrap());
+    cancel.set_header("To", inv.get_header("To").unwrap());
+    cancel.set_header("Call-ID", "cid-in-cancel-q850-26");
+    cancel.set_header("CSeq", "7 CANCEL");
+    cancel.set_header("Reason", "Q.850;cause=26;text=\"Non-selected user clearing\"");
+    pbx.send_to(&cancel.serialize(), target).await.unwrap();
+
+    for _ in 0..2 {
+        let _ = recv_msg(&pbx).await;
+    }
+    let ev = tokio::time::timeout(TO, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(ev, SipEvent::CallEnded { ref reason, .. } if reason == "Answered elsewhere"),
+        "{ev:?}"
+    );
+}
+
+#[tokio::test]
+async fn incoming_cancel_without_elsewhere_reason_reports_caller_cancelled() {
+    use super::client::is_answered_elsewhere_reason;
+
+    assert!(!is_answered_elsewhere_reason(""));
+    assert!(!is_answered_elsewhere_reason(
+        "Q.850;cause=16;text=\"Normal call clearing\""
+    ));
+    assert!(is_answered_elsewhere_reason(
+        "SIP ; cause = 200 ; text=\"Call completed elsewhere\""
+    ));
+    assert!(is_answered_elsewhere_reason("Q.850; cause=26"));
+
+    let client_port = free_udp_port();
+    let (_client, mut events) = SipClient::new(config(5060, client_port)).await.unwrap();
+    let pbx = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let target: std::net::SocketAddr = format!("127.0.0.1:{client_port}").parse().unwrap();
+
+    let inv = incoming_invite("cid-in-cancel-plain", client_port, 40000);
+    pbx.send_to(&inv.serialize(), target).await.unwrap();
+    let _ = recv_msg(&pbx).await;
+    let _ = events.recv().await;
+
+    let mut cancel = SipMessage::new_request("CANCEL", "sip:x@127.0.0.1");
+    cancel.set_header("Via", inv.get_header("Via").unwrap());
+    cancel.set_header("From", inv.get_header("From").unwrap());
+    cancel.set_header("To", inv.get_header("To").unwrap());
+    cancel.set_header("Call-ID", "cid-in-cancel-plain");
+    cancel.set_header("CSeq", "7 CANCEL");
+    pbx.send_to(&cancel.serialize(), target).await.unwrap();
+
+    for _ in 0..2 {
+        let _ = recv_msg(&pbx).await;
+    }
+    let ev = tokio::time::timeout(TO, events.recv()).await.unwrap().unwrap();
+    assert!(
+        matches!(ev, SipEvent::CallEnded { ref reason, .. } if reason == "Caller cancelled call"),
+        "{ev:?}"
+    );
+}
