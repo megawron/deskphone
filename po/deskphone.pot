@@ -1174,3 +1174,15 @@ msgstr ""
 
 msgid "Prevent accidental double-dialing and duplicate parallel calls while a call is still ringing"
 msgstr ""
+
+msgid "Both lines are busy — hang up one call first."
+msgstr ""
+
+msgid "Wait until the second call is answered before merging."
+msgstr ""
+
+msgid "Enforce strict single-line audio isolation so held calls can never leak microphone or speaker audio"
+msgstr ""
+
+msgid "Block 3rd-call overwrites when both lines are busy, guard Answer/Swap/Merge against double-clicks, and prevent fast-hangup dial races"
+msgstr ""

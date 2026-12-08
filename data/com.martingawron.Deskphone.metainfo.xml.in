@@ -90,6 +90,15 @@
   </branding>
 
   <releases>
+    <release version="1.3.2" date="2026-12-08">
+      <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.3.2</url>
+      <description>
+        <ul>
+          <li>Enforce strict single-line audio isolation so held calls can never leak microphone or speaker audio</li>
+          <li>Block 3rd-call overwrites when both lines are busy, guard Answer/Swap/Merge against double-clicks, and prevent fast-hangup dial races</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.3.1" date="2026-12-08">
       <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.3.1</url>
       <description>

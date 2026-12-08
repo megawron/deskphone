@@ -819,20 +819,23 @@ mod tests {
     fn test_outgoing_dial_guard_prevents_double_click_and_unconnected_second_call() {
         use std::time::Duration;
         use crate::models::ActiveCall;
-        use crate::ui::window::{check_outgoing_dial_guard, OutgoingDialGuard};
+        use crate::ui::window::{
+            check_incoming_answer_guard, check_outgoing_dial_guard, IncomingAnswerGuard,
+            OutgoingDialGuard,
+        };
 
         // Idle: dialing is allowed
-        assert_eq!(check_outgoing_dial_guard("839", None, None), OutgoingDialGuard::Allow);
+        assert_eq!(check_outgoing_dial_guard("839", None, false, None), OutgoingDialGuard::Allow);
 
         // Rapid double-click to the same number within 1.5s is ignored
         assert_eq!(
-            check_outgoing_dial_guard("839", None, Some(("839", Duration::from_millis(340)))),
+            check_outgoing_dial_guard("839", None, false, Some(("839", Duration::from_millis(340)))),
             OutgoingDialGuard::IgnoreDuplicate
         );
 
         // After debounce window with no active call, dialing again is allowed
         assert_eq!(
-            check_outgoing_dial_guard("839", None, Some(("839", Duration::from_secs(2)))),
+            check_outgoing_dial_guard("839", None, false, Some(("839", Duration::from_secs(2)))),
             OutgoingDialGuard::Allow
         );
 
@@ -848,20 +851,46 @@ mod tests {
             is_connected: false,
         };
         assert_eq!(
-            check_outgoing_dial_guard("839", Some(&dialing_call), None),
+            check_outgoing_dial_guard("839", Some(&dialing_call), false, None),
             OutgoingDialGuard::IgnoreDuplicate
         );
         assert_eq!(
-            check_outgoing_dial_guard("836", Some(&dialing_call), None),
+            check_outgoing_dial_guard("836", Some(&dialing_call), false, None),
             OutgoingDialGuard::BusyDialing
         );
 
-        // Once Line 1 is connected, dialing a consultation call to another number is allowed
-        let mut connected_call = dialing_call;
+        // Once Line 1 is connected and Line 2 is free, consultation dial is allowed
+        let mut connected_call = dialing_call.clone();
         connected_call.is_connected = true;
         assert_eq!(
-            check_outgoing_dial_guard("836", Some(&connected_call), None),
+            check_outgoing_dial_guard("836", Some(&connected_call), false, None),
             OutgoingDialGuard::Allow
+        );
+
+        // When BOTH Line 1 (connected) and Line 2 (held) are occupied, a 3rd call is blocked
+        assert_eq!(
+            check_outgoing_dial_guard("837", Some(&connected_call), true, None),
+            OutgoingDialGuard::AllLinesBusy
+        );
+
+        // Incoming answer guard: empty Call-ID on double-click is ignored in non-demo mode
+        assert_eq!(
+            check_incoming_answer_guard("", false, Some(&connected_call), false),
+            IncomingAnswerGuard::IgnoreEmpty
+        );
+        assert_eq!(
+            check_incoming_answer_guard("", true, None, false),
+            IncomingAnswerGuard::Allow
+        );
+        // Answering a 3rd call while both Line 1 (connected) and Line 2 (held) are busy is blocked
+        assert_eq!(
+            check_incoming_answer_guard("cid-in-3", false, Some(&connected_call), true),
+            IncomingAnswerGuard::AllLinesBusy
+        );
+        // Answering while Line 1 is merely an unconnected outgoing dial is allowed (cancels dial cleanly)
+        assert_eq!(
+            check_incoming_answer_guard("cid-in-2", false, Some(&dialing_call), true),
+            IncomingAnswerGuard::Allow
         );
     }
 

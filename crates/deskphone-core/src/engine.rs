@@ -113,11 +113,10 @@ impl SoftphoneEngine {
                         crate::sip::SipEvent::CallRinging { call_id } => {
                             let _ = event_tx.send(SoftphoneEvent::CallRinging { call_id });
                         }
-                        crate::sip::SipEvent::CallAnswered { call_id, .. } => {
-                            let _ = event_tx.send(SoftphoneEvent::CallConnected {
-                                call_id,
-                                target_number: String::new(),
-                            });
+                        crate::sip::SipEvent::CallAnswered { .. } => {
+                            // `dial_with_id` and `answer` emit `SoftphoneEvent::CallConnected`
+                            // with the resolved `target_number` once the call is inserted into
+                            // `active_calls`, avoiding duplicate or empty-target connected toasts.
                         }
                         crate::sip::SipEvent::CallHoldState { call_id, on_hold } => {
                             let _ = event_tx.send(SoftphoneEvent::CallHoldState { call_id, on_hold });
@@ -212,6 +211,7 @@ impl SoftphoneEngine {
                 let cid = call.call_id.clone();
                 {
                     let mut calls = self.active_calls.lock().await;
+                    Self::pause_other_calls_locked(&mut calls, &cid);
                     calls.insert(cid.clone(), call);
                 }
                 let _ = self.event_tx.send(SoftphoneEvent::CallConnected {
@@ -239,6 +239,7 @@ impl SoftphoneEngine {
 
         {
             let mut calls = self.active_calls.lock().await;
+            Self::pause_other_calls_locked(&mut calls, call_id);
             calls.insert(call_id.to_string(), call);
         }
 
@@ -311,6 +312,7 @@ impl SoftphoneEngine {
     /// Resumes a held call
     pub async fn unhold(&self, call_id: &str) -> Result<()> {
         let mut calls = self.active_calls.lock().await;
+        Self::pause_other_calls_locked(&mut calls, call_id);
         let call = calls
             .get_mut(call_id)
             .ok_or_else(|| anyhow!("Call not found: {}", call_id))?;
@@ -385,7 +387,12 @@ impl SoftphoneEngine {
         };
 
         let prov = self.provider.read().await;
-        prov.attended_transfer(&mut call1, &call2).await?;
+        if let Err(e) = prov.attended_transfer(&mut call1, &call2).await {
+            // Preserve both calls in active_calls on failure so neither leaks without BYE
+            calls.insert(call_id_1.to_string(), call1);
+            calls.insert(call_id_2.to_string(), call2);
+            return Err(e);
+        }
 
         let _ = self.event_tx.send(SoftphoneEvent::CallTransferred {
             call_id: call_id_1.to_string(),
@@ -549,11 +556,25 @@ impl SoftphoneEngine {
         prov.send_message(target, message).await
     }
 
-    /// Mutes or unmutes the microphone for all active calls
+    /// Hard audio-isolation invariant: at most one call may ever have unpaused local RTP.
+    fn pause_other_calls_locked(calls: &mut HashMap<String, ActiveCall>, active_call_id: &str) {
+        for (cid, other) in calls.iter_mut() {
+            if cid != active_call_id {
+                if let Some(ref rtp) = other.rtp_session {
+                    rtp.pause();
+                }
+                other.on_hold = true;
+            }
+        }
+    }
+
+    /// Mutes or unmutes the microphone for the currently active (non-held) call(s)
     pub async fn set_mute(&self, muted: bool) {
         let calls = self.active_calls.lock().await;
         for call in calls.values() {
-            call.set_muted(muted);
+            if !call.on_hold {
+                call.set_muted(muted);
+            }
         }
         let _ = self.event_tx.send(SoftphoneEvent::AudioState {
             input_device: "Default".into(),
@@ -562,10 +583,10 @@ impl SoftphoneEngine {
         });
     }
 
-    /// Returns whether any active call's microphone is muted
+    /// Returns whether any active (non-held) call's microphone is muted
     pub async fn is_muted(&self) -> bool {
         let calls = self.active_calls.lock().await;
-        calls.values().any(|c| c.is_muted())
+        calls.values().any(|c| !c.on_hold && c.is_muted())
     }
 }
 
@@ -596,5 +617,42 @@ fn parse_caller_info(from: &str) -> (String, Option<String>) {
     };
 
     (caller_number, caller_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy_call(id: &str, on_hold: bool) -> ActiveCall {
+        ActiveCall {
+            call_id: id.to_string(),
+            remote_tag: Some("rtag".to_string()),
+            local_tag: "ltag".to_string(),
+            target_number: "839".to_string(),
+            cseq: 1,
+            rtp_session: None,
+            on_hold,
+            local_header: "<sip:839@pbx>".to_string(),
+            remote_header: "<sip:836@pbx>".to_string(),
+            remote_target: "sip:836@pbx".to_string(),
+            is_incoming: false,
+            route_set: Vec::new(),
+            local_crypto: None,
+            media_ip: "127.0.0.1".to_string(),
+            media_port: 10000,
+        }
+    }
+
+    #[test]
+    fn pause_other_calls_isolates_all_except_active() {
+        let mut calls = HashMap::new();
+        calls.insert("call-1".to_string(), dummy_call("call-1", false));
+        calls.insert("call-2".to_string(), dummy_call("call-2", false));
+
+        SoftphoneEngine::pause_other_calls_locked(&mut calls, "call-2");
+
+        assert!(calls["call-1"].on_hold, "non-active call must be forced on hold");
+        assert!(!calls["call-2"].on_hold, "newly active call must remain active");
+    }
 }
 
