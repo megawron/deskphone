@@ -168,6 +168,11 @@ pub trait PbxProvider: Send + Sync {
         Ok(())
     }
 
+    /// Queries unconditional call forwarding configuration from the PBX (optional)
+    async fn get_call_forwarding(&self) -> Result<Option<(bool, String)>> {
+        Ok(None)
+    }
+
     /// Fetch voicemail messages from the PBX (optional, defaults to empty vec)
     async fn get_voicemails(&self) -> Result<Vec<crate::cds::VoiceMessageEntry>> {
         Ok(Vec::new())

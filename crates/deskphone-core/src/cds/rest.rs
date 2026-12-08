@@ -115,6 +115,8 @@ pub struct RestEmployeePresence {
     pub status: Option<i32>,
     #[serde(rename = "StatusText")]
     pub status_text: Option<String>,
+    #[serde(rename = "IsForwardingEnabled")]
+    pub is_forwarding_enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -396,6 +398,8 @@ impl SwyxRestClient {
                             extension: Some(num),
                             department: item.description,
                             presence_status: None,
+                            status_text: None,
+                            forwarding_enabled: false,
                             avatar_file_id: None,
                         });
                     }
@@ -465,6 +469,17 @@ impl SwyxRestClient {
                 }
                 p.status
             });
+            let status_text = emp
+                .presence
+                .as_ref()
+                .and_then(|p| p.status_text.as_deref())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let forwarding_enabled = emp
+                .presence
+                .as_ref()
+                .and_then(|p| p.is_forwarding_enabled)
+                .unwrap_or(false);
 
             let avatar_file_id = emp
                 .bitmap
@@ -479,11 +494,13 @@ impl SwyxRestClient {
                 extension: internal_ext,
                 department: Some("Swyx Intern".into()),
                 presence_status,
+                status_text,
+                forwarding_enabled,
                 avatar_file_id,
             });
         }
 
-        info!("Fetched {} employee directory entries from Swyx REST", entries.len());
+        debug!("Fetched {} employee directory entries from Swyx REST", entries.len());
         Ok(entries)
     }
 
@@ -679,7 +696,7 @@ impl SwyxRestClient {
             });
         }
 
-        info!("Fetched {} call journal entries from Swyx REST", entries.len());
+        debug!("Fetched {} call journal entries from Swyx REST", entries.len());
         Ok(entries)
     }
 
@@ -775,6 +792,41 @@ impl SwyxRestClient {
         Ok(())
     }
 
+    /// Queries unconditional call forwarding configuration from the Swyx server via REST API
+    pub async fn get_call_forwarding(
+        &self,
+        user_id: i32,
+        access_token: &str,
+    ) -> Result<Option<(bool, String)>> {
+        let url = format!("{}/user/{}/callforwarding", self.base_url(), user_id);
+        debug!("Fetching Swyx REST call forwarding from {}", url);
+
+        let resp = self
+            .client
+            .get(&url)
+            .header(AUTHORIZATION, format!("Bearer {}", access_token))
+            .send()
+            .await?;
+
+        if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(anyhow!("Fetching call forwarding failed with HTTP 401"));
+        }
+        if !resp.status().is_success() {
+            debug!("Swyx REST call forwarding query returned HTTP {}", resp.status());
+            return Ok(None);
+        }
+
+        let val: serde_json::Value = match resp.json().await {
+            Ok(v) => v,
+            Err(e) => {
+                debug!("Failed to parse Swyx REST call forwarding JSON: {}", e);
+                return Ok(None);
+            }
+        };
+
+        Ok(parse_call_forwarding_json(&val))
+    }
+
     /// Retrieves voicemail messages from the Swyx server via REST API
     pub async fn get_voicemails(
         &self,
@@ -858,4 +910,97 @@ fn parse_ms_date(val: &Option<String>) -> Option<i64> {
     let stripped = s.trim_start_matches("/Date(").trim_end_matches(")/");
     let digits: String = stripped.chars().take_while(|c| c.is_ascii_digit()).collect();
     digits.parse::<i64>().ok()
+}
+
+pub(crate) fn parse_call_forwarding_json(val: &serde_json::Value) -> Option<(bool, String)> {
+    const BOOL_KEYS: &[&str] = &[
+        "UnconditionalForwarding",
+        "CallForwardingUnconditional",
+        "IsUnconditionalForwardingActive",
+        "unconditionalForwarding",
+        "callForwardingUnconditional",
+        "Enabled",
+        "enabled",
+    ];
+    const TARGET_KEYS: &[&str] = &[
+        "UnconditionalNumber",
+        "ForwardingNumber",
+        "CallForwardingUnconditionalNumber",
+        "unconditionalNumber",
+        "forwardingNumber",
+        "Target",
+        "target",
+        "Destination",
+        "destination",
+    ];
+
+    let flat_enabled = BOOL_KEYS
+        .iter()
+        .find_map(|k| val.get(*k).and_then(|v| v.as_bool()));
+    let flat_target = TARGET_KEYS
+        .iter()
+        .find_map(|k| val.get(*k).and_then(|v| v.as_str()))
+        .map(|s| s.trim().to_string());
+
+    if let Some(enabled) = flat_enabled {
+        return Some((enabled, flat_target.unwrap_or_default()));
+    }
+
+    if let Some(nested) = val.get("Unconditional").or_else(|| val.get("unconditional")) {
+        let nested_enabled = ["Active", "Enabled", "active", "enabled"]
+            .iter()
+            .find_map(|k| nested.get(*k).and_then(|v| v.as_bool()));
+        if let Some(enabled) = nested_enabled {
+            let nested_target = ["Number", "Destination", "Target", "number", "destination", "target"]
+                .iter()
+                .find_map(|k| nested.get(*k).and_then(|v| v.as_str()))
+                .or_else(|| flat_target.as_deref())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            return Some((enabled, nested_target));
+        }
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_call_forwarding_json;
+
+    #[test]
+    fn test_parse_call_forwarding_json_variants() {
+        let pascal = serde_json::json!({
+            "UnconditionalForwarding": true,
+            "UnconditionalNumber": " 01701234567 "
+        });
+        assert_eq!(
+            parse_call_forwarding_json(&pascal),
+            Some((true, "01701234567".to_string()))
+        );
+
+        let camel = serde_json::json!({
+            "callForwardingUnconditional": false,
+            "forwardingNumber": "+49301234"
+        });
+        assert_eq!(
+            parse_call_forwarding_json(&camel),
+            Some((false, "+49301234".to_string()))
+        );
+
+        let nested = serde_json::json!({
+            "Unconditional": {
+                "Active": true,
+                "Destination": "205"
+            }
+        });
+        assert_eq!(
+            parse_call_forwarding_json(&nested),
+            Some((true, "205".to_string()))
+        );
+
+        let unknown = serde_json::json!({ "Foo": "Bar" });
+        assert_eq!(parse_call_forwarding_json(&unknown), None);
+    }
 }

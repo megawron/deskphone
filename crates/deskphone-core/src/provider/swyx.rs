@@ -497,9 +497,17 @@ impl PbxProvider for SwyxProvider {
 
     async fn shutdown(&self) -> Result<()> {
         if let Some(sip) = self.session.as_ref().and_then(|s| s.sip_client.as_ref()) {
+            sip.unsubscribe_all_blf().await;
             let _ = sip.subscribe_swyx_events(0).await;
             sip.unsubscribe_voicemail().await;
             sip.register(0).await?;
+        }
+        Ok(())
+    }
+
+    async fn sync_blf_subscriptions(&self, targets: &[String]) -> Result<()> {
+        if let Some(sip) = self.session.as_ref().and_then(|s| s.sip_client.as_ref()) {
+            sip.sync_blf_targets(targets).await;
         }
         Ok(())
     }
@@ -856,6 +864,28 @@ impl PbxProvider for SwyxProvider {
                 )
                 .await
             }
+        }
+    }
+
+    async fn get_call_forwarding(&self) -> Result<Option<(bool, String)>> {
+        let sess = self
+            .session
+            .as_ref()
+            .ok_or_else(|| anyhow!("Not connected"))?;
+
+        match &sess.mode {
+            SwyxBackendMode::Rest(rest) => {
+                let token = self.valid_rest_token(sess, rest).await?;
+                match rest.get_call_forwarding(sess.user_id, &token).await {
+                    Ok(res) => Ok(res),
+                    Err(e) if is_unauthorized_err(&e) => {
+                        let fresh = self.force_refresh_rest_token(sess, rest, true).await?;
+                        rest.get_call_forwarding(sess.user_id, &fresh).await
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            SwyxBackendMode::Soap(_) => Ok(None),
         }
     }
 
