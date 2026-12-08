@@ -264,6 +264,7 @@ impl RtpSession {
 
         // Receiver Task (supports SRTP, Symmetric RTP, Opus 48 kHz, G.722 16 kHz HD, G.711 PCMA/PCMU)
         let rx_socket = self.socket.clone();
+        let rx_paused = self.is_paused.clone();
         let rx_audio = audio.clone();
         let rx_codec = self.codec.clone();
         let rx_remote = self.remote_addr.clone();
@@ -337,6 +338,9 @@ impl RtpSession {
                                 active.name()
                             );
                             first_packet = false;
+                        }
+                        if rx_paused.load(Ordering::SeqCst) {
+                            continue;
                         }
                         let Some(ref dev) = rx_audio else { continue };
 
