@@ -642,7 +642,11 @@ impl EngineBridge {
         }
     }
 
-    pub fn set_user_presence(&self, presence: crate::models::PresenceState) {
+    pub fn set_user_presence(
+        &self,
+        presence: crate::models::PresenceState,
+        status_text: String,
+    ) {
         let engine = self.engine.clone();
         self.runtime.spawn(async move {
             let status = match presence {
@@ -659,7 +663,7 @@ impl EngineBridge {
             };
             let lock = engine.read().await;
             if let Some(ref e) = *lock {
-                let _ = e.set_user_presence(status, &presence.label()).await;
+                let _ = e.set_user_presence(status, status_text.trim()).await;
             }
         });
     }
@@ -672,6 +676,20 @@ impl EngineBridge {
                 let _ = e.set_call_forwarding(enabled, &target).await;
             }
         });
+    }
+
+    pub async fn fetch_call_forwarding(&self) -> Result<Option<(bool, String)>> {
+        let engine = self.engine.clone();
+        self.runtime
+            .spawn(async move {
+                let lock = engine.read().await;
+                if let Some(ref e) = *lock {
+                    e.get_call_forwarding().await
+                } else {
+                    Ok(None)
+                }
+            })
+            .await?
     }
 
     /// Synchronizes standard SIP RFC 4235 BLF (`Event: dialog`) subscriptions for speed-dial extensions
@@ -796,7 +814,11 @@ impl EngineBridge {
                                 .unwrap_or_else(|| crate::i18n::tr("Internal")),
                             presence,
                             phone,
+                            extra_phones: Vec::new(),
+                            status_text: entry.status_text,
+                            forwarding_enabled: entry.forwarding_enabled,
                             avatar_file_id: entry.avatar_file_id,
+                            swyx_state_code: entry.presence_status.map(i64::from),
                         }
                     })
                     .collect();

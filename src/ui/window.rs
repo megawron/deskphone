@@ -2,7 +2,7 @@ use gtk4 as gtk;
 use gtk::prelude::*;
 use libadwaita as adw;
 use adw::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 use gtk::glib;
@@ -241,11 +241,16 @@ pub fn resolve_called_colleague_name(
         return None;
     }
 
-    // 1. Exact match in phonebook (extension or phone number)
+    // 1. Exact match in phonebook (extension, primary phone, or extra phones)
     if let Some(c) = contacts.iter().find(|c| {
         let ext = norm(&c.extension);
         let phone = norm(&c.phone);
-        (!ext.is_empty() && ext == tgt) || (!phone.is_empty() && phone == tgt)
+        (!ext.is_empty() && ext == tgt)
+            || (!phone.is_empty() && phone == tgt)
+            || c.extra_phones.iter().any(|ep| {
+                let n = norm(&ep.number);
+                !n.is_empty() && n == tgt
+            })
     }) {
         let name = crate::ui::sidebar::format_hotkey_display_name(&c.name);
         if !name.trim().is_empty() {
@@ -260,6 +265,10 @@ pub fn resolve_called_colleague_name(
             let phone = norm(&c.phone);
             (!ext.is_empty() && ext.len() >= 3 && tgt.ends_with(&ext))
                 || (!phone.is_empty() && phone.len() > tgt.len() && phone.ends_with(&tgt))
+                || c.extra_phones.iter().any(|ep| {
+                    let n = norm(&ep.number);
+                    n.len() > tgt.len() && n.ends_with(&tgt)
+                })
         }) {
             let name = crate::ui::sidebar::format_hotkey_display_name(&c.name);
             if !name.trim().is_empty() {
@@ -280,6 +289,25 @@ pub fn resolve_called_colleague_name(
     }
 
     None
+}
+
+/// Merges a live RFC 4235 SIP BLF state into an existing Swyx REST presence state so
+/// `Busy`/`Ringing` updates appear immediately while REST `Away`/`LoggedOut` is preserved.
+pub(crate) fn merge_swyx_blf_presence(
+    current: PresenceState,
+    blf: PresenceState,
+) -> PresenceState {
+    match blf {
+        PresenceState::Busy | PresenceState::Ringing => blf,
+        PresenceState::Available => {
+            if matches!(current, PresenceState::Busy | PresenceState::Ringing) {
+                PresenceState::Available
+            } else {
+                current
+            }
+        }
+        _ => current,
+    }
 }
 
 use crate::engine_bridge::{EngineBridge, SoftphoneEvent};
@@ -344,7 +372,7 @@ impl MainWindow {
         let ringtone_player = RingtonePlayer::new();
 
         let (initial_width, initial_height, initial_maximized) = if is_demo {
-            (680, 530, false)
+            (680, 620, false)
         } else {
             (
                 store.window_width.clamp(300, 3840),
@@ -408,8 +436,9 @@ impl MainWindow {
         let active_call: Rc<RefCell<Option<ActiveCall>>> = Rc::new(RefCell::new(None));
         let held_call: Rc<RefCell<Option<HeldCall>>> = Rc::new(RefCell::new(None));
 
-        // Toast Overlay for sleek Adwaita notifications (available across whole window)
-        let toast_overlay = adw::ToastOverlay::new();
+        // Toasts: content overlay + sidebar overlay behind one `Toaster` (see ui/mod.rs)
+        let content_toasts = adw::ToastOverlay::new();
+        let sidebar_toasts = adw::ToastOverlay::new();
 
         // 1. Navigation Split View: sleek fixed 235px left sidebar in 2- and 3-pane modes
         // so it never stretches/jumps while resizing (expands to full width when collapsed <= 590px).
@@ -417,11 +446,14 @@ impl MainWindow {
         split_view.set_min_sidebar_width(235.0);
         split_view.set_max_sidebar_width(235.0);
         split_view.set_sidebar_width_fraction(0.35);
+        let toast_overlay = crate::ui::Toaster::new(content_toasts.clone(), sidebar_toasts.clone(), split_view.clone());
 
         // 2. Right Content Area: AdwToolbarView (flat HeaderBar with automatic scroll shadow)
         let content_toolbar = adw::ToolbarView::new();
         let content_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content_toolbar.set_content(Some(&content_box));
+        // Adwaita pattern: toasts overlay the content page only (above content, below header bar)
+        content_toasts.set_child(Some(&content_box));
+        content_toolbar.set_content(Some(&content_toasts));
         let content_nav_page = adw::NavigationPage::builder()
             .child(&content_toolbar)
             .title(&crate::i18n::tr("Call Journal"))
@@ -473,14 +505,14 @@ impl MainWindow {
         // 2a. Connection / Onboarding Banner (AdwBanner)
         let conn_banner = adw::Banner::builder()
             .title(&if is_unconfigured {
-                crate::i18n::tr("Set up your SIP or PBX account to start making calls")
+                crate::i18n::tr("No account configured")
             } else {
-                crate::i18n::tr("Connecting to phone system…")
+                crate::i18n::tr("Connecting…")
             })
             .revealed(!is_demo)
             .build();
         if is_unconfigured {
-            conn_banner.set_button_label(Some(&crate::i18n::tr("Preferences")));
+            conn_banner.set_button_label(Some(&crate::i18n::tr("Set Up")));
             conn_spinner.stop();
             conn_spinner.set_visible(false);
         } else if is_demo {
@@ -531,6 +563,13 @@ impl MainWindow {
         let current_incoming_call_id = Rc::new(RefCell::new(String::new()));
         let current_incoming_caller_name = Rc::new(RefCell::new(String::new()));
         let current_caller_number = Rc::new(RefCell::new(String::new()));
+
+        let can_transfer_call: Rc<dyn Fn() -> bool> = {
+            let act = active_call.clone();
+            let in_cid = current_incoming_call_id.clone();
+            Rc::new(move || act.borrow().is_some() || !in_cid.borrow().trim().is_empty())
+        };
+        let pending_contact_resync = Rc::new(std::cell::Cell::new(false));
 
         let answer_btn = gtk::Button::builder()
             .icon_name("call-start-symbolic")
@@ -843,12 +882,31 @@ impl MainWindow {
             toast_overlay_cti.add_toast(toast);
         };
 
+        let registered_account: Rc<RefCell<String>> = Rc::new(RefCell::new(store.extension.clone()));
+        let last_local_presence_change: Rc<Cell<Option<std::time::Instant>>> =
+            Rc::new(Cell::new(None));
+        let last_local_fwd_change: Rc<Cell<Option<std::time::Instant>>> =
+            Rc::new(Cell::new(None));
+        let pre_system_dnd_presence: Rc<Cell<Option<PresenceState>>> = Rc::new(Cell::new(None));
+        let sync_system_dnd_enabled: Rc<Cell<bool>> = Rc::new(Cell::new(store.sync_system_dnd));
+        let sync_dnd_toggle_holder: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> =
+            Rc::new(RefCell::new(None));
+
+        let own_presence_label = |state: PresenceState| -> String {
+            match state {
+                PresenceState::Busy => crate::i18n::tr("Do Not Disturb"),
+                other => other.label(),
+            }
+        };
+
         // Wire forward persistence & active PBX sync callback
         let bridge_fwd = bridge.clone();
         let eb_fwd = engine_bridge.clone();
         let toast_fwd = toast_overlay.clone();
         let caps_fwd = provider_caps.clone();
+        let last_fwd_local = last_local_fwd_change.clone();
         let on_forward_changed = move |enabled: bool, number: String| {
+            last_fwd_local.set(Some(std::time::Instant::now()));
             let mut st = bridge_fwd.load_or_init_data();
             let prev_enabled = st.forward_enabled;
             let prev_num = st.forward_number.clone();
@@ -881,11 +939,30 @@ impl MainWindow {
         let eb_pres = engine_bridge.clone();
         let toast_pres = toast_overlay.clone();
         let h_pres = tray_handle.clone();
-        let on_presence_changed = move |state: PresenceState| {
-            let st = bridge_pres.load_or_init_data();
+        let last_pres_local = last_local_presence_change.clone();
+        let pre_dnd_pres = pre_system_dnd_presence.clone();
+        let on_presence_changed = move |state: PresenceState, status_text: String| {
+            last_pres_local.set(Some(std::time::Instant::now()));
+            pre_dnd_pres.set(None);
+            let clean_note = status_text.trim().to_string();
+            let mut st = bridge_pres.load_or_init_data();
+            if st.status_text != clean_note {
+                st.status_text = clean_note.clone();
+                bridge_pres.save_data(&st);
+            }
             if !st.passive_mode {
-                eb_pres.set_user_presence(state);
-                let t = adw::Toast::new(&crate::i18n::trf("Presence status: {status}", &[("status", &state.label())]));
+                eb_pres.set_user_presence(state, clean_note.clone());
+                let status_lbl = own_presence_label(state);
+                let msg = if clean_note.is_empty() {
+                    crate::i18n::trf("Presence status: {status}", &[("status", &status_lbl)])
+                } else {
+                    format!(
+                        "{} — {}",
+                        crate::i18n::trf("Presence status: {status}", &[("status", &status_lbl)]),
+                        clean_note
+                    )
+                };
+                let t = adw::Toast::new(&msg);
                 t.set_timeout(2);
                 toast_pres.add_toast(t);
             }
@@ -963,9 +1040,11 @@ impl MainWindow {
             held_call.clone(),
             store.user_name.clone(),
             store.extension.clone(),
+            store.status_text.clone(),
             store.forward_number.clone(),
             store.forward_enabled,
             initial_dialpad_visible,
+            can_transfer_call.clone(),
             move |name, number| {
                 if let Some(ref tc) = *tc_sb_dial.borrow() {
                     tc(name, number);
@@ -1093,6 +1172,7 @@ impl MainWindow {
         let j_rel_set = journal_reload_holder.clone();
         let c_rel_set = contacts_reload_holder.clone();
         let gc_sync_set = gnome_contacts_sync_holder.clone();
+        let dnd_sync_set = sync_dnd_toggle_holder.clone();
         let reconn_set = reconnect_holder.clone();
         let upd_rt_set = sidebar_comps.update_ringtone_indicator.clone();
         let vol_rt_set = ringtone_vol_cache.clone();
@@ -1102,6 +1182,7 @@ impl MainWindow {
             let j_cb = j_rel_set.clone();
             let c_cb = c_rel_set.clone();
             let gc_cb = gc_sync_set.clone();
+            let dnd_cb = dnd_sync_set.clone();
             let rc_cb = reconn_set.clone();
             let upd_cb = upd_rt_set.clone();
             let vol_cb = vol_rt_set.clone();
@@ -1124,6 +1205,11 @@ impl MainWindow {
                 Rc::new(move |enabled| {
                     if let Some(sync_fn) = gc_cb.borrow().as_ref() {
                         sync_fn(enabled);
+                    }
+                }),
+                Rc::new(move |enabled| {
+                    if let Some(sync_dnd_fn) = dnd_cb.borrow().as_ref() {
+                        sync_dnd_fn(enabled);
                     }
                 }),
                 Rc::new(move || {
@@ -1232,12 +1318,13 @@ impl MainWindow {
         let fq_tray = force_quit.clone();
         let app_tray = app.clone();
         let ring_tray = ringtone_player.clone();
-        let pres_tray = current_presence.clone();
-        let u_dot_tray = sidebar_comps.user_dot.clone();
+        let sync_own_pres_tray = sidebar_comps.sync_own_presence.clone();
         let eb_tray = engine_bridge.clone();
         let br_tray = bridge.clone();
         let toast_tray = toast_overlay.clone();
         let h_tray_action = tray_handle.clone();
+        let last_pres_tray = last_local_presence_change.clone();
+        let pre_dnd_tray = pre_system_dnd_presence.clone();
 
         glib::spawn_future_local(async move {
             while let Ok(action) = tray_rx.recv().await {
@@ -1266,18 +1353,15 @@ impl MainWindow {
                         hang_btn_tray.emit_clicked();
                     }
                     crate::tray::TrayAction::SetPresence(new_pres) => {
-                        *pres_tray.borrow_mut() = new_pres;
-                        u_dot_tray.remove_css_class("presence-available");
-                        u_dot_tray.remove_css_class("presence-busy");
-                        u_dot_tray.remove_css_class("presence-away");
-                        u_dot_tray.remove_css_class("presence-offline");
-                        u_dot_tray.remove_css_class("presence-ringing");
-                        u_dot_tray.add_css_class(new_pres.css_class());
+                        last_pres_tray.set(Some(std::time::Instant::now()));
+                        pre_dnd_tray.set(None);
+                        (sync_own_pres_tray)(new_pres, None);
 
                         let st = br_tray.load_or_init_data();
                         if !st.passive_mode {
-                            eb_tray.set_user_presence(new_pres);
-                            let t = adw::Toast::new(&crate::i18n::trf("Presence status: {status}", &[("status", &new_pres.label())]));
+                            eb_tray.set_user_presence(new_pres, st.status_text.clone());
+                            let status_lbl = own_presence_label(new_pres);
+                            let t = adw::Toast::new(&crate::i18n::trf("Presence status: {status}", &[("status", &status_lbl)]));
                             t.set_timeout(2);
                             toast_tray.add_toast(t);
                         }
@@ -1742,7 +1826,7 @@ impl MainWindow {
             };
 
             let cur_st = bridge_trans.load_or_init_data();
-            let is_passive = cur_st.passive_mode;
+            let is_passive = cur_st.passive_mode || crate::is_demo_mode();
 
             // 0. Held Line 2 was dragged onto a contact -> transfer held call
             if dropped_tag == "CALL_TRANSFER_HELD" {
@@ -1910,7 +1994,7 @@ impl MainWindow {
                     }
                 };
                 if let Some((held_id, held_name, act_id, act_name)) = pair {
-                    let is_passive = bridge_att.load_or_init_data().passive_mode;
+                    let is_passive = bridge_att.load_or_init_data().passive_mode || crate::is_demo_mode();
                     if is_passive {
                         clr_held();
                         fin_act();
@@ -2233,7 +2317,7 @@ impl MainWindow {
             if number.is_empty() {
                 return;
             }
-            if !*is_backend_ready_call.borrow() {
+            if !crate::is_demo_mode() && !*is_backend_ready_call.borrow() {
                 let toast = adw::Toast::new(&crate::i18n::tr("Connecting to phone server… Please wait a moment."));
                 toast.set_timeout(3);
                 toast_trig.add_toast(toast);
@@ -2241,7 +2325,7 @@ impl MainWindow {
             }
 
             let cur_st = bridge_trig.load_or_init_data();
-            let is_passive = cur_st.passive_mode;
+            let is_passive = cur_st.passive_mode || crate::is_demo_mode();
 
             // Pre-allocate Call-ID: all engine events (Ringing, Connected, Ended) share this ID,
             // and hanging up while ringing sends CANCEL.
@@ -2255,12 +2339,14 @@ impl MainWindow {
                 .map(|p| p.id.clone());
 
             if is_passive {
+                if !crate::is_demo_mode() {
                 let toast = adw::Toast::new(&crate::i18n::trf(
                     "Passive mode active: call to {name} ({number}) simulated (no PBX traffic)",
                     &[("name", &name), ("number", &number)],
                 ));
                 toast.set_timeout(3);
                 toast_trig.add_toast(toast);
+                }
             } else {
                 let eb = eb_trig.clone();
                 let num_dial = number.clone();
@@ -2342,7 +2428,9 @@ impl MainWindow {
             });
 
             let is_cti = cti_trig.borrow().is_cti();
-            let mode_tag = if is_cti {
+            let mode_tag = if crate::is_demo_mode() {
+                crate::i18n::tr("Connected")
+            } else if is_cti {
                 crate::i18n::tr("CTI (Desk Phone)")
             } else {
                 crate::i18n::tr("Dialing…")
@@ -2472,7 +2560,11 @@ impl MainWindow {
                     department: crate::i18n::tr("Speed Dial"),
                     presence: crate::models::PresenceState::Available,
                     phone: number,
+                    extra_phones: Vec::new(),
+                    status_text: None,
+                    forwarding_enabled: false,
                     avatar_file_id: None,
+                    swyx_state_code: None,
                 });
             lc_for_sidebar(contact);
         }));
@@ -2490,11 +2582,18 @@ impl MainWindow {
                 let mut st = br_sd.load_or_init_data();
                 st.speed_dials = current_sds.clone();
                 br_sd.save_data(&st);
-                if !is_demo && !eb_sd.capabilities().pbx_presence {
+                if !is_demo {
+                    let is_swyx = eb_sd.capabilities().pbx_presence;
+                    let own_ext = st.extension.trim().to_string();
                     let targets: Vec<String> = current_sds
                         .iter()
-                        .map(|sd| sd.number.clone())
-                        .filter(|n| !n.trim().is_empty())
+                        .map(|sd| sd.number.trim().to_string())
+                        .filter(|n| {
+                            !n.is_empty()
+                                && (!is_swyx
+                                    || (n != &own_ext && crate::models::is_internal_extension(n)))
+                        })
+                        .take(if is_swyx { 16 } else { 32 })
                         .collect();
                     eb_sd.sync_blf_subscriptions(targets);
                 }
@@ -2522,6 +2621,46 @@ impl MainWindow {
         };
 
         let tc_j = transfer_call.clone();
+        let win_add_c = window.clone();
+        let toast_add_c = toast_overlay.clone();
+        let resync_add_c = pending_contact_resync.clone();
+        let on_add_contact = move |name: String, number: String| {
+            let clean_num = number.trim();
+            if clean_num.is_empty() {
+                return;
+            }
+            let dir = glib::user_cache_dir().join("deskphone");
+            let _ = std::fs::create_dir_all(&dir);
+            let vcf_path = dir.join("add-contact.vcf");
+            let vcard = crate::gnome_contacts::build_vcard_for_contact(&name, clean_num);
+            if let Err(e) = std::fs::write(&vcf_path, vcard.as_bytes()) {
+                tracing::warn!("Failed to write temporary vCard {}: {}", vcf_path.display(), e);
+                let toast = adw::Toast::new(&crate::i18n::tr("Could not open default Contacts app"));
+                toast.set_timeout(3);
+                toast_add_c.add_toast(toast);
+                return;
+            }
+            let file = gtk::gio::File::for_path(&vcf_path);
+            let launcher = gtk::FileLauncher::new(Some(&file));
+            let toast_err = toast_add_c.clone();
+            let resync_ok = resync_add_c.clone();
+            launcher.launch(Some(&win_add_c), gtk::gio::Cancellable::NONE, move |res| {
+                match res {
+                    Ok(()) => {
+                        resync_ok.set(true);
+                    }
+                    Err(e) => {
+                        if !e.matches(gtk::gio::IOErrorEnum::Cancelled) {
+                            tracing::warn!("Failed to launch default Contacts app for vCard: {}", e);
+                            let toast = adw::Toast::new(&crate::i18n::tr("Could not open default Contacts app"));
+                            toast.set_timeout(3);
+                            toast_err.add_toast(toast);
+                        }
+                    }
+                }
+            });
+        };
+
         let journal_view_comps = create_journal_view(
             journal_entries.clone(),
             contacts_list.clone(),
@@ -2529,6 +2668,7 @@ impl MainWindow {
             provider_caps.clone(),
             toast_overlay.clone(),
             store.seen_call_ids.clone(),
+            can_transfer_call.clone(),
             trigger_call.clone(),
             move |name, num| tc_j(name, num),
             on_select_number.clone(),
@@ -2545,11 +2685,16 @@ impl MainWindow {
                         department: crate::i18n::tr("Call Journal"),
                         presence: crate::models::PresenceState::Available,
                         phone: number,
+                        extra_phones: Vec::new(),
+                        status_text: None,
+                        forwarding_enabled: false,
                         avatar_file_id: None,
+                        swyx_state_code: None,
                     });
                 launch_for_journal(contact);
             },
             on_fav_in_journal,
+            on_add_contact,
             on_seen_changed,
         );
         *journal_mark_seen_holder.borrow_mut() = Some(journal_view_comps.mark_all_seen.clone());
@@ -2592,6 +2737,7 @@ impl MainWindow {
             speed_dials.clone(),
             provider_caps.clone(),
             toast_overlay.clone(),
+            can_transfer_call.clone(),
             trigger_call.clone(),
             move |name, num| tc_c(name, num),
             on_select_number,
@@ -2782,8 +2928,9 @@ impl MainWindow {
         content_box.append(&content_stack);
 
         // 6. NavigationSplitView Pages
+        sidebar_toasts.set_child(Some(&sidebar_comps.root));
         let sidebar_nav_page = adw::NavigationPage::builder()
-            .child(&sidebar_comps.root)
+            .child(&sidebar_toasts)
             .title("Deskphone")
             .build();
 
@@ -2858,7 +3005,6 @@ impl MainWindow {
         right_pane_wrap.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         right_pane_wrap.append(&sidebar_comps.speed_dial_pane);
         outer_box.append(&right_pane_wrap);
-        toast_overlay.set_child(Some(&outer_box));
 
         // Keep the sidebar headerbar's window close button strictly in sync with collapsed mode
         // so it never disappears when dragging across multiple width breakpoints.
@@ -2888,7 +3034,7 @@ impl MainWindow {
             split_view.connect_show_content_notify(move |_| r3());
             refresh_dock();
         }
-        window.set_content(Some(&toast_overlay));
+        window.set_content(Some(&outer_box));
 
         // 8. Responsive Breakpoints (3-Pane Wide / 2-Pane Standard / 1-Pane Mobile / Compact)
         // Breakpoint 0: Wide desktop window (>= 900px):
@@ -3069,8 +3215,11 @@ impl MainWindow {
                 if latest.server_ip.trim().is_empty() || latest.user_name.trim().is_empty() {
                     return;
                 }
+                banner_rc.set_visible(true);
                 banner_rc.set_button_label(None);
-                banner_rc.set_title(&crate::i18n::tr("Connecting to phone system…"));
+                banner_rc.set_title(&crate::i18n::tr("Connecting…"));
+                banner_rc.remove_css_class("conn-banner-warning");
+                banner_rc.remove_css_class("conn-banner-success");
                 banner_rc.add_css_class("conn-banner-connecting");
                 banner_rc.set_revealed(true);
                 spinner_rc.set_visible(true);
@@ -3092,6 +3241,87 @@ impl MainWindow {
                     engine_tx.clone(),
                 );
             }
+
+            // Debounced auto-reconnect on network recovery or system wake from suspend
+            let auto_rc_timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+            let schedule_auto_reconnect: Rc<dyn Fn(&'static str)> = {
+                let timer_ref = auto_rc_timer.clone();
+                let rc_holder = reconnect_holder.clone();
+                let act_rc = active_call.clone();
+                let hld_rc = held_call.clone();
+                Rc::new(move |reason: &'static str| {
+                    if let Some(id) = timer_ref.borrow_mut().take() {
+                        id.remove();
+                    }
+                    let timer_done = timer_ref.clone();
+                    let rc_inner = rc_holder.clone();
+                    let act_inner = act_rc.clone();
+                    let hld_inner = hld_rc.clone();
+                    let src = glib::timeout_add_local_once(Duration::from_millis(2500), move || {
+                        timer_done.borrow_mut().take();
+                        if act_inner.borrow().is_some() || hld_inner.borrow().is_some() {
+                            return;
+                        }
+                        if let Some(ref rc) = *rc_inner.borrow() {
+                            tracing::info!("Auto-reconnecting phone engine after {}…", reason);
+                            rc();
+                        }
+                    });
+                    *timer_ref.borrow_mut() = Some(src);
+                })
+            };
+
+            let (wake_tx, wake_rx) = async_channel::unbounded::<&'static str>();
+            let sched_loop = schedule_auto_reconnect.clone();
+            glib::spawn_future_local(async move {
+                while let Ok(reason) = wake_rx.recv().await {
+                    sched_loop(reason);
+                }
+            });
+
+            let net_mon = gtk::gio::NetworkMonitor::default();
+            let net_was_available = Rc::new(std::cell::Cell::new(net_mon.is_network_available()));
+            let net_tx = wake_tx.clone();
+            net_mon.connect_network_changed(move |_, available| {
+                let prev = net_was_available.replace(available);
+                if available && !prev {
+                    let _ = net_tx.try_send("network reconnect");
+                }
+            });
+
+            let login1_proxy_holder: Rc<RefCell<Option<gtk::gio::DBusProxy>>> =
+                Rc::new(RefCell::new(None));
+            let login1_proxy_drop = login1_proxy_holder.clone();
+            window.connect_destroy(move |_| {
+                login1_proxy_drop.borrow_mut().take();
+            });
+            glib::MainContext::default().spawn_local(async move {
+                match gtk::gio::DBusProxy::for_bus_future(
+                    gtk::gio::BusType::System,
+                    gtk::gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES
+                        | gtk::gio::DBusProxyFlags::DO_NOT_AUTO_START,
+                    None,
+                    "org.freedesktop.login1",
+                    "/org/freedesktop/login1",
+                    "org.freedesktop.login1.Manager",
+                )
+                .await
+                {
+                    Ok(proxy) => {
+                        proxy.connect_g_signal(move |_, _sender, signal_name, params| {
+                            if signal_name == "PrepareForSleep"
+                                && params.child_value(0).get::<bool>() == Some(false)
+                            {
+                                let _ = wake_tx.try_send("system resume");
+                            }
+                        });
+                        *login1_proxy_holder.borrow_mut() = Some(proxy);
+                    }
+                    Err(e) => {
+                        tracing::debug!("login1 PrepareForSleep monitor unavailable: {}", e);
+                    }
+                }
+            });
         } else {
             window.remove_css_class("call-blocked");
             (sidebar_comps.set_backend_ready)(true);
@@ -3103,6 +3333,109 @@ impl MainWindow {
         app.connect_shutdown(move |_| {
             eb_shutdown.shutdown_blocking();
         });
+
+        // GNOME "Do Not Disturb" (org.gnome.desktop.notifications::show-banners) <-> local SIP / PBX DND sync
+        let dnd_settings: Rc<RefCell<Option<gtk::gio::Settings>>> = Rc::new(RefCell::new(
+            gtk::gio::SettingsSchemaSource::default()
+                .and_then(|src| src.lookup("org.gnome.desktop.notifications", true))
+                .filter(|schema| schema.has_key("show-banners"))
+                .map(|_| gtk::gio::Settings::new("org.gnome.desktop.notifications")),
+        ));
+        {
+            let dnd_drop = dnd_settings.clone();
+            window.connect_destroy(move |_| {
+                dnd_drop.borrow_mut().take();
+            });
+        }
+        let apply_system_dnd: Rc<dyn Fn(bool)> = {
+            let cur_pres = current_presence.clone();
+            let pre_dnd = pre_system_dnd_presence.clone();
+            let sync_enabled = sync_system_dnd_enabled.clone();
+            let ready_ref = is_backend_ready.clone();
+            let last_local = last_local_presence_change.clone();
+            let sync_ui = sidebar_comps.sync_own_presence.clone();
+            let tray_h = tray_handle.clone();
+            let br_dnd = bridge.clone();
+            let eb_dnd = engine_bridge.clone();
+            Rc::new(move |dnd_active: bool| {
+                if is_demo || !sync_enabled.get() || !*ready_ref.borrow() {
+                    return;
+                }
+                let cur = *cur_pres.borrow();
+                let (next_pres_opt, next_saved) = crate::models::compute_system_dnd_transition(
+                    dnd_active,
+                    cur,
+                    pre_dnd.get(),
+                );
+                pre_dnd.set(next_saved);
+                if let Some(next_pres) = next_pres_opt {
+                    last_local.set(Some(std::time::Instant::now()));
+                    (sync_ui)(next_pres, None);
+                    if let Some(ref h) = *tray_h.borrow() {
+                        h.update(move |t| {
+                            t.presence = next_pres;
+                        });
+                    }
+                    let st = br_dnd.load_or_init_data();
+                    if !st.passive_mode {
+                        eb_dnd.set_user_presence(next_pres, st.status_text.clone());
+                    }
+                    tracing::info!(
+                        "System Do Not Disturb {} -> presence {:?}",
+                        if dnd_active { "ON" } else { "OFF" },
+                        next_pres
+                    );
+                }
+            })
+        };
+        if let Some(ref settings) = *dnd_settings.borrow() {
+            let apply_on_change = apply_system_dnd.clone();
+            settings.connect_changed(Some("show-banners"), move |s, _| {
+                let dnd_active = !s.boolean("show-banners");
+                apply_on_change(dnd_active);
+            });
+        }
+        {
+            let sync_enabled_t = sync_system_dnd_enabled.clone();
+            let dnd_set_t = dnd_settings.clone();
+            let apply_t = apply_system_dnd.clone();
+            let pre_dnd_t = pre_system_dnd_presence.clone();
+            let cur_pres_t = current_presence.clone();
+            let ready_t = is_backend_ready.clone();
+            let last_local_t = last_local_presence_change.clone();
+            let sync_ui_t = sidebar_comps.sync_own_presence.clone();
+            let tray_t = tray_handle.clone();
+            let br_t = bridge.clone();
+            let eb_t = engine_bridge.clone();
+            *sync_dnd_toggle_holder.borrow_mut() = Some(Rc::new(move |enabled: bool| {
+                sync_enabled_t.set(enabled);
+                if enabled {
+                    let dnd_active = dnd_set_t
+                        .borrow()
+                        .as_ref()
+                        .map(|s| !s.boolean("show-banners"))
+                        .unwrap_or(false);
+                    if dnd_active {
+                        apply_t(true);
+                    }
+                } else if let Some(prev) = pre_dnd_t.take() {
+                    if !is_demo && *ready_t.borrow() && *cur_pres_t.borrow() == PresenceState::Busy
+                    {
+                        last_local_t.set(Some(std::time::Instant::now()));
+                        (sync_ui_t)(prev, None);
+                        if let Some(ref h) = *tray_t.borrow() {
+                            h.update(move |t| {
+                                t.presence = prev;
+                            });
+                        }
+                        let st = br_t.load_or_init_data();
+                        if !st.passive_mode {
+                            eb_t.set_user_presence(prev, st.status_text.clone());
+                        }
+                    }
+                }
+            }));
+        }
 
         let is_backend_ready_eng = is_backend_ready.clone();
         let win_eng = window.clone();
@@ -3237,14 +3570,67 @@ impl MainWindow {
             })
         };
 
+        let last_journal_sync = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+        let last_contacts_sync = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
+
+        let do_sync_call_forwarding: Rc<dyn Fn()> = {
+            let eb = eb_sync.clone();
+            let br = bridge_sync.clone();
+            let sync_fwd = sidebar_comps.sync_call_forwarding.clone();
+            let last_fwd = last_local_fwd_change.clone();
+            let fwd_in_flight = Rc::new(Cell::new(false));
+            Rc::new(move || {
+                if is_demo || fwd_in_flight.get() {
+                    return;
+                }
+                fwd_in_flight.set(true);
+                let in_flight_done = fwd_in_flight.clone();
+                let eb = eb.clone();
+                let br = br.clone();
+                let sync_fwd = sync_fwd.clone();
+                let last_fwd = last_fwd.clone();
+                glib::MainContext::default().spawn_local(async move {
+                    if let Ok(Some((enabled, target))) = eb.fetch_call_forwarding().await {
+                        let recent_local = last_fwd
+                            .get()
+                            .is_some_and(|t| t.elapsed() < Duration::from_secs(8));
+                        if !recent_local {
+                            let target_arg = if !target.is_empty() || enabled {
+                                Some(target.as_str())
+                            } else {
+                                None
+                            };
+                            (sync_fwd)(enabled, target_arg);
+                            let mut st = br.load_or_init_data();
+                            let mut dirty = false;
+                            if st.forward_enabled != enabled {
+                                st.forward_enabled = enabled;
+                                dirty = true;
+                            }
+                            if !target.is_empty() && st.forward_number != target {
+                                st.forward_number = target;
+                                dirty = true;
+                            }
+                            if dirty {
+                                br.save_data(&st);
+                            }
+                        }
+                    }
+                    in_flight_done.set(false);
+                });
+            })
+        };
+
         let do_sync_journal = {
             let eb = eb_sync.clone();
             let j_list = j_list_sync.clone();
             let bridge = bridge_sync.clone();
             let j_rel = j_rel_sync.clone();
             let b_holder = b_holder_sync.clone();
+            let last_j = last_journal_sync.clone();
 
             Rc::new(move || {
+                last_j.set(std::time::Instant::now());
                 let eb = eb.clone();
                 let j_list = j_list.clone();
                 let bridge = bridge.clone();
@@ -3305,13 +3691,26 @@ impl MainWindow {
             let p_ext = current_pickup_ext.clone();
             let p_cname = current_pickup_name.clone();
             let in_flight = Rc::new(std::cell::Cell::new(false));
+            let last_c = last_contacts_sync.clone();
             let avatar_dl_attempted: Rc<RefCell<std::collections::HashSet<String>>> =
                 Rc::new(RefCell::new(std::collections::HashSet::new()));
+            let sync_own_pres_sc = sidebar_comps.sync_own_presence.clone();
+            let sync_fwd_sc = sidebar_comps.sync_call_forwarding.clone();
+            let do_sync_fwd_sc = do_sync_call_forwarding.clone();
+            let cur_pres_sc = current_presence.clone();
+            let tray_h_sc = tray_handle.clone();
+            let reg_acc_sc = registered_account.clone();
+            let act_sc = active_call.clone();
+            let held_sc = held_call.clone();
+            let pre_dnd_sc = pre_system_dnd_presence.clone();
+            let last_pres_sc = last_local_presence_change.clone();
+            let last_fwd_sc = last_local_fwd_change.clone();
 
             Rc::new(move || {
                 if in_flight.get() {
                     return;
                 }
+                last_c.set(std::time::Instant::now());
                 in_flight.set(true);
                 let in_flight_done = in_flight.clone();
                 let av_attempted = avatar_dl_attempted.clone();
@@ -3333,6 +3732,17 @@ impl MainWindow {
                 let p_details = p_details.clone();
                 let p_ext = p_ext.clone();
                 let p_cname = p_cname.clone();
+                let sync_own_pres_sc = sync_own_pres_sc.clone();
+                let sync_fwd_sc = sync_fwd_sc.clone();
+                let do_sync_fwd_sc = do_sync_fwd_sc.clone();
+                let cur_pres_sc = cur_pres_sc.clone();
+                let tray_h_sc = tray_h_sc.clone();
+                let reg_acc_sc = reg_acc_sc.clone();
+                let act_sc = act_sc.clone();
+                let held_sc = held_sc.clone();
+                let pre_dnd_sc = pre_dnd_sc.clone();
+                let last_pres_sc = last_pres_sc.clone();
+                let last_fwd_sc = last_fwd_sc.clone();
 
                 glib::MainContext::default().spawn_local(async move {
                     if let Ok(phonebook) = eb.fetch_phonebook().await {
@@ -3392,10 +3802,16 @@ impl MainWindow {
                                             existing.avatar_file_id = nc.avatar_file_id;
                                             structure_changed = true;
                                         }
-                                        if existing.presence != nc.presence {
+                                        if existing.presence != nc.presence
+                                            || existing.status_text != nc.status_text
+                                            || existing.forwarding_enabled != nc.forwarding_enabled
+                                        {
                                             existing.presence = nc.presence;
+                                            existing.status_text = nc.status_text;
+                                            existing.forwarding_enabled = nc.forwarding_enabled;
                                             presence_changed = true;
                                         }
+                                        existing.swyx_state_code = nc.swyx_state_code;
                                     } else {
                                         current.push(nc);
                                         structure_changed = true;
@@ -3477,6 +3893,83 @@ impl MainWindow {
                                     };
                                     if let Some(handle) = wins.get(ext_key) {
                                         (handle.update_presence)(c.presence);
+                                    }
+                                }
+                            }
+
+                            // Bidirectional sync of own presence, status note & call forwarding from Swyx server
+                            if !is_demo {
+                                let mut st = bridge.load_or_init_data();
+                                let own_ext = {
+                                    let r = reg_acc_sc.borrow();
+                                    if !r.trim().is_empty() {
+                                        r.trim().to_string()
+                                    } else {
+                                        st.extension.trim().to_string()
+                                    }
+                                };
+                                let own_id = if st.user_id > 0 {
+                                    Some(format!("swyx-{}", st.user_id))
+                                } else {
+                                    None
+                                };
+                                if let Some(own) = current.iter().find(|c| {
+                                    c.id.starts_with("swyx-")
+                                        && (own_id.as_deref() == Some(c.id.as_str())
+                                            || (!own_ext.is_empty() && c.extension == own_ext))
+                                }) {
+                                    let recent_pres_local = last_pres_sc
+                                        .get()
+                                        .is_some_and(|t| t.elapsed() < Duration::from_secs(8));
+                                    let in_call =
+                                        act_sc.borrow().is_some() || held_sc.borrow().is_some();
+                                    if !recent_pres_local
+                                        && !in_call
+                                        && pre_dnd_sc.get().is_none()
+                                    {
+                                        let cur_pres = *cur_pres_sc.borrow();
+                                        let server_pres = own
+                                            .swyx_state_code
+                                            .and_then(crate::models::PresenceState::swyx_state_code_to_manual_presence);
+                                        let target_pres = server_pres.unwrap_or(cur_pres);
+                                        let server_note =
+                                            own.status_text.as_deref().unwrap_or("").trim();
+                                        let pres_differs = target_pres != cur_pres;
+                                        let note_differs = server_note != st.status_text.trim();
+                                        if pres_differs || note_differs {
+                                            (sync_own_pres_sc)(target_pres, Some(server_note));
+                                            if pres_differs {
+                                                if let Some(ref h) = *tray_h_sc.borrow() {
+                                                    h.update(move |t| {
+                                                        t.presence = target_pres;
+                                                    });
+                                                }
+                                                let eb_dnd_sync = eb.clone();
+                                                let dnd_flag = target_pres == PresenceState::Busy;
+                                                glib::MainContext::default().spawn_local(async move {
+                                                    eb_dnd_sync.set_dnd(dnd_flag).await;
+                                                });
+                                            }
+                                            if note_differs {
+                                                st.status_text = server_note.to_string();
+                                                bridge.save_data(&st);
+                                            }
+                                        }
+                                    }
+
+                                    let recent_fwd_local = last_fwd_sc
+                                        .get()
+                                        .is_some_and(|t| t.elapsed() < Duration::from_secs(8));
+                                    if !recent_fwd_local
+                                        && own.forwarding_enabled != st.forward_enabled
+                                    {
+                                        let enabled = own.forwarding_enabled;
+                                        st.forward_enabled = enabled;
+                                        bridge.save_data(&st);
+                                        (sync_fwd_sc)(enabled, None);
+                                        if enabled {
+                                            do_sync_fwd_sc();
+                                        }
                                     }
                                 }
                             }
@@ -3587,13 +4080,35 @@ impl MainWindow {
         };
 
         if !is_demo {
-            // Realtime automatic background sync: poll journal & presence every 2 seconds
-            // so short ringing phases on colleague extensions are reliably signaled
+            // Adaptive background sync: SIP BLF handles sub-second Busy/Ringing LED updates on
+            // speed dials, so REST polling adapts to window visibility (10s/20s/45s for contacts,
+            // 45s/90s for journal; call-end & focus still sync immediately).
             let sync_j_tick = do_sync_journal.clone();
             let sync_c_tick = do_sync_contacts.clone();
-            glib::timeout_add_local(Duration::from_secs(2), move || {
-                sync_j_tick();
-                sync_c_tick();
+            let last_j_tick = last_journal_sync.clone();
+            let last_c_tick = last_contacts_sync.clone();
+            let win_poll = window.clone();
+            glib::timeout_add_local(Duration::from_secs(5), move || {
+                let visible = win_poll.is_visible();
+                let active = win_poll.is_active();
+                let contacts_interval = if visible && active {
+                    Duration::from_secs(10)
+                } else if visible {
+                    Duration::from_secs(20)
+                } else {
+                    Duration::from_secs(45)
+                };
+                let journal_interval = if visible {
+                    Duration::from_secs(45)
+                } else {
+                    Duration::from_secs(90)
+                };
+                if last_c_tick.get().elapsed() >= contacts_interval {
+                    sync_c_tick();
+                }
+                if last_j_tick.get().elapsed() >= journal_interval {
+                    sync_j_tick();
+                }
                 glib::ControlFlow::Continue
             });
 
@@ -3612,11 +4127,15 @@ impl MainWindow {
         let conn_spinner_eng = conn_spinner.clone();
         let u_id_eng = sidebar_comps.update_user_identity.clone();
         let u_avatar_eng = sidebar_comps.user_avatar.clone();
-        let u_dot_eng = sidebar_comps.user_dot.clone();
         let cfg_user_name = store.user_name.clone();
         let do_sync_j_loop = do_sync_journal.clone();
         let do_sync_c_loop = do_sync_contacts.clone();
         let do_sync_vm_loop = do_sync_voicemails.clone();
+        let do_sync_fwd_eng = do_sync_call_forwarding.clone();
+        let apply_dnd_eng = apply_system_dnd.clone();
+        let dnd_settings_eng = dnd_settings.clone();
+        let sync_dnd_enabled_eng = sync_system_dnd_enabled.clone();
+        let sync_own_pres_eng = sidebar_comps.sync_own_presence.clone();
         let eb_own_eng = engine_bridge.clone();
         let p_rev_eng = pickup_revealer.clone();
         let vb_badge_eng = sidebar_comps.voicemail_badge.clone();
@@ -3626,7 +4145,7 @@ impl MainWindow {
         let launch_chat_eng = launch_chat.clone();
         let contacts_eng = contacts_list.clone();
         let speed_dials_eng = speed_dials.clone();
-        let registered_account_eng: Rc<RefCell<String>> = Rc::new(RefCell::new(store.extension.clone()));
+        let registered_account_eng = registered_account.clone();
         let tray_h_eng = tray_handle.clone();
         let cur_pres_eng = current_presence.clone();
         let i_ext_eng = incall_comps.caller_ext_label.clone();
@@ -3641,6 +4160,8 @@ impl MainWindow {
         let p_details_eng = pickup_details.clone();
         let p_ext_eng = current_pickup_ext.clone();
         let p_cname_eng = current_pickup_name.clone();
+        let incoming_is_colleague_or_group: Rc<RefCell<Option<(String, bool)>>> =
+            Rc::new(RefCell::new(None));
 
         glib::spawn_future_local(async move {
             while let Ok(event) = engine_rx.recv().await {
@@ -3664,10 +4185,13 @@ impl MainWindow {
                             // Banner & Spinner aktualisieren
                             conn_spinner_eng.stop();
                             conn_spinner_eng.set_visible(false);
+                            conn_banner_eng.set_button_label(None);
                             conn_banner_eng.remove_css_class("conn-banner-connecting");
                             conn_banner_eng.remove_css_class("conn-banner-warning");
                             conn_banner_eng.add_css_class("conn-banner-success");
                             conn_banner_eng.set_title(&crate::i18n::trf("Connected ({account})", &[("account", &account)]));
+                            conn_banner_eng.set_visible(true);
+                            conn_banner_eng.set_revealed(true);
 
                             let cb_hide = conn_banner_eng.clone();
                             glib::timeout_add_local_once(Duration::from_millis(2000), move || {
@@ -3683,44 +4207,66 @@ impl MainWindow {
 
                             // Benutzerprofil in Sidebar aktualisieren (Name im Header, Durchwahl im Hover-Tooltip)
                             (u_id_eng)(None, Some(&account));
-                            u_dot_eng.remove_css_class("presence-busy");
-                            u_dot_eng.remove_css_class("presence-away");
-                            u_dot_eng.remove_css_class("presence-offline");
-                            u_dot_eng.add_css_class("presence-available");
+                            let cur_p = *cur_pres_eng.borrow();
+                            (sync_own_pres_eng)(cur_p, None);
 
                             if let Some(ref h) = *tray_h_eng.borrow() {
-                                h.update(|t| {
-                                    t.presence = PresenceState::Available;
+                                h.update(move |t| {
+                                    t.presence = cur_p;
                                 });
+                            }
+                            if sync_dnd_enabled_eng.get() {
+                                let dnd_active = dnd_settings_eng
+                                    .borrow()
+                                    .as_ref()
+                                    .map(|s| !s.boolean("show-banners"))
+                                    .unwrap_or(false);
+                                if dnd_active {
+                                    apply_dnd_eng(true);
+                                }
                             }
                             crate::portals::set_background_status(
                                 eb_own_eng.runtime(),
                                 &crate::i18n::tr("Ready for incoming calls"),
                             );
 
-                            // Native CDS Contacts, Journal & Voicemail Initial-Synchronisation
+                            // Native CDS Contacts, Journal, Call Forwarding & Voicemail Initial-Synchronisation
                             do_sync_j_loop();
                             do_sync_c_loop();
+                            if resolved_caps.call_forwarding {
+                                do_sync_fwd_eng();
+                            }
                             if resolved_caps.voicemail_list {
                                 do_sync_vm_loop();
                             }
 
-                            // Subscribe standard SIP RFC 4235 BLF for speed dials on non-Swyx providers
-                            if !resolved_caps.pbx_presence {
-                                let blf_targets: Vec<String> = {
-                                    let mut sds = speed_dials_eng.borrow_mut();
+                            // Subscribe standard SIP RFC 4235 BLF for speed dials (all targets on
+                            // Asterisk/Generic SIP; pinned internal extensions on Swyx for fast
+                            // Busy/Ringing LED updates complementing REST presence).
+                            let blf_targets: Vec<String> = {
+                                let own_ext = account.trim().to_string();
+                                let mut sds = speed_dials_eng.borrow_mut();
+                                if !resolved_caps.pbx_presence {
                                     for sd in sds.iter_mut() {
                                         sd.state = 0;
                                     }
-                                    sds.iter()
-                                        .map(|sd| sd.number.clone())
-                                        .filter(|n| !n.trim().is_empty())
-                                        .collect()
-                                };
-                                (hk_pres_eng)();
-                                if !blf_targets.is_empty() {
-                                    eb_own_eng.sync_blf_subscriptions(blf_targets);
                                 }
+                                sds.iter()
+                                    .map(|sd| sd.number.trim().to_string())
+                                    .filter(|n| {
+                                        !n.is_empty()
+                                            && (!resolved_caps.pbx_presence
+                                                || (n != &own_ext
+                                                    && crate::models::is_internal_extension(n)))
+                                    })
+                                    .take(if resolved_caps.pbx_presence { 16 } else { 32 })
+                                    .collect()
+                            };
+                            if !resolved_caps.pbx_presence {
+                                (hk_pres_eng)();
+                            }
+                            if !blf_targets.is_empty() {
+                                eb_own_eng.sync_blf_subscriptions(blf_targets);
                             }
 
                             // Fetch own profile picture from server (only for providers supporting server avatars)
@@ -3756,6 +4302,7 @@ impl MainWindow {
                                 || message.contains("Verbinde")
                                 || message.ends_with('…');
                             if is_connecting {
+                                conn_banner_eng.set_button_label(None);
                                 conn_banner_eng.set_title(&message);
                             } else if !message.is_empty() {
                                 *is_backend_ready_eng.borrow_mut() = false;
@@ -3771,6 +4318,7 @@ impl MainWindow {
                                     .trim_start_matches("Warnung: ")
                                     .trim_start_matches("⚠️ ");
                                 conn_banner_eng.set_title(clean_msg);
+                                conn_banner_eng.set_button_label(Some(&crate::i18n::tr("Preferences")));
                                 conn_banner_eng.set_revealed(true);
                                 conn_spinner_eng.stop();
                                 conn_spinner_eng.set_visible(false);
@@ -3883,6 +4431,9 @@ impl MainWindow {
 
                         let is_group_call = matched_colleague.is_none()
                             && (has_group_keyword || is_other_target);
+
+                        *incoming_is_colleague_or_group.borrow_mut() =
+                            Some((call_id.clone(), matched_colleague.is_some() || is_group_call));
 
                         let num_suffix = if !caller_number.is_empty() && caller_number != display_name {
                             format!(" • {}", caller_number)
@@ -4057,6 +4608,14 @@ impl MainWindow {
                         }
                         p_rev_eng.set_reveal_child(false);
                         println!("[EngineBridge] CallEnded {}: {}", call_id, reason);
+                        let is_colleague_or_group = {
+                            let mut slot = incoming_is_colleague_or_group.borrow_mut();
+                            if slot.as_ref().is_some_and(|(cid, _)| cid == &call_id) {
+                                slot.take().map(|(_, flag)| flag).unwrap_or(false)
+                            } else {
+                                false
+                            }
+                        };
                         let matching = {
                             let cur = act_eng.borrow();
                             cur.as_ref().map(|c| c.id == call_id).unwrap_or(false)
@@ -4100,16 +4659,24 @@ impl MainWindow {
                             let is_ringing_call = *in_cid_eng.borrow() == call_id;
                             let missed_name = in_name_eng.borrow().clone();
                             if is_ringing_call && !missed_name.is_empty() {
-                                let text = if reason == "Answered elsewhere" {
-                                    crate::i18n::trf("Call from {caller} was answered elsewhere", &[("caller", &missed_name)])
-                                } else {
-                                    crate::i18n::trf("Missed call from {caller}", &[("caller", &missed_name)])
-                                };
-                                let toast = adw::Toast::new(&text);
-                                toast.set_timeout(3);
-                                toast_eng.add_toast(toast);
                                 in_name_eng.borrow_mut().clear();
                                 in_cid_eng.borrow_mut().clear();
+                                if !is_colleague_or_group {
+                                    let text = if reason == "Answered elsewhere" {
+                                        crate::i18n::trf(
+                                            "Call from {caller} was answered elsewhere",
+                                            &[("caller", &missed_name)],
+                                        )
+                                    } else {
+                                        crate::i18n::trf(
+                                            "Missed call from {caller}",
+                                            &[("caller", &missed_name)],
+                                        )
+                                    };
+                                    let toast = adw::Toast::new(&text);
+                                    toast.set_timeout(3);
+                                    toast_eng.add_toast(toast);
+                                }
                             }
                         }
 
@@ -4185,7 +4752,11 @@ impl MainWindow {
                                     department: "Swyx Messenger".into(),
                                     presence: crate::models::PresenceState::Available,
                                     phone: parsed_ext.clone(),
+                                    extra_phones: Vec::new(),
+                                    status_text: None,
+                                    forwarding_enabled: false,
                                     avatar_file_id: None,
+                                    swyx_state_code: None,
                                 }
                             });
 
@@ -4219,6 +4790,55 @@ impl MainWindow {
                             "Away" => PresenceState::Away,
                             _ => PresenceState::LoggedOut,
                         };
+                        if eb_own_eng.capabilities().pbx_presence {
+                            let ext_trimmed = extension.trim();
+                            let mut changed = false;
+                            let mut contact_pres: Option<PresenceState> = None;
+                            {
+                                let mut contacts = contacts_eng.borrow_mut();
+                                for c in contacts.iter_mut() {
+                                    if c.extension.trim() == ext_trimmed
+                                        || c.phone.trim() == ext_trimmed
+                                    {
+                                        let merged = merge_swyx_blf_presence(c.presence, new_pres);
+                                        if merged != c.presence {
+                                            c.presence = merged;
+                                            changed = true;
+                                        }
+                                        if contact_pres.is_none() {
+                                            contact_pres = Some(c.presence);
+                                        }
+                                    }
+                                }
+                            }
+                            {
+                                let mut sds = speed_dials_eng.borrow_mut();
+                                for sd in sds.iter_mut() {
+                                    if sd.number.trim() == ext_trimmed {
+                                        let cur_pres = if sd.state >= 2 {
+                                            PresenceState::from_swyx_clmgr_state(sd.state)
+                                        } else {
+                                            contact_pres.unwrap_or(PresenceState::LoggedOut)
+                                        };
+                                        let merged = merge_swyx_blf_presence(cur_pres, new_pres);
+                                        let next_state = match merged {
+                                            PresenceState::LoggedOut => 0,
+                                            other => other.to_swyx_clmgr_state(),
+                                        };
+                                        if sd.state != next_state {
+                                            sd.state = next_state;
+                                            changed = true;
+                                        }
+                                    }
+                                }
+                            }
+                            if changed {
+                                (hk_pres_eng)();
+                                (c_pres_eng)();
+                                (j_pres_eng)();
+                            }
+                            continue;
+                        }
                         let new_sd_state = match new_pres {
                             PresenceState::LoggedOut => 0,
                             other => other.to_swyx_clmgr_state(),
@@ -4358,6 +4978,20 @@ impl MainWindow {
         if !is_demo && store.sync_gnome_contacts {
             do_sync_gnome_contacts(true);
         }
+
+        let resync_focus = pending_contact_resync.clone();
+        let do_sync_focus = do_sync_gnome_contacts.clone();
+        let bridge_focus = bridge.clone();
+        window.connect_is_active_notify(move |win| {
+            if win.is_active() && resync_focus.replace(false) {
+                if !is_demo && bridge_focus.load_or_init_data().sync_gnome_contacts {
+                    let sync_fn = do_sync_focus.clone();
+                    glib::timeout_add_local_once(Duration::from_millis(600), move || {
+                        sync_fn(true);
+                    });
+                }
+            }
+        });
 
         let show_demo_journal: Rc<dyn Fn()> = {
             let sel = on_select.clone();

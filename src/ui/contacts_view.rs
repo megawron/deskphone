@@ -15,11 +15,66 @@ pub struct ContactsViewComponents {
     pub search_bar: gtk::SearchBar,
 }
 
+fn format_contact_tooltip_markup(
+    c: &Contact,
+    show_presence: bool,
+    is_fav: bool,
+    dial_target: &str,
+) -> String {
+    let fav_text = if is_fav {
+        format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
+    } else {
+        String::new()
+    };
+    let mut extra_lines = String::new();
+    for ep in &c.extra_phones {
+        extra_lines.push_str(&format!(
+            "\n{}: {}",
+            gtk::glib::markup_escape_text(&ep.label),
+            gtk::glib::markup_escape_text(&ep.number),
+        ));
+    }
+    if show_presence {
+        let status_details = crate::ui::format_presence_tooltip_details(
+            c.presence,
+            c.status_text.as_deref(),
+            c.forwarding_enabled,
+        );
+        format!(
+            "<b>{}</b> • {}{}\n\
+             {}: {} • {}: {}{}\n\
+             {}\n\
+             <span size=\"small\" alpha=\"75%\">{}</span>",
+            gtk::glib::markup_escape_text(&c.name),
+            gtk::glib::markup_escape_text(&c.department),
+            fav_text,
+            crate::i18n::tr("Extension"),
+            gtk::glib::markup_escape_text(&c.extension),
+            crate::i18n::tr("Direct"),
+            gtk::glib::markup_escape_text(&c.phone),
+            extra_lines,
+            status_details,
+            crate::i18n::tr("Drag line here or use actions menu to transfer call"),
+        )
+    } else {
+        format!(
+            "<b>{}</b> • {}{}\n{}: {}{}",
+            gtk::glib::markup_escape_text(&c.name),
+            gtk::glib::markup_escape_text(&c.department),
+            fav_text,
+            crate::i18n::tr("Number"),
+            gtk::glib::markup_escape_text(dial_target),
+            extra_lines,
+        )
+    }
+}
+
 pub fn create_contacts_view<FCall, FTransfer, FSelectNum, FChat, FFavToggle>(
     contacts: Rc<RefCell<Vec<Contact>>>,
     speed_dials: Rc<RefCell<Vec<crate::models::SpeedDialEntry>>>,
     provider_caps: Rc<Cell<ProviderCapabilities>>,
-    toast_overlay: adw::ToastOverlay,
+    toast_overlay: crate::ui::Toaster,
+    can_transfer: Rc<dyn Fn() -> bool>,
     on_trigger_call: FCall,
     on_transfer_call: FTransfer,
     on_select_number: FSelectNum,
@@ -79,6 +134,7 @@ where
     let caps_pop = provider_caps.clone();
     let toast_pop = toast_overlay.clone();
     let on_fav_toggle_pop = on_fav_toggle.clone();
+    let can_transfer_pop = can_transfer.clone();
     let on_call_pop = on_trigger_call.clone();
     let on_transfer_pop = on_transfer_call.clone();
     let on_sel_num_pop = on_select_number.clone();
@@ -125,62 +181,33 @@ where
             row.set_title_lines(1);
             row.set_subtitle_lines(1);
 
-            let ext_click = dial_target.clone();
-            let on_sel = on_sel_num_pop.clone();
-            row.connect_activated(move |_| {
-                on_sel(ext_click.clone());
-            });
-
             if is_fav {
                 row.set_title(&format!("{} <span foreground=\"{}\">★</span>", gtk::glib::markup_escape_text(&c.name), star_color));
             } else {
-                row.set_title(&c.name);
+                row.set_title(&gtk::glib::markup_escape_text(&c.name));
             }
-            if !c.extension.is_empty() {
-                row.set_subtitle(&crate::i18n::trf("Extension {ext}", &[("ext", &c.extension)]));
-            } else if !c.department.is_empty() {
-                row.set_subtitle(&format!("{} • {}", c.phone, c.department));
-            } else {
-                row.set_subtitle(&c.phone);
-            }
-
-            let show_presence = caps.pbx_presence && c.has_pbx_presence();
-            let fav_text = if is_fav {
-                format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
+            let dial_numbers = c.all_dial_numbers();
+            let extra_count = dial_numbers.len().saturating_sub(1);
+            let extra_suffix = if extra_count > 0 {
+                format!(" (+{})", extra_count)
             } else {
                 String::new()
             };
-            let tooltip_markup = if show_presence {
-                let ext_lbl = crate::i18n::tr("Extension");
-                let direct_lbl = crate::i18n::tr("Direct");
-                let status_lbl = crate::i18n::tr("Status");
-                let hint_lbl = crate::i18n::tr("Drag line here or use actions menu to transfer call");
+            let subtitle = if !c.extension.is_empty() {
                 format!(
-                    "<b>{}</b> • {}{}\n\
-                     {}: {} • {}: {}\n\
-                     {}: <b>{}</b>\n\
-                     <span size=\"small\" alpha=\"75%\">{}</span>",
-                    gtk::glib::markup_escape_text(&c.name),
-                    gtk::glib::markup_escape_text(&c.department),
-                    fav_text,
-                    ext_lbl,
-                    gtk::glib::markup_escape_text(&c.extension),
-                    direct_lbl,
-                    gtk::glib::markup_escape_text(&c.phone),
-                    status_lbl,
-                    gtk::glib::markup_escape_text(&c.presence.label()),
-                    hint_lbl
+                    "{}{}",
+                    crate::i18n::trf("Extension {ext}", &[("ext", &c.extension)]),
+                    extra_suffix
                 )
+            } else if !c.department.is_empty() {
+                format!("{}{} • {}", c.phone, extra_suffix, c.department)
             } else {
-                format!(
-                    "<b>{}</b> • {}{}\n{}: {}",
-                    gtk::glib::markup_escape_text(&c.name),
-                    gtk::glib::markup_escape_text(&c.department),
-                    fav_text,
-                    crate::i18n::tr("Number"),
-                    gtk::glib::markup_escape_text(&dial_target),
-                )
+                format!("{}{}", c.phone, extra_suffix)
             };
+            row.set_subtitle(&gtk::glib::markup_escape_text(&subtitle));
+
+            let show_presence = caps.pbx_presence && c.has_pbx_presence();
+            let tooltip_markup = format_contact_tooltip_markup(c, show_presence, is_fav, &dial_target);
             row.set_tooltip_markup(Some(&tooltip_markup));
 
             // Drag & drop target: drop a call line directly onto this contact to transfer
@@ -217,41 +244,91 @@ where
                 suffix_box.append(&chat_btn);
             }
 
-            // Call button
+            // Call button (direct call for 1 number, compact chooser popover for multiple numbers)
             let call_btn = gtk::Button::from_icon_name("call-start-symbolic");
             call_btn.add_css_class("flat");
             call_btn.add_css_class("circular");
             call_btn.add_css_class("contact-call-btn");
-            call_btn.set_tooltip_text(Some(&crate::i18n::trf("Call {name} ({number})", &[("name", &c.name), ("number", &dial_target)])));
             call_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Call {name}", &[("name", &c.name)]))]);
 
-            let name = c.name.clone();
-            let ext = dial_target.clone();
-            let trigger = on_call_pop.clone();
-            call_btn.connect_clicked(move |_| {
-                trigger(name.clone(), ext.clone());
-            });
+            if dial_numbers.len() > 1 {
+                call_btn.set_tooltip_text(Some(&crate::i18n::trf(
+                    "Choose number for {name}",
+                    &[("name", &c.name)],
+                )));
+                let call_popover = gtk::Popover::new();
+                call_popover.set_has_arrow(true);
+                call_popover.set_position(gtk::PositionType::Bottom);
+                call_popover.add_css_class("menu");
+                call_popover.set_parent(&call_btn);
+                let call_pop_unparent = call_popover.clone();
+                call_btn.connect_destroy(move |_| {
+                    call_pop_unparent.unparent();
+                });
+
+                let num_list_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
+                num_list_box.set_margin_top(4);
+                num_list_box.set_margin_bottom(4);
+                num_list_box.set_margin_start(4);
+                num_list_box.set_margin_end(4);
+
+                for dp in &dial_numbers {
+                    let item_btn = gtk::Button::new();
+                    item_btn.add_css_class("flat");
+                    item_btn.add_css_class("popover-menu-item");
+                    let hbox = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                    let ic = gtk::Image::from_icon_name("call-start-symbolic");
+                    ic.set_pixel_size(14);
+                    ic.set_valign(gtk::Align::Center);
+                    let num_lbl = gtk::Label::new(Some(&dp.number));
+                    num_lbl.set_halign(gtk::Align::Start);
+                    num_lbl.set_hexpand(true);
+                    let kind_lbl = gtk::Label::new(Some(&dp.label));
+                    kind_lbl.add_css_class("dim-label");
+                    kind_lbl.add_css_class("caption");
+                    kind_lbl.set_halign(gtk::Align::End);
+                    kind_lbl.set_margin_start(12);
+                    hbox.append(&ic);
+                    hbox.append(&num_lbl);
+                    hbox.append(&kind_lbl);
+                    item_btn.set_child(Some(&hbox));
+
+                    let pop_item = call_popover.clone();
+                    let trigger_item = on_call_pop.clone();
+                    let name_item = c.name.clone();
+                    let number_item = dp.number.clone();
+                    item_btn.connect_clicked(move |_| {
+                        pop_item.popdown();
+                        trigger_item(name_item.clone(), number_item.clone());
+                    });
+                    num_list_box.append(&item_btn);
+                }
+
+                call_popover.set_child(Some(&num_list_box));
+                let pop_open = call_popover.clone();
+                call_btn.connect_clicked(move |_| {
+                    pop_open.popup();
+                });
+            } else {
+                call_btn.set_tooltip_text(Some(&crate::i18n::trf("Call {name} ({number})", &[("name", &c.name), ("number", &dial_target)])));
+                let name = c.name.clone();
+                let ext = dial_target.clone();
+                let trigger = on_call_pop.clone();
+                call_btn.connect_clicked(move |_| {
+                    trigger(name.clone(), ext.clone());
+                });
+            }
             suffix_box.append(&call_btn);
 
-            // Keyboard- and touch-accessible actions menu (also triggered via right-click or Menu/Shift+F10)
+            // Context actions menu (right-click at cursor, touch long-press, or Menu/Shift+F10)
             let popover = gtk::Popover::new();
             popover.set_has_arrow(true);
             popover.set_position(gtk::PositionType::Bottom);
-
-            let more_btn = gtk::MenuButton::builder()
-                .icon_name("view-more-symbolic")
-                .popover(&popover)
-                .tooltip_text(&crate::i18n::tr("More actions"))
-                .valign(gtk::Align::Center)
-                .build();
-            more_btn.add_css_class("flat");
-            more_btn.add_css_class("circular");
-            more_btn.add_css_class("row-more-btn");
-            more_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
-                "More actions for {name}",
-                &[("name", &c.name)],
-            ))]);
-            suffix_box.append(&more_btn);
+            popover.set_parent(&row);
+            let pop_destroy = popover.clone();
+            row.connect_destroy(move |_| {
+                pop_destroy.unparent();
+            });
 
             row.add_suffix(&suffix_box);
 
@@ -261,23 +338,19 @@ where
             menu_box.set_margin_start(4);
             menu_box.set_margin_end(4);
 
-            // 0. Transfer / deflect call directly without a modal dialog
-            let transfer_menu_btn = gtk::Button::new();
+            // 0. Transfer / deflect call directly (icon-only; shown only while in a call or ringing)
+            let transfer_menu_btn = gtk::Button::from_icon_name("mail-forward-symbolic");
             transfer_menu_btn.add_css_class("flat");
+            transfer_menu_btn.add_css_class("circular");
             transfer_menu_btn.add_css_class("transfer-context-btn");
-            let trans_btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 5);
-            let trans_icon = gtk::Image::from_icon_name("mail-forward-symbolic");
-            trans_icon.set_pixel_size(14);
-            let trans_lbl = gtk::Label::new(Some(&crate::i18n::tr("Transfer Call")));
-            trans_lbl.add_css_class("caption");
-            trans_lbl.add_css_class("heading");
-            trans_btn_box.append(&trans_icon);
-            trans_btn_box.append(&trans_lbl);
-            transfer_menu_btn.set_child(Some(&trans_btn_box));
             transfer_menu_btn.set_tooltip_text(Some(&crate::i18n::trf(
                 "Transfer active or ringing call directly to {name} ({number})",
                 &[("name", &c.name), ("number", &dial_target)],
             )));
+            transfer_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                "Transfer Call to {name}",
+                &[("name", &c.name)],
+            ))]);
 
             let pop_trans = popover.clone();
             let on_trans_m = on_transfer_pop.clone();
@@ -377,22 +450,47 @@ where
 
             popover.set_child(Some(&menu_box));
 
-            let mb_click = more_btn.clone();
+            let show_popover: Rc<dyn Fn(Option<gtk::gdk::Rectangle>)> = {
+                let pop_vis = popover.clone();
+                let trans_vis = transfer_menu_btn.clone();
+                let can_trans_vis = can_transfer_pop.clone();
+                Rc::new(move |rect| {
+                    trans_vis.set_visible((can_trans_vis)());
+                    pop_vis.set_pointing_to(rect.as_ref());
+                    pop_vis.popup();
+                })
+            };
+
+            let show_act = show_popover.clone();
+            row.connect_activated(move |_| {
+                show_act(None);
+            });
+
+            let show_click = show_popover.clone();
             let right_click = gtk::GestureClick::new();
             right_click.set_button(3); // Secondary mouse button = right-click
-            right_click.connect_pressed(move |gesture, _, _, _| {
+            right_click.connect_pressed(move |gesture, _, x, y| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                mb_click.popup();
+                show_click(Some(gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
             });
             row.add_controller(right_click);
 
-            let mb_key = more_btn.clone();
+            let show_lp = show_popover.clone();
+            let long_press = gtk::GestureLongPress::new();
+            long_press.set_touch_only(true);
+            long_press.connect_pressed(move |gesture, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                show_lp(Some(gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            });
+            row.add_controller(long_press);
+
+            let show_key = show_popover.clone();
             let row_key_ctrl = gtk::EventControllerKey::new();
             row_key_ctrl.connect_key_pressed(move |_, keyval, _, state| {
                 let is_menu_key = keyval == gtk::gdk::Key::Menu
                     || (keyval == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
                 if is_menu_key {
-                    mb_key.popup();
+                    show_key(None);
                     gtk::glib::Propagation::Stop
                 } else {
                     gtk::glib::Propagation::Proceed
@@ -402,11 +500,16 @@ where
 
             lb_pop.append(&row);
 
+            let mut searchable_nums = dial_target.to_lowercase();
+            for ep in &c.extra_phones {
+                searchable_nums.push(' ');
+                searchable_nums.push_str(&ep.number.to_lowercase());
+            }
             row_items_pop.borrow_mut().push(ContactRowItem {
                 id: c.id.clone(),
                 extension: c.extension.clone(),
                 name_lower: c.name.to_lowercase(),
-                ext_lower: dial_target.to_lowercase(),
+                ext_lower: searchable_nums,
                 dept_lower: c.department.to_lowercase(),
                 dot,
                 row,
@@ -524,38 +627,12 @@ where
                 }) {
                     let show_dot = show_pbx && c.has_pbx_presence();
                     crate::ui::update_presence_dot(&item.dot, show_dot.then_some(c.presence));
-                    let fav_text = if item.is_fav {
-                        format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
+                    let dial_target = if !c.extension.is_empty() {
+                        c.extension.as_str()
                     } else {
-                        String::new()
+                        c.phone.as_str()
                     };
-                    let tooltip_markup = if show_dot {
-                        format!(
-                            "<b>{}</b> • {}{}\n\
-                             {}: {} • {}: {}\n\
-                             {}: <b>{}</b>\n\
-                             <span size=\"small\" alpha=\"75%\">{}</span>",
-                            gtk::glib::markup_escape_text(&c.name),
-                            gtk::glib::markup_escape_text(&c.department),
-                            fav_text,
-                            crate::i18n::tr("Extension"),
-                            gtk::glib::markup_escape_text(&c.extension),
-                            crate::i18n::tr("Direct"),
-                            gtk::glib::markup_escape_text(&c.phone),
-                            crate::i18n::tr("Status"),
-                            gtk::glib::markup_escape_text(&c.presence.label()),
-                            crate::i18n::tr("Drag line here or use actions menu to transfer call"),
-                        )
-                    } else {
-                        format!(
-                            "<b>{}</b> • {}{}\n{}: {}",
-                            gtk::glib::markup_escape_text(&c.name),
-                            gtk::glib::markup_escape_text(&c.department),
-                            fav_text,
-                            crate::i18n::tr("Number"),
-                            gtk::glib::markup_escape_text(&c.phone),
-                        )
-                    };
+                    let tooltip_markup = format_contact_tooltip_markup(c, show_dot, item.is_fav, dial_target);
                     item.row.set_tooltip_markup(Some(&tooltip_markup));
                 }
             }

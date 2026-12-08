@@ -1105,3 +1105,54 @@ msgstr ""
 
 msgid "Refined Libadwaita menu spacing and typography in the presence and call forwarding popover"
 msgstr ""
+
+msgid "Add to Contacts"
+msgstr ""
+
+msgid "Add {number} to Contacts"
+msgstr ""
+
+msgid "Transfer Call to {name}"
+msgstr ""
+
+msgid "Could not open default Contacts app"
+msgstr ""
+
+msgid "Call forwarding active"
+msgstr ""
+
+msgid "Status note…"
+msgstr ""
+
+msgid "Clear status note"
+msgstr ""
+
+msgid "Sync with system Do Not Disturb"
+msgstr ""
+
+msgid "Automatically set Do Not Disturb when GNOME notifications are paused"
+msgstr ""
+
+msgid "Favorite contacts to see them here"
+msgstr ""
+
+msgid "No account configured"
+msgstr ""
+
+msgid "Set Up"
+msgstr ""
+
+msgid "Work"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Phone"
+msgstr ""
+
+msgid "Choose number for {name}"
+msgstr ""
+
+msgid "Connecting…"
+msgstr ""

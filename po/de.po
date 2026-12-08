@@ -1109,3 +1109,54 @@ msgstr "Aufgeräumter Seitenleisten-Header mit Kurznamen und Durchwahl im Hover-
 
 msgid "Refined Libadwaita menu spacing and typography in the presence and call forwarding popover"
 msgstr "Verfeinertes Libadwaita-Menü-Padding und Typografie im Präsenz- und Rufumleitungs-Popover"
+
+msgid "Add to Contacts"
+msgstr "Zu Kontakten hinzufügen"
+
+msgid "Add {number} to Contacts"
+msgstr "{number} zu Kontakten hinzufügen"
+
+msgid "Transfer Call to {name}"
+msgstr "Anruf an {name} weiterleiten"
+
+msgid "Could not open default Contacts app"
+msgstr "Standard-Kontakte-App konnte nicht geöffnet werden"
+
+msgid "Call forwarding active"
+msgstr "Rufumleitung aktiv"
+
+msgid "Status note…"
+msgstr "Statusnachricht…"
+
+msgid "Clear status note"
+msgstr "Statusnachricht löschen"
+
+msgid "Sync with system Do Not Disturb"
+msgstr "Mit System-„Bitte nicht stören“ synchronisieren"
+
+msgid "Automatically set Do Not Disturb when GNOME notifications are paused"
+msgstr "Automatisch auf „Nicht stören“ stellen, wenn GNOME-Benachrichtigungen pausiert sind"
+
+msgid "Favorite contacts to see them here"
+msgstr "Kontakte favorisieren, um sie hier zu sehen"
+
+msgid "No account configured"
+msgstr "Kein Konto eingerichtet"
+
+msgid "Set Up"
+msgstr "Einrichten"
+
+msgid "Work"
+msgstr "Geschäftlich"
+
+msgid "Home"
+msgstr "Privat"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Choose number for {name}"
+msgstr "Nummer für {name} wählen"
+
+msgid "Connecting…"
+msgstr "Verbinde…"

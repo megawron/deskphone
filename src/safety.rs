@@ -185,7 +185,11 @@ mod tests {
                 extension: "101".to_string(),
                 department: "Vertrieb".to_string(),
                 presence: crate::models::PresenceState::Available,
+                extra_phones: Vec::new(),
+                status_text: None,
+                forwarding_enabled: false,
                 avatar_file_id: None,
+                swyx_state_code: None,
             }
         ]));
         let audio = std::rc::Rc::new(std::cell::RefCell::new(crate::models::AudioMode::Speaker));
@@ -196,11 +200,16 @@ mod tests {
 
         let speed_dials_rc = std::rc::Rc::new(std::cell::RefCell::new(speed_dials));
         let toast_overlay = adw::ToastOverlay::new();
+        let toaster = crate::ui::Toaster::new(
+            toast_overlay.clone(),
+            adw::ToastOverlay::new(),
+            adw::NavigationSplitView::new(),
+        );
 
         let sidebar = crate::ui::sidebar::create_sidebar(
             contacts.clone(),
             speed_dials_rc.clone(),
-            toast_overlay.clone(),
+            toaster,
             audio,
             presence,
             telephony,
@@ -208,14 +217,16 @@ mod tests {
             held_call,
             "Max Mustermann".to_string(),
             "100".to_string(),
+            String::new(),
             "0170 1234567".to_string(),
             false,
             true,
+            std::rc::Rc::new(|| false),
             |_, _| {},
             |_| {},
             |_| {},
             |_, _| {},
-            |_| {},
+            |_, _| {},
             |_, _, _| {},
             |_, _| {},
             |_| {},
@@ -304,12 +315,24 @@ mod tests {
             .expect("Hotkey button should be present in hotkey row")
             .downcast::<gtk::Button>()
             .unwrap();
-        let more_btn = hk_row
-            .last_child()
-            .expect("Accessible actions MenuButton should be present in hotkey row")
-            .downcast::<gtk::MenuButton>()
-            .unwrap();
-        assert!(more_btn.popover().is_some(), "Hotkey actions MenuButton must have a popover");
+        assert_eq!(
+            hk_row.last_child().as_ref(),
+            Some(hk_btn.upcast_ref::<gtk::Widget>()),
+            "Hotkey row should only contain hk_btn (no three-dot MenuButton gap)"
+        );
+        let has_context_popover = {
+            let mut found = false;
+            let mut child = hk_btn.first_child();
+            while let Some(w) = child {
+                if w.is::<gtk::Popover>() {
+                    found = true;
+                    break;
+                }
+                child = w.next_sibling();
+            }
+            found
+        };
+        assert!(has_context_popover, "Hotkey button must have context actions Popover parented to it");
 
         // Verify dial_box is pinned at the bottom of sidebar.container (after middle_box + separator)
         let last_child = sidebar.container.last_child().expect("dial_box should be pinned at bottom");
@@ -341,7 +364,11 @@ mod tests {
             department: "Swyx Intern".into(),
             presence: crate::models::PresenceState::Busy,
             phone: "105".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: Some("test-avatar-105".into()),
+            swyx_state_code: None,
         });
         (sidebar.refresh_hotkeys_presence)();
         assert!(hk_row.has_css_class("hotkey-chip-busy"));
@@ -386,7 +413,11 @@ mod tests {
             department: "Swyx Intern".into(),
             presence: crate::models::PresenceState::Available,
             phone: "999".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: Some("unit-test-avatar-999".into()),
+            swyx_state_code: None,
         };
         let tex = crate::ui::store_contact_photo_bytes(&sample_contact, "unit-test-avatar-999", &jpeg_bytes);
         assert!(tex.is_some(), "Expected decoded GdkTexture from JPEG bytes");
@@ -576,7 +607,11 @@ mod tests {
                 department: "Vertrieb".to_string(),
                 presence: PresenceState::Available,
                 phone: "+49 89 123456-101".to_string(),
+                extra_phones: Vec::new(),
+                status_text: None,
+                forwarding_enabled: false,
                 avatar_file_id: None,
+                swyx_state_code: None,
             },
             Contact {
                 id: "swyx-102".to_string(),
@@ -585,7 +620,11 @@ mod tests {
                 department: "Marketing".to_string(),
                 presence: PresenceState::LoggedOut,
                 phone: "+49 89 123456-102".to_string(),
+                extra_phones: Vec::new(),
+                status_text: None,
+                forwarding_enabled: false,
                 avatar_file_id: None,
+                swyx_state_code: None,
             },
         ];
 
@@ -635,7 +674,11 @@ mod tests {
             department: "Entwicklung".to_string(),
             presence: PresenceState::Available,
             phone: "+49 89 123456-103".to_string(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         };
 
         // Subtitle format
@@ -753,6 +796,50 @@ mod tests {
     }
 
     #[test]
+    fn test_merge_swyx_blf_presence() {
+        use crate::models::PresenceState;
+        use crate::ui::window::merge_swyx_blf_presence;
+
+        // Instant Busy / Ringing overrides any REST state
+        assert_eq!(merge_swyx_blf_presence(PresenceState::Available, PresenceState::Busy), PresenceState::Busy);
+        assert_eq!(merge_swyx_blf_presence(PresenceState::Away, PresenceState::Busy), PresenceState::Busy);
+        assert_eq!(merge_swyx_blf_presence(PresenceState::LoggedOut, PresenceState::Busy), PresenceState::Busy);
+        assert_eq!(merge_swyx_blf_presence(PresenceState::Available, PresenceState::Ringing), PresenceState::Ringing);
+
+        // Call termination (Available) clears Busy/Ringing immediately
+        assert_eq!(merge_swyx_blf_presence(PresenceState::Busy, PresenceState::Available), PresenceState::Available);
+        assert_eq!(merge_swyx_blf_presence(PresenceState::Ringing, PresenceState::Available), PresenceState::Available);
+
+        // Available BLF must preserve Away / LoggedOut from Swyx REST
+        assert_eq!(merge_swyx_blf_presence(PresenceState::Away, PresenceState::Available), PresenceState::Away);
+        assert_eq!(merge_swyx_blf_presence(PresenceState::LoggedOut, PresenceState::Available), PresenceState::LoggedOut);
+    }
+
+    #[test]
+    fn test_format_presence_tooltip_details() {
+        use crate::models::PresenceState;
+        use crate::ui::format_presence_tooltip_details;
+
+        let plain = format_presence_tooltip_details(PresenceState::Available, None, false);
+        assert!(plain.contains("<b>"));
+        assert!(!plain.contains("<i>"));
+        assert!(!plain.contains("↪"));
+
+        // Redundant status_text equal to label/state is omitted
+        let redundant = format_presence_tooltip_details(PresenceState::Available, Some("Available"), false);
+        assert!(!redundant.contains("<i>"));
+
+        // Escapes Pango markup and includes forwarding indicator
+        let rich = format_presence_tooltip_details(
+            PresenceState::Away,
+            Some("Im Termin <14:00 & 15:00>"),
+            true,
+        );
+        assert!(rich.contains("<i>Im Termin &lt;14:00 &amp; 15:00&gt;</i>"), "{rich}");
+        assert!(rich.contains("↪ "), "{rich}");
+    }
+
+    #[test]
     fn test_ringtone_sound_and_notification_actions() {
         // Deskphone ships a built-in synthesized ringtone (PulseAudio/CPAL) so it never
         // depends on host sound-theme packages that are absent in Flatpak or minimal Linux.
@@ -788,13 +875,13 @@ mod tests {
         assert_eq!(store.ringtone_volume, 80);
         assert_eq!(store.voicemail_number, "");
         assert_eq!(store.window_width, 680);
-        assert_eq!(store.window_height, 530);
+        assert_eq!(store.window_height, 620);
         assert!(!store.window_maximized);
 
         // Legacy data.json without window/ringtone fields must deserialize with safe defaults
         let legacy: SwyxDataStore = serde_json::from_str("{}").expect("legacy JSON should deserialize");
         assert_eq!(legacy.window_width, 680);
-        assert_eq!(legacy.window_height, 530);
+        assert_eq!(legacy.window_height, 620);
         assert!(!legacy.window_maximized);
         assert!(!legacy.ringtone_muted);
         assert_eq!(legacy.ringtone_volume, 80);
@@ -920,7 +1007,11 @@ mod tests {
                 department: "Vertrieb".to_string(),
                 presence: PresenceState::Available,
                 phone: "+4989123456101".to_string(),
+                extra_phones: Vec::new(),
+                status_text: None,
+                forwarding_enabled: false,
                 avatar_file_id: None,
+                swyx_state_code: None,
             },
             Contact {
                 id: "ext-1".to_string(),
@@ -929,7 +1020,11 @@ mod tests {
                 department: "Einkauf".to_string(),
                 presence: PresenceState::LoggedOut,
                 phone: "+49 30 1234567".to_string(),
+                extra_phones: Vec::new(),
+                status_text: None,
+                forwarding_enabled: false,
                 avatar_file_id: None,
+                swyx_state_code: None,
             },
         ];
         let speed_dials = vec![SpeedDialEntry {
@@ -998,7 +1093,11 @@ mod tests {
             department: "Vertrieb".to_string(),
             presence: PresenceState::Available,
             phone: "+4989123456102".to_string(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         }];
         let speed_dials = vec![SpeedDialEntry {
             id: 1,
@@ -1167,17 +1266,20 @@ mod tests {
             "ORG:GNOME Foundation;Engineering\r\n",
             "TEL;TYPE=WORK:+49 30 123456\r\n",
             "TEL;TYPE=CELL:tel:+49 170 9876543\r\n",
+            "TEL;TYPE=WORK,FAX:+49 30 123459\r\n",
             "TEL:+4930123456\r\n",
             "END:VCARD\r\n",
         );
         let parsed = parse_vcard_contacts(vcard, "system-address-book", "Personal");
-        assert_eq!(parsed.len(), 2, "Duplicate normalized TEL should be deduplicated");
+        assert_eq!(parsed.len(), 1, "1 person must yield 1 consolidated Contact");
         assert_eq!(parsed[0].name, "Dr. Jane Doe");
         assert_eq!(parsed[0].department, "GNOME Foundation");
         assert_eq!(parsed[0].phone, "+49 30 123456");
+        assert_eq!(parsed[0].extra_phones.len(), 1);
+        assert_eq!(parsed[0].extra_phones[0].number, "+49 170 9876543");
         assert!(parsed[0].id.starts_with(EDS_ID_PREFIX));
 
-        // 3. Merge preserves PBX contacts, deduplicates matching numbers, and removes EDS on opt-out
+        // 3. Merge preserves PBX contacts, attaches extra numbers from EDS, and cleans up on opt-out
         let mut live = vec![Contact {
             id: "swyx-101".to_string(),
             name: "Jane Doe (Internal)".to_string(),
@@ -1185,18 +1287,56 @@ mod tests {
             department: "Engineering".to_string(),
             presence: PresenceState::Available,
             phone: "+49 30 123456".to_string(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         }];
         assert!(merge_eds_contacts(&mut live, parsed));
-        assert_eq!(live.len(), 2, "Matching PBX number skipped; mobile EDS number added");
+        assert_eq!(live.len(), 1, "Matching PBX contact consolidates EDS mobile number");
         assert_eq!(live[0].id, "swyx-101");
-        assert!(live[1].id.starts_with(EDS_ID_PREFIX));
-        assert_eq!(live[1].phone, "+49 170 9876543");
+        assert_eq!(live[0].extra_phones.len(), 1);
+        assert_eq!(live[0].extra_phones[0].number, "+49 170 9876543");
+        assert_eq!(live[0].all_dial_numbers().len(), 2);
 
-        // Opt-out removes EDS entries cleanly while keeping PBX contacts
+        // Two separate EDS contacts for the same person (Work + Mobile) also consolidate into 1 row
+        let eds_ext_mobile = Contact {
+            id: "eds-google-ext-2".into(),
+            name: "Northwind Studio".into(),
+            extension: String::new(),
+            department: "Google".into(),
+            presence: PresenceState::LoggedOut,
+            phone: "+49 171 5556677".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
+            avatar_file_id: None,
+            swyx_state_code: None,
+        };
+        let eds_ext_office = Contact {
+            id: "eds-local-ext-1".into(),
+            name: "Northwind Studio".into(),
+            extension: String::new(),
+            department: "Personal".into(),
+            presence: PresenceState::LoggedOut,
+            phone: "+49 30 7654321".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
+            avatar_file_id: None,
+            swyx_state_code: None,
+        };
+        assert!(merge_eds_contacts(&mut live, vec![eds_ext_office, eds_ext_mobile]));
+        assert_eq!(live.len(), 2, "1 PBX + 1 consolidated external person");
+        assert_eq!(live[1].name, "Northwind Studio");
+        assert_eq!(live[1].all_dial_numbers().len(), 2);
+
+        // Opt-out removes EDS entries and borrowed extra phones cleanly while keeping PBX contacts
         assert!(merge_eds_contacts(&mut live, Vec::new()));
         assert_eq!(live.len(), 1);
         assert_eq!(live[0].id, "swyx-101");
+        assert!(live[0].extra_phones.is_empty());
     }
 
     #[test]
@@ -1258,7 +1398,11 @@ mod tests {
             department: "Google".into(),
             presence: PresenceState::LoggedOut,
             phone: "+49 30 23125 192".into(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         };
 
         // 3. PBX colleague ("Weber, Clara 201") with no photo and no external phone gets enriched!
@@ -1269,7 +1413,11 @@ mod tests {
             department: "Design".into(),
             presence: PresenceState::Available,
             phone: String::new(),
+            extra_phones: Vec::new(),
+            status_text: None,
+            forwarding_enabled: false,
             avatar_file_id: None,
+            swyx_state_code: None,
         }];
 
         let mut incoming = Vec::new();
@@ -1352,6 +1500,137 @@ mod tests {
 
         let (label_empty, _) = format_user_header("", "", true, false, "");
         assert_eq!(label_empty, "Deskphone");
+
+        let (label_note, tip_note) = crate::ui::sidebar::format_user_header_with_status(
+            "Gawron Martin",
+            "204",
+            true,
+            false,
+            "",
+            "Im Homeoffice",
+        );
+        assert_eq!(label_note, "Martin Gawron");
+        assert!(tip_note.contains("Im Homeoffice"), "tip={tip_note}");
+    }
+
+    #[test]
+    fn test_system_dnd_transitions() {
+        use crate::models::{compute_system_dnd_transition, PresenceState};
+
+        // Available -> DND ON -> Busy -> DND OFF -> Available
+        let (next, saved) = compute_system_dnd_transition(true, PresenceState::Available, None);
+        assert_eq!(next, Some(PresenceState::Busy));
+        assert_eq!(saved, Some(PresenceState::Available));
+
+        let (restored, saved_after) =
+            compute_system_dnd_transition(false, PresenceState::Busy, saved);
+        assert_eq!(restored, Some(PresenceState::Available));
+        assert_eq!(saved_after, None);
+
+        // Away -> DND ON -> Busy -> DND OFF -> Away
+        let (next_away, saved_away) =
+            compute_system_dnd_transition(true, PresenceState::Away, None);
+        assert_eq!(next_away, Some(PresenceState::Busy));
+        assert_eq!(saved_away, Some(PresenceState::Away));
+
+        let (restored_away, saved_away_after) =
+            compute_system_dnd_transition(false, PresenceState::Busy, saved_away);
+        assert_eq!(restored_away, Some(PresenceState::Away));
+        assert_eq!(saved_away_after, None);
+
+        // LoggedOut untouched on DND ON
+        assert_eq!(
+            compute_system_dnd_transition(true, PresenceState::LoggedOut, None),
+            (None, None)
+        );
+
+        // Already Busy stays Busy when DND turns ON and when it turns OFF (nothing saved)
+        assert_eq!(
+            compute_system_dnd_transition(true, PresenceState::Busy, None),
+            (None, None)
+        );
+        assert_eq!(
+            compute_system_dnd_transition(false, PresenceState::Busy, None),
+            (None, None)
+        );
+
+        // Manual switch away from Busy while DND active does NOT revert on DND OFF
+        assert_eq!(
+            compute_system_dnd_transition(
+                false,
+                PresenceState::Available,
+                Some(PresenceState::Available)
+            ),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn test_swyx_state_code_to_manual_presence() {
+        use crate::models::PresenceState;
+
+        assert_eq!(
+            PresenceState::swyx_state_code_to_manual_presence(1),
+            Some(PresenceState::Available)
+        );
+        assert_eq!(
+            PresenceState::swyx_state_code_to_manual_presence(4),
+            Some(PresenceState::Away)
+        );
+        assert_eq!(
+            PresenceState::swyx_state_code_to_manual_presence(5),
+            Some(PresenceState::Busy)
+        );
+        assert_eq!(
+            PresenceState::swyx_state_code_to_manual_presence(0),
+            Some(PresenceState::LoggedOut)
+        );
+        assert_eq!(PresenceState::swyx_state_code_to_manual_presence(2), None);
+        assert_eq!(PresenceState::swyx_state_code_to_manual_presence(3), None);
+        assert_eq!(PresenceState::swyx_state_code_to_manual_presence(6), None);
+    }
+
+    #[test]
+    fn test_settings_combo_row_no_truncation() {
+        let Ok(_) = gtk4::init() else {
+            return;
+        };
+        let model = gtk4::StringList::new(&[
+            "Automatic (when using TLS)",
+            "Off",
+            "Required",
+        ]);
+
+        use libadwaita::prelude::{ActionRowExt, ComboRowExt};
+        let row_sub = libadwaita::ComboRow::builder()
+            .title("Call Encryption (SRTP)")
+            .model(&model)
+            .selected(0)
+            .build();
+        crate::ui::settings_dialog::configure_combo_row_no_truncation(&row_sub, true);
+        assert!(row_sub.uses_subtitle());
+        assert_eq!(row_sub.subtitle_lines(), 0);
+        assert!(row_sub.list_factory().is_some());
+        assert_eq!(
+            row_sub.subtitle().as_deref(),
+            Some("Automatic (when using TLS)")
+        );
+        row_sub.set_selected(2);
+        assert_eq!(row_sub.subtitle().as_deref(), Some("Required"));
+        row_sub.set_selected(1);
+        assert_eq!(row_sub.subtitle().as_deref(), Some("Off"));
+
+        let row_val = libadwaita::ComboRow::builder()
+            .title("Transport")
+            .subtitle("Explanatory subtitle")
+            .model(&model)
+            .selected(0)
+            .build();
+        crate::ui::settings_dialog::configure_combo_row_no_truncation(&row_val, false);
+        assert!(!row_val.uses_subtitle());
+        assert_eq!(row_val.subtitle_lines(), 0);
+        assert!(row_val.factory().is_some());
+        assert!(row_val.list_factory().is_some());
     }
 }
 

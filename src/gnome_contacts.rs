@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::models::{Contact, PresenceState};
+use crate::models::{Contact, ContactPhone, PresenceState};
 
 pub const EDS_ID_PREFIX: &str = "eds-";
 pub const EDS_PHOTO_PREFIX: &str = "eds-photo-";
@@ -235,7 +235,21 @@ pub fn parse_vcard_contacts(
     parse_vcard_contacts_with_photo(vcard, source_uid, source_label).0
 }
 
-/// Extracts contacts and any embedded/local `PHOTO` payload from a single vCard string.
+fn classify_vcard_tel_label(prop_part: &str) -> (u8, String) {
+    let upper = prop_part.to_ascii_uppercase();
+    if upper.contains("CELL") || upper.contains("MOBILE") || upper.contains("IPHONE") {
+        (2, crate::i18n::tr("Mobile"))
+    } else if upper.contains("WORK") {
+        (0, crate::i18n::tr("Work"))
+    } else if upper.contains("HOME") {
+        (3, crate::i18n::tr("Home"))
+    } else {
+        (1, crate::i18n::tr("Phone"))
+    }
+}
+
+/// Extracts at most one consolidated `Contact` (holding primary + extra numbers)
+/// and any embedded/local `PHOTO` payload from a single vCard string.
 pub fn parse_vcard_contacts_with_photo(
     vcard: &str,
     source_uid: &str,
@@ -245,7 +259,7 @@ pub fn parse_vcard_contacts_with_photo(
     let mut full_name = String::new();
     let mut structured_name = String::new();
     let mut org = String::new();
-    let mut phones: Vec<String> = Vec::new();
+    let mut phones: Vec<(u8, String, String)> = Vec::new();
     let mut photo_bytes: Option<Vec<u8>> = None;
 
     for line in unfold_vcard(vcard) {
@@ -286,6 +300,10 @@ pub fn parse_vcard_contacts_with_photo(
                 org = unescape_vcard_value(first_org);
             }
             "TEL" => {
+                let upper_prop = prop_part.to_ascii_uppercase();
+                if upper_prop.contains("FAX") || upper_prop.contains("PAGER") {
+                    continue;
+                }
                 let cleaned = unescape_vcard_value(val_part);
                 let stripped = cleaned
                     .strip_prefix("tel:")
@@ -293,7 +311,8 @@ pub fn parse_vcard_contacts_with_photo(
                     .unwrap_or(&cleaned)
                     .trim();
                 if stripped.chars().any(|c| c.is_ascii_digit()) {
-                    phones.push(stripped.to_string());
+                    let (prio, label) = classify_vcard_tel_label(prop_part);
+                    phones.push((prio, label, stripped.to_string()));
                 }
             }
             "PHOTO" if photo_bytes.is_none() => {
@@ -315,6 +334,31 @@ pub fn parse_vcard_contacts_with_photo(
         return (Vec::new(), None);
     }
 
+    // Prefer Work / landline first so Mobile / Home become extra numbers
+    phones.sort_by_key(|(prio, _, _)| *prio);
+
+    let mut unique_phones: Vec<ContactPhone> = Vec::new();
+    let mut seen_nums = HashSet::new();
+    for (_prio, label, phone) in phones {
+        let norm = normalize_phone_digits(&phone);
+        if norm.len() < 2 {
+            continue;
+        }
+        let dedup_key = canonical_phone_key(&phone).unwrap_or(norm);
+        if !seen_nums.insert(dedup_key) {
+            continue;
+        }
+        unique_phones.push(ContactPhone {
+            label,
+            number: phone,
+        });
+    }
+
+    let Some(primary) = unique_phones.first().cloned() else {
+        return (Vec::new(), None);
+    };
+    let extra_phones: Vec<ContactPhone> = unique_phones.into_iter().skip(1).collect();
+
     let dept = if !org.is_empty() {
         org
     } else if !source_label.trim().is_empty() {
@@ -329,39 +373,82 @@ pub fn parse_vcard_contacts_with_photo(
     });
     let avatar_file_id = photo_entry.as_ref().map(|(fid, _)| fid.clone());
 
-    let mut out = Vec::new();
-    let mut seen_nums = HashSet::new();
     let id_base = if !uid.is_empty() { uid } else { name.clone() };
+    let contact = Contact {
+        id: format!("{}{}-{}", EDS_ID_PREFIX, source_uid, id_base),
+        name,
+        extension: String::new(),
+        department: dept,
+        presence: PresenceState::LoggedOut,
+        phone: primary.number,
+        extra_phones,
+        status_text: None,
+        forwarding_enabled: false,
+        avatar_file_id,
+        swyx_state_code: None,
+    };
+    (vec![contact], photo_entry)
+}
 
-    for (idx, phone) in phones.into_iter().enumerate() {
-        let norm = normalize_phone_digits(&phone);
-        if norm.len() < 2 || !seen_nums.insert(norm) {
-            continue;
-        }
-        out.push(Contact {
-            id: format!("{}{}-{}-{}", EDS_ID_PREFIX, source_uid, id_base, idx),
-            name: name.clone(),
-            extension: String::new(),
-            department: dept.clone(),
-            presence: PresenceState::LoggedOut,
-            phone,
-            avatar_file_id: avatar_file_id.clone(),
-        });
+fn phone_match_key(raw: &str) -> Option<String> {
+    if let Some(k) = canonical_phone_key(raw) {
+        return Some(k);
     }
-    (out, photo_entry)
+    let digits = normalize_phone_digits(raw);
+    (digits.len() >= 2).then_some(digits)
+}
+
+fn add_extra_phone_if_new(target: &mut Contact, label: String, number: String) -> Option<String> {
+    let trimmed = number.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let candidate_key = phone_match_key(trimmed)?;
+    let matches_existing = (!target.extension.trim().is_empty()
+        && phone_match_key(&target.extension).as_deref() == Some(candidate_key.as_str()))
+        || phone_match_key(&target.phone).as_deref() == Some(candidate_key.as_str())
+        || target
+            .extra_phones
+            .iter()
+            .any(|ep| phone_match_key(&ep.number).as_deref() == Some(candidate_key.as_str()));
+    if matches_existing {
+        return None;
+    }
+    target.extra_phones.push(ContactPhone {
+        label: if label.trim().is_empty() {
+            crate::i18n::tr("Phone")
+        } else {
+            label
+        },
+        number: trimmed.to_string(),
+    });
+    Some(candidate_key)
+}
+
+fn collect_eds_numbers(c: &Contact) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    if !c.phone.trim().is_empty() {
+        all.push((crate::i18n::tr("Phone"), c.phone.clone()));
+    }
+    for ep in &c.extra_phones {
+        if !ep.number.trim().is_empty() {
+            all.push((ep.label.clone(), ep.number.clone()));
+        }
+    }
+    all
 }
 
 /// Merges freshly loaded EDS contacts into the live `contacts` list (read-only view):
 /// - Preserves all PBX contacts (`swyx-*`, `pb-*`, etc.)
 /// - Enriches matching PBX contacts (by canonical phone number or multi-word name) with
-///   missing profile photos and direct phone numbers from GNOME Contacts / Online Accounts
-/// - Deduplicates matching entries across local and online address books
+///   missing profile photos, direct phone numbers, and `extra_phones` from GNOME Contacts
+/// - Consolidates matching EDS entries across local and online address books into one row per person
 /// Returns `true` if the list changed.
 pub fn merge_eds_contacts(contacts: &mut Vec<Contact>, eds_contacts: Vec<Contact>) -> bool {
     let before = contacts.clone();
 
-    // Remove previous EDS entries and clear borrowed EDS photo IDs on PBX contacts so
-    // disabling or refreshing GNOME Contacts always yields a clean deterministic state.
+    // Remove previous EDS entries and clear borrowed EDS photo IDs / extra phones on PBX
+    // contacts so disabling or refreshing GNOME Contacts always yields a deterministic state.
     contacts.retain(|c| !c.id.starts_with(EDS_ID_PREFIX));
     for c in contacts.iter_mut() {
         if c.avatar_file_id
@@ -370,6 +457,7 @@ pub fn merge_eds_contacts(contacts: &mut Vec<Contact>, eds_contacts: Vec<Contact
         {
             c.avatar_file_id = None;
         }
+        c.extra_phones.clear();
     }
 
     // Build lookup indexes for existing PBX contacts (phone key -> index, multi-word name key -> index)
@@ -387,17 +475,22 @@ pub fn merge_eds_contacts(contacts: &mut Vec<Contact>, eds_contacts: Vec<Contact
     }
 
     // Track already-added EDS entries so duplicates across multiple address books
-    // (e.g. Local + Google) collapse into a single entry and still retain any photo.
+    // or entries for the same person collapse into a single contact row.
     let mut eds_by_phone: HashMap<String, usize> = HashMap::new();
+    let mut eds_by_name: HashMap<String, usize> = HashMap::new();
 
     for ec in eds_contacts {
-        let phone_key = canonical_phone_key(&ec.phone);
+        let all_nums = collect_eds_numbers(&ec);
+        let phone_keys: Vec<String> = all_nums
+            .iter()
+            .filter_map(|(_, num)| canonical_phone_key(num))
+            .collect();
         let name_key = canonical_name_key(&ec.name);
 
         // 1. Check if this EDS contact matches an existing PBX colleague
-        let pbx_match = phone_key
-            .as_ref()
-            .and_then(|k| pbx_by_phone.get(k).copied())
+        let pbx_match = phone_keys
+            .iter()
+            .find_map(|k| pbx_by_phone.get(k).copied())
             .or_else(|| name_key.as_ref().and_then(|k| pbx_by_name.get(k).copied()));
 
         if let Some(pbx_idx) = pbx_match {
@@ -411,22 +504,39 @@ pub fn merge_eds_contacts(contacts: &mut Vec<Contact>, eds_contacts: Vec<Contact
                     pbx_by_phone.entry(k).or_insert(pbx_idx);
                 }
             }
+            for (lbl, num) in all_nums {
+                if let Some(added_key) = add_extra_phone_if_new(pbx, lbl, num) {
+                    pbx_by_phone.entry(added_key).or_insert(pbx_idx);
+                }
+            }
             continue;
         }
 
-        // 2. Deduplicate across multiple EDS address books by canonical phone number
-        if let Some(ref k) = phone_key {
-            if let Some(&existing_idx) = eds_by_phone.get(k) {
-                if contacts[existing_idx].avatar_file_id.is_none() && ec.avatar_file_id.is_some() {
-                    contacts[existing_idx].avatar_file_id = ec.avatar_file_id;
-                }
-                continue;
+        // 2. Consolidate across multiple EDS entries / address books by phone or multi-word name
+        let eds_match = phone_keys
+            .iter()
+            .find_map(|k| eds_by_phone.get(k).copied())
+            .or_else(|| name_key.as_ref().and_then(|k| eds_by_name.get(k).copied()));
+
+        if let Some(existing_idx) = eds_match {
+            let existing = &mut contacts[existing_idx];
+            if existing.avatar_file_id.is_none() && ec.avatar_file_id.is_some() {
+                existing.avatar_file_id = ec.avatar_file_id;
             }
+            for (lbl, num) in all_nums {
+                if let Some(added_key) = add_extra_phone_if_new(existing, lbl, num) {
+                    eds_by_phone.entry(added_key).or_insert(existing_idx);
+                }
+            }
+            continue;
         }
 
         let new_idx = contacts.len();
-        if let Some(k) = phone_key {
+        for k in phone_keys {
             eds_by_phone.insert(k, new_idx);
+        }
+        if let Some(nk) = name_key {
+            eds_by_name.insert(nk, new_idx);
         }
         contacts.push(ec);
     }
@@ -560,4 +670,54 @@ async fn fetch_eds_contacts_inner() -> Result<Vec<Contact>, Box<dyn std::error::
     }
 
     Ok(all_contacts)
+}
+
+fn escape_vcard_value(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            ';' => out.push_str("\\;"),
+            ',' => out.push_str("\\,"),
+            '\r' | '\n' => out.push(' '),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Builds a vCard 3.0 payload for opening a caller in the system's default Contacts app.
+pub fn build_vcard_for_contact(name: &str, number: &str) -> String {
+    let clean_num = number.trim();
+    let clean_name = name.trim();
+    let display = if !clean_name.is_empty() && clean_name != clean_num {
+        clean_name
+    } else {
+        clean_num
+    };
+    format!(
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:{}\r\nTEL;TYPE=VOICE:{}\r\nEND:VCARD\r\n",
+        escape_vcard_value(display),
+        escape_vcard_value(clean_num)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_escaped_vcard_with_number_fallback() {
+        let vcard = build_vcard_for_contact("Muster, Max; Jr\\2", "+49 30 123456");
+        assert!(vcard.contains("BEGIN:VCARD\r\nVERSION:3.0\r\n"));
+        assert!(vcard.contains("FN:Muster\\, Max\\; Jr\\\\2\r\n"));
+        assert!(vcard.contains("TEL;TYPE=VOICE:+49 30 123456\r\n"));
+        assert!(vcard.ends_with("END:VCARD\r\n"));
+
+        let fallback = build_vcard_for_contact("", "0170123456");
+        assert!(fallback.contains("FN:0170123456\r\n"));
+
+        let same = build_vcard_for_contact("0170123456", "0170123456");
+        assert!(same.contains("FN:0170123456\r\n"));
+    }
 }

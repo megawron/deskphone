@@ -18,18 +18,20 @@ pub struct JournalViewComponents {
     pub set_compact_filters: Rc<dyn Fn(bool)>,
 }
 
-pub fn create_journal_view<FCall, FTransfer, FSelectNum, FChat, FFavToggle, FSeen>(
+pub fn create_journal_view<FCall, FTransfer, FSelectNum, FChat, FFavToggle, FAddContact, FSeen>(
     entries: Rc<RefCell<Vec<CallJournalEntry>>>,
     contacts: Rc<RefCell<Vec<crate::models::Contact>>>,
     speed_dials: Rc<RefCell<Vec<crate::models::SpeedDialEntry>>>,
     provider_caps: Rc<Cell<ProviderCapabilities>>,
-    toast_overlay: adw::ToastOverlay,
+    toast_overlay: crate::ui::Toaster,
     initial_seen_ids: Vec<String>,
+    can_transfer: Rc<dyn Fn() -> bool>,
     on_trigger_call: FCall,
     on_transfer_call: FTransfer,
     on_select_number: FSelectNum,
     on_open_chat: FChat,
     on_fav_toggle: FFavToggle,
+    on_add_contact: FAddContact,
     on_seen_changed: FSeen,
 ) -> JournalViewComponents
 where
@@ -38,6 +40,7 @@ where
     FSelectNum: Fn(String) + 'static + Clone,
     FChat: Fn(String, String) + 'static + Clone,
     FFavToggle: Fn() + 'static + Clone,
+    FAddContact: Fn(String, String) + 'static + Clone,
     FSeen: Fn(Vec<String>) + 'static + Clone,
 {
     let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -142,6 +145,8 @@ where
     let caps_for_filter = provider_caps.clone();
     let toast_overlay_for_filter = toast_overlay.clone();
     let on_fav_toggle_action = on_fav_toggle.clone();
+    let on_add_contact_action = on_add_contact.clone();
+    let can_transfer_action = can_transfer.clone();
     let seen_missed_ids_for_filter = seen_missed_ids.clone();
     let cur_query_for_filter = cur_search_query.clone();
     let on_call_action = on_trigger_call.clone();
@@ -203,11 +208,16 @@ where
                 }
             }
 
-            // Look up matching internal contact for live presence status
+            // Look up matching internal/external contact for live presence & favorite eligibility
             let entry_fmt_name = crate::ui::sidebar::format_hotkey_display_name(&entry.name);
+            let entry_phone_key = crate::gnome_contacts::canonical_phone_key(&entry.number);
             let matching_contact = contacts_for_filter.borrow().iter().find(|c| {
                 (!c.extension.is_empty() && c.extension == entry.number)
                     || (!c.phone.is_empty() && c.phone == entry.number)
+                    || entry_phone_key.as_ref().is_some_and(|ek| {
+                        crate::gnome_contacts::canonical_phone_key(&c.phone).as_ref() == Some(ek)
+                            || crate::gnome_contacts::canonical_phone_key(&c.extension).as_ref() == Some(ek)
+                    })
                     || (!entry.name.is_empty()
                         && (c.name == entry.name
                             || crate::ui::sidebar::format_hotkey_display_name(&c.name) == entry_fmt_name))
@@ -266,18 +276,6 @@ where
 
             row.set_title(&formatted_title);
             row.set_subtitle(&escaped_subtitle);
-
-            let num_click = entry.number.clone();
-            let on_sel_num = on_select_num_action.clone();
-            let s_seen = seen_missed_ids_for_filter.clone();
-            let e_id = entry.id.clone();
-            let on_seen_click = on_seen_for_list.clone();
-            row.connect_activated(move |_| {
-                if s_seen.borrow_mut().insert(e_id.clone()) {
-                    on_seen_click(s_seen.borrow().iter().cloned().collect());
-                }
-                on_sel_num(num_click.clone());
-            });
 
             // 2. Extra details in hover tooltip: clean and concise
             let fav_text = if is_fav {
@@ -409,27 +407,17 @@ where
             });
 
             suffix_box.append(&cb_btn);
+            row.add_suffix(&suffix_box);
 
-            // 5. Keyboard- and touch-accessible actions menu (also triggered via right-click or Menu/Shift+F10)
+            // Context actions menu (right-click at cursor, touch long-press, or Menu/Shift+F10)
             let popover = gtk::Popover::new();
             popover.set_has_arrow(true);
             popover.set_position(gtk::PositionType::Bottom);
-
-            let more_btn = gtk::MenuButton::builder()
-                .icon_name("view-more-symbolic")
-                .popover(&popover)
-                .tooltip_text(&crate::i18n::tr("More actions"))
-                .valign(gtk::Align::Center)
-                .build();
-            more_btn.add_css_class("flat");
-            more_btn.add_css_class("circular");
-            more_btn.add_css_class("row-more-btn");
-            more_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
-                "More actions for {name}",
-                &[("name", &entry.name)],
-            ))]);
-            suffix_box.append(&more_btn);
-            row.add_suffix(&suffix_box);
+            popover.set_parent(&row);
+            let pop_destroy = popover.clone();
+            row.connect_destroy(move |_| {
+                pop_destroy.unparent();
+            });
 
             let menu_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             menu_box.set_margin_top(4);
@@ -463,23 +451,19 @@ where
                 on_transfer_action.clone(),
             );
 
-            // 0. Transfer / deflect call directly without a modal dialog
-            let transfer_menu_btn = gtk::Button::new();
+            // 0. Transfer / deflect call directly (icon-only; shown only while in a call or ringing)
+            let transfer_menu_btn = gtk::Button::from_icon_name("mail-forward-symbolic");
             transfer_menu_btn.add_css_class("flat");
+            transfer_menu_btn.add_css_class("circular");
             transfer_menu_btn.add_css_class("transfer-context-btn");
-            let trans_btn_box = gtk::Box::new(gtk::Orientation::Horizontal, 5);
-            let trans_icon = gtk::Image::from_icon_name("mail-forward-symbolic");
-            trans_icon.set_pixel_size(14);
-            let trans_lbl = gtk::Label::new(Some(&crate::i18n::tr("Transfer Call")));
-            trans_lbl.add_css_class("caption");
-            trans_lbl.add_css_class("heading");
-            trans_btn_box.append(&trans_icon);
-            trans_btn_box.append(&trans_lbl);
-            transfer_menu_btn.set_child(Some(&trans_btn_box));
             transfer_menu_btn.set_tooltip_text(Some(&crate::i18n::trf(
                 "Transfer active or ringing call directly to {name} ({number})",
                 &[("name", &target_display_name), ("number", &target_number)],
             )));
+            transfer_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                "Transfer Call to {name}",
+                &[("name", &target_display_name)],
+            ))]);
 
             let pop_trans = popover.clone();
             let on_trans_m = on_transfer_action.clone();
@@ -491,60 +475,81 @@ where
             });
             menu_box.append(&transfer_menu_btn);
 
-            // 1. Favorit toggeln (Kompakter Stern Icon-Button)
-            let fav_btn = gtk::Button::from_icon_name(if is_fav { "starred-symbolic" } else { "non-starred-symbolic" });
-            fav_btn.add_css_class("flat");
-            fav_btn.add_css_class("circular");
-            if is_fav {
-                fav_btn.add_css_class("favorite-star-gold");
-            }
-            let fav_tip = if is_fav {
-                crate::i18n::tr("Remove from favorites")
-            } else {
-                crate::i18n::tr("Add to favorites")
-            };
-            fav_btn.set_tooltip_text(Some(&fav_tip));
-
-            let pop_fav = popover.clone();
-            let sd_fav = speed_dials_for_filter.clone();
-            let toast_fav = toast_overlay_for_filter.clone();
-            let on_fav_cb = on_fav_toggle_action.clone();
-            let rl_cb = rl_holder_for_filter.clone();
-            let e_num = entry.number.clone();
-            let e_name = entry.name.clone();
-            let m_contact = matching_contact.clone();
-            let disp_name = target_display_name.clone();
-            let tgt_num = target_number.clone();
-
-            fav_btn.connect_clicked(move |_| {
-                pop_fav.popdown();
+            // 1. Saved contact / already favorite -> Star toggle; unknown caller -> Add to Contacts
+            if matching_contact.is_some() || is_fav {
+                let fav_btn = gtk::Button::from_icon_name(if is_fav { "starred-symbolic" } else { "non-starred-symbolic" });
+                fav_btn.add_css_class("flat");
+                fav_btn.add_css_class("circular");
                 if is_fav {
-                    sd_fav.borrow_mut().retain(|sd| {
-                        let num_match = !sd.number.is_empty() && (sd.number == e_num || m_contact.as_ref().map(|c| c.extension == sd.number || c.phone == sd.number).unwrap_or(false));
-                        let name_match = !sd.name.is_empty() && (sd.name == e_name || m_contact.as_ref().map(|c| c.name == sd.name).unwrap_or(false));
-                        !(num_match || name_match)
-                    });
-                    let toast = adw::Toast::new(&crate::i18n::trf("{name} removed from favorites", &[("name", &disp_name)]));
-                    toast.set_timeout(2);
-                    toast_fav.add_toast(toast);
+                    fav_btn.add_css_class("favorite-star-gold");
+                }
+                let fav_tip = if is_fav {
+                    crate::i18n::tr("Remove from favorites")
                 } else {
-                    sd_fav.borrow_mut().push(crate::models::SpeedDialEntry {
-                        id: chrono::Local::now().timestamp_millis(),
-                        name: disp_name.clone(),
-                        number: tgt_num.clone(),
-                        state: 0,
-                        entity_id: 0,
-                    });
-                    let toast = adw::Toast::new(&crate::i18n::trf("{name} added to favorites", &[("name", &disp_name)]));
-                    toast.set_timeout(2);
-                    toast_fav.add_toast(toast);
-                }
-                if let Some(r) = rl_cb.borrow().as_ref() {
-                    r();
-                }
-                on_fav_cb();
-            });
-            menu_box.append(&fav_btn);
+                    crate::i18n::tr("Add to favorites")
+                };
+                fav_btn.set_tooltip_text(Some(&fav_tip));
+
+                let pop_fav = popover.clone();
+                let sd_fav = speed_dials_for_filter.clone();
+                let toast_fav = toast_overlay_for_filter.clone();
+                let on_fav_cb = on_fav_toggle_action.clone();
+                let rl_cb = rl_holder_for_filter.clone();
+                let e_num = entry.number.clone();
+                let e_name = entry.name.clone();
+                let m_contact = matching_contact.clone();
+                let disp_name = target_display_name.clone();
+                let tgt_num = target_number.clone();
+
+                fav_btn.connect_clicked(move |_| {
+                    pop_fav.popdown();
+                    if is_fav {
+                        sd_fav.borrow_mut().retain(|sd| {
+                            let num_match = !sd.number.is_empty() && (sd.number == e_num || m_contact.as_ref().map(|c| c.extension == sd.number || c.phone == sd.number).unwrap_or(false));
+                            let name_match = !sd.name.is_empty() && (sd.name == e_name || m_contact.as_ref().map(|c| c.name == sd.name).unwrap_or(false));
+                            !(num_match || name_match)
+                        });
+                        let toast = adw::Toast::new(&crate::i18n::trf("{name} removed from favorites", &[("name", &disp_name)]));
+                        toast.set_timeout(2);
+                        toast_fav.add_toast(toast);
+                    } else {
+                        sd_fav.borrow_mut().push(crate::models::SpeedDialEntry {
+                            id: chrono::Local::now().timestamp_millis(),
+                            name: disp_name.clone(),
+                            number: tgt_num.clone(),
+                            state: 0,
+                            entity_id: 0,
+                        });
+                        let toast = adw::Toast::new(&crate::i18n::trf("{name} added to favorites", &[("name", &disp_name)]));
+                        toast.set_timeout(2);
+                        toast_fav.add_toast(toast);
+                    }
+                    if let Some(r) = rl_cb.borrow().as_ref() {
+                        r();
+                    }
+                    on_fav_cb();
+                });
+                menu_box.append(&fav_btn);
+            } else {
+                let add_contact_btn = gtk::Button::from_icon_name("contact-new-symbolic");
+                add_contact_btn.add_css_class("flat");
+                add_contact_btn.add_css_class("circular");
+                add_contact_btn.set_tooltip_text(Some(&crate::i18n::tr("Add to Contacts")));
+                add_contact_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+                    "Add {number} to Contacts",
+                    &[("number", &entry.number)],
+                ))]);
+
+                let pop_add = popover.clone();
+                let on_add_m = on_add_contact_action.clone();
+                let add_name = target_display_name.clone();
+                let add_num = entry.number.clone();
+                add_contact_btn.connect_clicked(move |_| {
+                    pop_add.popdown();
+                    on_add_m(add_name.clone(), add_num.clone());
+                });
+                menu_box.append(&add_contact_btn);
+            }
 
             // 2. Chat (only when provider supports chat and contact/number is internal)
             let is_swyx_internal = crate::models::is_internal_extension(&entry.number)
@@ -586,22 +591,53 @@ where
 
             popover.set_child(Some(&menu_box));
 
-            let mb_click = more_btn.clone();
+            let show_popover: Rc<dyn Fn(Option<gtk::gdk::Rectangle>)> = {
+                let pop_vis = popover.clone();
+                let trans_vis = transfer_menu_btn.clone();
+                let can_trans_vis = can_transfer_action.clone();
+                Rc::new(move |rect| {
+                    trans_vis.set_visible((can_trans_vis)());
+                    pop_vis.set_pointing_to(rect.as_ref());
+                    pop_vis.popup();
+                })
+            };
+
+            let show_act = show_popover.clone();
+            let s_seen = seen_missed_ids_for_filter.clone();
+            let e_id = entry.id.clone();
+            let on_seen_click = on_seen_for_list.clone();
+            row.connect_activated(move |_| {
+                if s_seen.borrow_mut().insert(e_id.clone()) {
+                    on_seen_click(s_seen.borrow().iter().cloned().collect());
+                }
+                show_act(None);
+            });
+
+            let show_click = show_popover.clone();
             let right_click = gtk::GestureClick::new();
             right_click.set_button(3); // Secondary mouse button = right-click
-            right_click.connect_pressed(move |gesture, _, _, _| {
+            right_click.connect_pressed(move |gesture, _, x, y| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                mb_click.popup();
+                show_click(Some(gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
             });
             row.add_controller(right_click);
 
-            let mb_key = more_btn.clone();
+            let show_lp = show_popover.clone();
+            let long_press = gtk::GestureLongPress::new();
+            long_press.set_touch_only(true);
+            long_press.connect_pressed(move |gesture, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                show_lp(Some(gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            });
+            row.add_controller(long_press);
+
+            let show_key = show_popover.clone();
             let row_key_ctrl = gtk::EventControllerKey::new();
             row_key_ctrl.connect_key_pressed(move |_, keyval, _, state| {
                 let is_menu_key = keyval == gtk::gdk::Key::Menu
                     || (keyval == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
                 if is_menu_key {
-                    mb_key.popup();
+                    show_key(None);
                     gtk::glib::Propagation::Stop
                 } else {
                     gtk::glib::Propagation::Proceed
