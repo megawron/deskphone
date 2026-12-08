@@ -291,6 +291,39 @@ pub fn resolve_called_colleague_name(
     None
 }
 
+/// Decision for [`check_outgoing_dial_guard`] before initiating a new outbound SIP call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OutgoingDialGuard {
+    Allow,
+    IgnoreDuplicate,
+    BusyDialing,
+}
+
+/// Prevents accidental double-dials (e.g. double-clicking a speed dial or call button) and
+/// blocks starting a second call while Line 1 is still dialing/ringing (unconnected), because
+/// SIP cannot place an unconfirmed early dialog on hold and doing so leaves a zombie INVITE
+/// ringing at the callee's desk phone.
+pub(crate) fn check_outgoing_dial_guard(
+    number: &str,
+    active_call: Option<&ActiveCall>,
+    last_dial: Option<(&str, Duration)>,
+) -> OutgoingDialGuard {
+    if let Some((prev_num, elapsed)) = last_dial {
+        if prev_num == number && elapsed < Duration::from_millis(1500) {
+            return OutgoingDialGuard::IgnoreDuplicate;
+        }
+    }
+    if let Some(cur) = active_call {
+        if !cur.is_connected {
+            if cur.full_number == number || cur.extension == number {
+                return OutgoingDialGuard::IgnoreDuplicate;
+            }
+            return OutgoingDialGuard::BusyDialing;
+        }
+    }
+    OutgoingDialGuard::Allow
+}
+
 /// Merges a live RFC 4235 SIP BLF state into an existing Swyx REST presence state so
 /// `Busy`/`Ringing` updates appear immediately while REST `Away`/`LoggedOut` is preserved.
 pub(crate) fn merge_swyx_blf_presence(
@@ -561,8 +594,11 @@ impl MainWindow {
         banner_actions.set_valign(gtk::Align::Center);
 
         let current_incoming_call_id = Rc::new(RefCell::new(String::new()));
+        let duplicate_incoming_call_ids: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
         let current_incoming_caller_name = Rc::new(RefCell::new(String::new()));
         let current_caller_number = Rc::new(RefCell::new(String::new()));
+        let last_dial_attempt: Rc<RefCell<Option<(String, std::time::Instant)>>> =
+            Rc::new(RefCell::new(None));
 
         let can_transfer_call: Rc<dyn Fn() -> bool> = {
             let act = active_call.clone();
@@ -1428,6 +1464,7 @@ impl MainWindow {
                     duration_secs: cur_hld.duration_secs,
                     is_muted: false,
                     is_held: false,
+                    is_connected: true,
                 });
                 *hld = Some(HeldCall {
                     id: cur_act.id,
@@ -1565,6 +1602,7 @@ impl MainWindow {
                     duration_secs: held.duration_secs,
                     is_muted: false,
                     is_held: false,
+                    is_connected: true,
                 });
 
                 s_caller_hang.set_text(&format_caller_display(&held.caller_name, &held.extension));
@@ -1637,7 +1675,9 @@ impl MainWindow {
 
         let active_c_for_hang = active_call.clone();
         let finish_for_hang = finish_active_call_ui.clone();
+        let last_dial_hang = last_dial_attempt.clone();
         let do_hangup = move || {
+            last_dial_hang.borrow_mut().take();
             let active_cid = active_c_for_hang.borrow().as_ref().map(|c| c.id.clone());
             if let Some(cid) = active_cid {
                 let eb = eb_hang.clone();
@@ -2116,12 +2156,14 @@ impl MainWindow {
         let win_ans = window.clone();
         let ring_ans = ringtone_player.clone();
         let hang_ans = do_hangup.clone();
+        let dup_in_cids_ans = duplicate_incoming_call_ids.clone();
 
         answer_btn.connect_clicked(move |_| {
             ring_ans.stop();
             let cid = in_cid_ans.borrow().clone();
             // Answered call is no longer ringing (prevents false "Missed call" toast on hangup)
             in_cid_ans.borrow_mut().clear();
+            dup_in_cids_ans.borrow_mut().clear();
             let name = in_name_ans.borrow().clone();
             let num = in_num_ans.borrow().clone();
             let eb = eb_ans.clone();
@@ -2169,6 +2211,7 @@ impl MainWindow {
                     duration_secs: 0,
                     is_muted: false,
                     is_held: false,
+                    is_connected: true,
                 });
             }
 
@@ -2227,11 +2270,13 @@ impl MainWindow {
         let app_rej = app.clone();
         let toast_rej = toast_overlay.clone();
         let ring_rej = ringtone_player.clone();
+        let dup_in_cids_rej = duplicate_incoming_call_ids.clone();
 
         reject_btn.connect_clicked(move |_| {
             ring_rej.stop();
             let cid = in_cid_rej.borrow().clone();
             in_cid_rej.borrow_mut().clear();
+            let extra_dup_cids: Vec<String> = std::mem::take(&mut *dup_in_cids_rej.borrow_mut());
             let name = in_name_rej.borrow().clone();
             let eb = eb_rej.clone();
             let toast_o = toast_rej.clone();
@@ -2242,9 +2287,14 @@ impl MainWindow {
             t.set_timeout(2);
             toast_o.add_toast(t);
 
-            if !cid.is_empty() {
+            if !cid.is_empty() || !extra_dup_cids.is_empty() {
                 glib::MainContext::default().spawn_local(async move {
-                    let _ = eb.reject(&cid, 486).await;
+                    if !cid.is_empty() {
+                        let _ = eb.reject(&cid, 486).await;
+                    }
+                    for dup_cid in extra_dup_cids {
+                        let _ = eb.reject(&dup_cid, 486).await;
+                    }
                 });
             }
         });
@@ -2307,6 +2357,7 @@ impl MainWindow {
         let on_sel_trig = on_select.clone();
         let h_trig = tray_handle.clone();
         let do_hangup_trig = do_hangup.clone();
+        let last_dial_trig = last_dial_attempt.clone();
 
         let trigger_call = move |name: String, raw_number: String| {
             let number: String = raw_number
@@ -2323,6 +2374,27 @@ impl MainWindow {
                 toast_trig.add_toast(toast);
                 return;
             }
+
+            {
+                let last_guard = last_dial_trig.borrow();
+                let last_ref = last_guard
+                    .as_ref()
+                    .map(|(n, ts)| (n.as_str(), ts.elapsed()));
+                let active_guard = active_c_trig.borrow();
+                match check_outgoing_dial_guard(&number, active_guard.as_ref(), last_ref) {
+                    OutgoingDialGuard::Allow => {}
+                    OutgoingDialGuard::IgnoreDuplicate => return,
+                    OutgoingDialGuard::BusyDialing => {
+                        let toast = adw::Toast::new(&crate::i18n::tr(
+                            "A call is already dialing — hang up first to call another number.",
+                        ));
+                        toast.set_timeout(2);
+                        toast_trig.add_toast(toast);
+                        return;
+                    }
+                }
+            }
+            *last_dial_trig.borrow_mut() = Some((number.clone(), std::time::Instant::now()));
 
             let cur_st = bridge_trig.load_or_init_data();
             let is_passive = cur_st.passive_mode || crate::is_demo_mode();
@@ -2425,6 +2497,7 @@ impl MainWindow {
                 duration_secs: 0,
                 is_muted: false,
                 is_held: false,
+                is_connected: is_passive,
             });
 
             let is_cti = cti_trig.borrow().is_cti();
@@ -3442,6 +3515,7 @@ impl MainWindow {
         let set_br_eng = sidebar_comps.set_backend_ready.clone();
         let toast_eng = toast_overlay.clone();
         let in_cid_eng = current_incoming_call_id.clone();
+        let dup_in_cids_eng = duplicate_incoming_call_ids.clone();
         let in_name_eng = current_incoming_caller_name.clone();
         let b_num_eng = current_caller_number.clone();
         let b_av_eng = banner_avatar.clone();
@@ -4391,6 +4465,18 @@ impl MainWindow {
                         let target_name = called_name.unwrap_or_default();
                         let in_active_call = act_eng.borrow().is_some();
 
+                        let prev_in_cid = in_cid_eng.borrow().clone();
+                        let prev_in_num = b_num_eng.borrow().clone();
+                        if !prev_in_cid.is_empty()
+                            && prev_in_cid != call_id
+                            && prev_in_num == caller_number
+                        {
+                            let mut dups = dup_in_cids_eng.borrow_mut();
+                            if !dups.contains(&prev_in_cid) {
+                                dups.push(prev_in_cid);
+                            }
+                        }
+
                         *in_cid_eng.borrow_mut() = call_id.clone();
                         *in_name_eng.borrow_mut() = display_name.clone();
                         *b_num_eng.borrow_mut() = caller_number.clone();
@@ -4573,6 +4659,7 @@ impl MainWindow {
                             match act.as_mut() {
                                 Some(c) if c.id == call_id => {
                                     c.duration_secs = 0;
+                                    c.is_connected = true;
                                     Some(c.extension.clone())
                                 }
                                 _ => None,
@@ -4598,6 +4685,7 @@ impl MainWindow {
                         }
                     }
                     SoftphoneEvent::CallEnded { call_id, reason } => {
+                        dup_in_cids_eng.borrow_mut().retain(|c| c != &call_id);
                         // Only dismiss the ringing banner if this exact call (or none) was ringing -
                         // an ending call must never hide a parallel ringing call.
                         let ringing_cid = in_cid_eng.borrow().clone();

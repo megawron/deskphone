@@ -378,6 +378,8 @@ pub struct ActiveCall {
     pub duration_secs: u64,
     pub is_muted: bool,
     pub is_held: bool,
+    #[serde(default)]
+    pub is_connected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

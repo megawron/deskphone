@@ -1168,3 +1168,9 @@ msgstr ""
 
 msgid "Fixed cut-off text in Preferences"
 msgstr ""
+
+msgid "A call is already dialing — hang up first to call another number."
+msgstr ""
+
+msgid "Prevent accidental double-dialing and duplicate parallel calls while a call is still ringing"
+msgstr ""
