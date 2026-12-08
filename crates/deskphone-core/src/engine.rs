@@ -504,6 +504,11 @@ impl SoftphoneEngine {
         res
     }
 
+    /// Queries unconditional call forwarding configuration from the PBX
+    pub async fn get_call_forwarding(&self) -> Result<Option<(bool, String)>> {
+        self.provider.read().await.get_call_forwarding().await
+    }
+
     /// Queries voicemail messages from the PBX
     pub async fn get_voicemails(&self) -> Result<Vec<crate::cds::VoiceMessageEntry>> {
         self.provider.read().await.get_voicemails().await

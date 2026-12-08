@@ -141,5 +141,9 @@ pub struct PhonebookEntry {
     #[serde(default)]
     pub presence_status: Option<i32>,
     #[serde(default)]
+    pub status_text: Option<String>,
+    #[serde(default)]
+    pub forwarding_enabled: bool,
+    #[serde(default)]
     pub avatar_file_id: Option<String>,
 }
