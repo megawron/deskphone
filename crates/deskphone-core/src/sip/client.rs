@@ -1006,9 +1006,44 @@ async fn handle_incoming_bye(ctx: &DispatchCtx, msg: &SipMessage, src: SocketAdd
         .await;
 }
 
+/// Returns `true` if a SIP `Reason` header (RFC 3326, possibly comma-joined from multiple
+/// `Reason` headers) indicates that the call was answered elsewhere (e.g. group pickup).
+pub(crate) fn is_answered_elsewhere_reason(reason_hdr: &str) -> bool {
+    for entry in reason_hdr.split(',') {
+        let lower = entry.trim().to_ascii_lowercase();
+        if lower.is_empty() {
+            continue;
+        }
+        let params: Vec<String> = lower
+            .split(';')
+            .map(|p| p.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+            .filter(|p| !p.is_empty())
+            .collect();
+        let protocol = params.first().map(|s| s.as_str()).unwrap_or("");
+        if params.iter().any(|p| p == "cause=200")
+            || (protocol == "q.850" && params.iter().any(|p| p == "cause=26"))
+            || lower.contains("elsewhere")
+            || lower.contains("non-selected user")
+            || lower.contains("answered by")
+            || lower.contains("picked up")
+            || lower.contains("anderweitig")
+        {
+            return true;
+        }
+    }
+    false
+}
+
 async fn handle_incoming_cancel(ctx: &DispatchCtx, msg: &SipMessage, src: SocketAddr) {
     let call_id = msg.get_header("Call-ID").unwrap_or("").to_string();
-    info!("Incoming SIP CANCEL for call {}", call_id);
+    let reason_hdr = msg.get_header("Reason").unwrap_or("");
+    let elsewhere = is_answered_elsewhere_reason(reason_hdr);
+    info!(
+        "Incoming SIP CANCEL for call {} (Reason={:?}, answered_elsewhere={})",
+        call_id,
+        msg.get_header("Reason"),
+        elsewhere
+    );
 
     let ok = response_for(msg, 200, "OK");
     let _ = ctx.transport.send_to(&ok.serialize(), src).await;
@@ -1025,8 +1060,6 @@ async fn handle_incoming_cancel(ctx: &DispatchCtx, msg: &SipMessage, src: Socket
     term.set_header("CSeq", &info.cseq);
     let _ = ctx.transport.send_to(&term.serialize(), info.source_addr).await;
 
-    let reason_hdr = msg.get_header("Reason").unwrap_or("").to_lowercase();
-    let elsewhere = reason_hdr.contains("cause=200") || reason_hdr.contains("elsewhere");
     let _ = ctx
         .events
         .send(SipEvent::CallEnded {

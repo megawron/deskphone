@@ -448,7 +448,10 @@ impl RtpSession {
                                 }
                             }
                         }
-                        match opus_enc.as_mut().unwrap().encode(&samples) {
+                        let Some(enc) = opus_enc.as_mut() else {
+                            continue;
+                        };
+                        match enc.encode(&samples) {
                             Ok(bytes) => bytes,
                             Err(e) => {
                                 debug!("Opus encode error: {}", e);

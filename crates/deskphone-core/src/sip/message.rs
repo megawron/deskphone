@@ -267,7 +267,7 @@ pub fn extract_user(header_val: &str) -> Option<String> {
 }
 
 fn is_list_header(name: &str) -> bool {
-    matches!(name, "via" | "route" | "record-route" | "contact")
+    matches!(name, "via" | "route" | "record-route" | "contact" | "reason")
 }
 
 fn expand_compact_header(name: &str) -> String {
