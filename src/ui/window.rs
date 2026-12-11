@@ -202,25 +202,7 @@ impl RingtonePlayer {
     }
 }
 
-/// Formats a caller label without repeating the phone number when name and number
-/// represent the same digits (e.g. `"+49 30 23125-17"` and `"+49302312517"`).
-fn format_caller_display(name: &str, number: &str) -> String {
-    let n = name.trim();
-    let num = number.trim();
-    if num.is_empty() || n == num {
-        return n.to_string();
-    }
-    let n_digits = crate::gnome_contacts::normalize_phone_digits(n);
-    let num_digits = crate::gnome_contacts::normalize_phone_digits(num);
-    if !n_digits.is_empty() && n_digits == num_digits {
-        return n.to_string();
-    }
-    if n.is_empty() {
-        num.to_string()
-    } else {
-        format!("{} ({})", n, num)
-    }
-}
+use crate::ui::format_caller_display;
 
 /// Resolves a called extension or target number (e.g. for group call signaling) against the
 /// phonebook or speed dials to obtain the called colleague's display name.
@@ -291,6 +273,9 @@ pub fn resolve_called_colleague_name(
     None
 }
 
+/// Maximum number of parked/held calls alongside 1 active call (4 simultaneous calls total, matching SwyxIt).
+pub(crate) const MAX_HELD_CALLS: usize = 3;
+
 /// Decision for [`check_outgoing_dial_guard`] before initiating a new outbound SIP call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OutgoingDialGuard {
@@ -302,11 +287,11 @@ pub(crate) enum OutgoingDialGuard {
 
 /// Prevents accidental double-dials (e.g. double-clicking a speed dial or call button),
 /// blocks starting a second call while Line 1 is still dialing/ringing (unconnected), and
-/// blocks starting a 3rd call while both lines (active + held) are already occupied.
+/// blocks starting a 5th call while all 4 lines (1 active + [`MAX_HELD_CALLS`] held) are occupied.
 pub(crate) fn check_outgoing_dial_guard(
     number: &str,
     active_call: Option<&ActiveCall>,
-    has_held_call: bool,
+    held_count: usize,
     last_dial: Option<(&str, Duration)>,
 ) -> OutgoingDialGuard {
     if let Some((prev_num, elapsed)) = last_dial {
@@ -321,7 +306,7 @@ pub(crate) fn check_outgoing_dial_guard(
             }
             return OutgoingDialGuard::BusyDialing;
         }
-        if has_held_call {
+        if held_count >= MAX_HELD_CALLS {
             return OutgoingDialGuard::AllLinesBusy;
         }
     }
@@ -337,17 +322,17 @@ pub(crate) enum IncomingAnswerGuard {
 }
 
 /// Prevents double-clicking Answer (empty Call-ID creating a phantom `"call-in"` line) and
-/// blocks answering a 3rd call when both Line 1 (connected) and Line 2 (held) are occupied.
+/// blocks answering a 5th call when all 4 lines (1 active connected + [`MAX_HELD_CALLS`] held) are occupied.
 pub(crate) fn check_incoming_answer_guard(
     call_id: &str,
     is_demo: bool,
     active_call: Option<&ActiveCall>,
-    has_held_call: bool,
+    held_count: usize,
 ) -> IncomingAnswerGuard {
     if call_id.trim().is_empty() && !is_demo {
         return IncomingAnswerGuard::IgnoreEmpty;
     }
-    if active_call.is_some_and(|c| c.is_connected) && has_held_call {
+    if active_call.is_some_and(|c| c.is_connected) && held_count >= MAX_HELD_CALLS {
         return IncomingAnswerGuard::AllLinesBusy;
     }
     IncomingAnswerGuard::Allow
@@ -379,7 +364,7 @@ use crate::models::{
 use crate::ui::chat_window::{open_chat_window, ChatWindowHandle};
 use crate::ui::contacts_view::create_contacts_view;
 use crate::ui::dialer_view::create_dialer_view;
-use crate::ui::incall_view::create_incall_view;
+use crate::ui::incall_view::{create_active_call_bar, create_incall_view};
 use crate::ui::journal_view::create_journal_view;
 use crate::ui::sidebar::create_sidebar;
 
@@ -496,7 +481,7 @@ impl MainWindow {
         let current_telephony_mode = Rc::new(RefCell::new(TelephonyMode::Softphone));
 
         let active_call: Rc<RefCell<Option<ActiveCall>>> = Rc::new(RefCell::new(None));
-        let held_call: Rc<RefCell<Option<HeldCall>>> = Rc::new(RefCell::new(None));
+        let held_calls: Rc<RefCell<Vec<HeldCall>>> = Rc::new(RefCell::new(Vec::new()));
 
         // Toasts: content overlay + sidebar overlay behind one `Toaster` (see ui/mod.rs)
         let content_toasts = adw::ToastOverlay::new();
@@ -529,7 +514,7 @@ impl MainWindow {
         let search_button = gtk::ToggleButton::new();
         search_button.set_icon_name("edit-find-symbolic");
         search_button.add_css_class("flat");
-        search_button.set_tooltip_text(Some(&crate::i18n::tr("Search (Ctrl+F)")));
+        search_button.set_tooltip_text(Some(&crate::i18n::tr("Search")));
         search_button.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Search"))]);
         search_button.set_visible(true);
         content_header.pack_start(&search_button);
@@ -589,6 +574,10 @@ impl MainWindow {
         });
         content_box.append(&conn_banner);
 
+        // Desktop slot for call / pickup banners (moved into window-level mobile overlay when collapsed)
+        let desktop_banner_slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content_box.append(&desktop_banner_slot);
+
         // 2b. In-App Call Signaling Banner (minimal Libadwaita layout without overflow)
         let call_banner = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         call_banner.add_css_class("incoming-call-banner");
@@ -644,6 +633,20 @@ impl MainWindow {
             .build();
         banner_actions.append(&answer_btn);
 
+        let set_answer_all_busy: Rc<dyn Fn(bool)> = {
+            let btn = answer_btn.clone();
+            Rc::new(move |all_busy: bool| {
+                btn.set_sensitive(!all_busy);
+                if all_busy {
+                    btn.set_tooltip_text(Some(&crate::i18n::tr(
+                        "All 4 lines are busy — hang up a call first.",
+                    )));
+                } else {
+                    btn.set_tooltip_text(Some(&crate::i18n::tr("Answer")));
+                }
+            })
+        };
+
         let reject_btn = gtk::Button::builder()
             .icon_name("call-stop-symbolic")
             .css_classes(["circular", "call-banner-reject"])
@@ -651,20 +654,9 @@ impl MainWindow {
             .build();
         banner_actions.append(&reject_btn);
 
-        let cb_close = call_banner.clone();
-        let close_btn = gtk::Button::from_icon_name("window-close-symbolic");
-        close_btn.add_css_class("flat");
-        close_btn.add_css_class("circular");
-        close_btn.add_css_class("call-banner-close");
-        close_btn.set_tooltip_text(Some(&crate::i18n::tr("Hide banner")));
-        close_btn.connect_clicked(move |_| {
-            cb_close.set_visible(false);
-        });
-        banner_actions.append(&close_btn);
-
         call_banner.append(&banner_actions);
         crate::ui::attach_call_drag_source(&call_banner);
-        content_box.append(&call_banner);
+        desktop_banner_slot.append(&call_banner);
 
         // 2c. In-App Call Pickup / Gruppenruf-Signalisierungs-Banner (minimalistisch)
         let pickup_revealer = gtk::Revealer::new();
@@ -743,7 +735,7 @@ impl MainWindow {
         pickup_close_btn.add_css_class("flat");
         pickup_close_btn.add_css_class("circular");
         pickup_close_btn.add_css_class("call-banner-close");
-        pickup_close_btn.set_tooltip_text(Some(&crate::i18n::tr("Dismiss notification")));
+        pickup_close_btn.set_tooltip_text(Some(&crate::i18n::tr("Dismiss")));
         pickup_close_btn.connect_clicked(move |_| {
             p_rev_close.set_reveal_child(false);
         });
@@ -751,7 +743,7 @@ impl MainWindow {
 
         pickup_banner.append(&pickup_actions);
         pickup_revealer.set_child(Some(&pickup_banner));
-        content_box.append(&pickup_revealer);
+        desktop_banner_slot.append(&pickup_revealer);
 
         let content_stack = adw::ViewStack::new();
         content_stack.set_hhomogeneous(false);
@@ -785,9 +777,54 @@ impl MainWindow {
             });
         });
 
+        let swap_held_holder: Rc<RefCell<Option<Rc<dyn Fn(Option<String>)>>>> =
+            Rc::new(RefCell::new(None));
+        let merge_held_holder: Rc<RefCell<Option<Rc<dyn Fn(Option<String>)>>>> =
+            Rc::new(RefCell::new(None));
+
         // 3. Full In-Call Components (Available for detailed in-call screen with live DTMF)
         let dtmf_cb_incall = on_send_dtmf.clone();
-        let incall_comps = create_incall_view(move |d| dtmf_cb_incall(d));
+        let swap_in_h = swap_held_holder.clone();
+        let merge_in_h = merge_held_holder.clone();
+        let incall_comps = create_incall_view(
+            move |d| dtmf_cb_incall(d),
+            move |cid| {
+                if let Some(ref f) = *swap_in_h.borrow() {
+                    f(Some(cid));
+                }
+            },
+            move |cid| {
+                if let Some(ref f) = *merge_in_h.borrow() {
+                    f(Some(cid));
+                }
+            },
+        );
+
+        // Click number label in Active Call view to copy phone number / extension
+        {
+            let act_cp = active_call.clone();
+            let win_cp = window.clone();
+            let toast_cp = toast_overlay.clone();
+            incall_comps.caller_ext_button.connect_clicked(move |_| {
+                let num = act_cp
+                    .borrow()
+                    .as_ref()
+                    .map(|c| {
+                        if !c.full_number.trim().is_empty() {
+                            c.full_number.clone()
+                        } else {
+                            c.extension.clone()
+                        }
+                    })
+                    .filter(|s| !s.trim().is_empty());
+                if let Some(num) = num {
+                    win_cp.clipboard().set_text(&num);
+                    let t = adw::Toast::new(&crate::i18n::trf("Copied: {number}", &[("number", &num)]));
+                    t.set_timeout(2);
+                    toast_cp.add_toast(t);
+                }
+            });
+        }
 
         // 3b. Dedicated Dialer View
         let tc_dialer_holder: Rc<RefCell<Option<Rc<dyn Fn(String, String)>>>> = Rc::new(RefCell::new(None));
@@ -806,10 +843,12 @@ impl MainWindow {
         let contacts_search_bar_holder: Rc<RefCell<Option<gtk::SearchBar>>> = Rc::new(RefCell::new(None));
         let journal_mark_seen_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
         let badge_journal_holder: Rc<RefCell<Option<gtk::Label>>> = Rc::new(RefCell::new(None));
+        let sidebar_list_holder: Rc<RefCell<Option<gtk::ListBox>>> = Rc::new(RefCell::new(None));
         let j_sb_holder = journal_search_bar_holder.clone();
         let c_sb_holder = contacts_search_bar_holder.clone();
         let j_seen_holder = journal_mark_seen_holder.clone();
         let b_holder = badge_journal_holder.clone();
+        let sb_list_sel = sidebar_list_holder.clone();
         let win_clone = window.clone();
         let cur_page = Rc::new(RefCell::new(String::from("journal")));
         let cur_page_sel = cur_page.clone();
@@ -821,6 +860,21 @@ impl MainWindow {
         let on_select = Rc::new(move |page: &str| {
             if let Some(p) = auto_pop_sel.borrow().as_ref() {
                 p.popdown();
+            }
+            if let Some(lb) = sb_list_sel.borrow().as_ref() {
+                let target_idx = match page {
+                    "journal" => Some(0),
+                    "contacts" => Some(1),
+                    "voicebox" => Some(2),
+                    _ => None,
+                };
+                if let Some(idx) = target_idx {
+                    if let Some(row) = lb.row_at_index(idx) {
+                        lb.select_row(Some(&row));
+                    }
+                } else {
+                    lb.unselect_all();
+                }
             }
             let prev = cur_page_sel.borrow().clone();
             *cur_page_sel.borrow_mut() = page.to_string();
@@ -929,13 +983,46 @@ impl MainWindow {
             }
         });
 
+        let on_sel_active_bar = on_select.clone();
+        let swap_bar_h = swap_held_holder.clone();
+        let merge_bar_h = merge_held_holder.clone();
+        let active_call_bar = create_active_call_bar(
+            active_call.clone(),
+            move || on_sel_active_bar("incall"),
+            move |cid| {
+                if let Some(ref f) = *swap_bar_h.borrow() {
+                    f((!cid.is_empty()).then_some(cid));
+                }
+            },
+            move |cid| {
+                if let Some(ref f) = *merge_bar_h.borrow() {
+                    f((!cid.is_empty()).then_some(cid));
+                }
+            },
+        );
+        content_box.append(&active_call_bar.revealer);
+
+        let mobile_strip_refresh_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let sync_held_ui: Rc<dyn Fn(&[HeldCall])> = {
+            let sync_in = incall_comps.sync_held_calls.clone();
+            let sync_bar = active_call_bar.sync_held_calls.clone();
+            let mobile_ref = mobile_strip_refresh_holder.clone();
+            Rc::new(move |list: &[HeldCall]| {
+                sync_in(list);
+                sync_bar(list);
+                if let Some(ref f) = *mobile_ref.borrow() {
+                    f();
+                }
+            })
+        };
+
         // Call action placeholders to be connected
         let active_c_swap = active_call.clone();
-        let held_c_swap = held_call.clone();
+        let held_c_swap = held_calls.clone();
         let active_c_hang = active_call.clone();
-        let held_c_hang = held_call.clone();
+        let held_c_hang = held_calls.clone();
         let active_c_trig = active_call.clone();
-        let held_c_trig = held_call.clone();
+        let held_c_trig = held_calls.clone();
 
         let toast_overlay_cti = toast_overlay.clone();
         let on_toggle_cti = move |mode: TelephonyMode| {
@@ -1102,8 +1189,6 @@ impl MainWindow {
             current_audio.clone(),
             current_presence.clone(),
             current_telephony_mode.clone(),
-            active_call.clone(),
-            held_call.clone(),
             store.user_name.clone(),
             store.extension.clone(),
             store.status_text.clone(),
@@ -1129,6 +1214,7 @@ impl MainWindow {
         );
         window.add_css_class("call-blocked");
         (sidebar_comps.set_backend_ready)(false);
+        *sidebar_list_holder.borrow_mut() = Some(sidebar_comps.list_box.clone());
         *badge_journal_holder.borrow_mut() = Some(sidebar_comps.journal_badge.clone());
         *auto_popover_holder.borrow_mut() = Some(sidebar_comps.autocomplete_popover.clone());
         let reload_hk_inner = sidebar_comps.reload_hotkeys.clone();
@@ -1140,7 +1226,7 @@ impl MainWindow {
             }
         }));
 
-        let is_initially_short = !initial_maximized && initial_height <= 595 && initial_width < 900;
+        let is_initially_short = !initial_maximized && initial_height <= 595 && initial_width < 850;
         let initial_hotkeys_visible =
             store.show_hotkeys_sidebar && !(initial_dialpad_visible && is_initially_short);
         sidebar_comps.hotkeys_toggle_btn.set_active(initial_hotkeys_visible);
@@ -1183,43 +1269,6 @@ impl MainWindow {
         }
 
         content_header.pack_end(&conn_spinner);
-
-        // Compact DTMF keypad popover for the docked sidebar call bar
-        let dtmf_popover = gtk::Popover::new();
-        dtmf_popover.set_parent(&sidebar_comps.docked_dtmf_btn);
-        let dtmf_pop_grid = gtk::Grid::new();
-        dtmf_pop_grid.set_row_spacing(6);
-        dtmf_pop_grid.set_column_spacing(8);
-        dtmf_pop_grid.set_margin_top(8);
-        dtmf_pop_grid.set_margin_bottom(8);
-        dtmf_pop_grid.set_margin_start(8);
-        dtmf_pop_grid.set_margin_end(8);
-        dtmf_pop_grid.set_halign(gtk::Align::Center);
-
-        let dtmf_dock_keys = [
-            ("1", 0, 0), ("2", 1, 0), ("3", 2, 0),
-            ("4", 0, 1), ("5", 1, 1), ("6", 2, 1),
-            ("7", 0, 2), ("8", 1, 2), ("9", 2, 2),
-            ("*", 0, 3), ("0", 1, 3), ("#", 2, 3),
-        ];
-
-        for (k, col, row) in dtmf_dock_keys {
-            let b = gtk::Button::with_label(k);
-            b.add_css_class("flat");
-            b.add_css_class("circular");
-            b.set_size_request(40, 40);
-            let ch = k.chars().next().unwrap_or(' ');
-            let dtmf_send = on_send_dtmf.clone();
-            b.connect_clicked(move |_| {
-                dtmf_send(ch);
-            });
-            dtmf_pop_grid.attach(&b, col, row, 1, 1);
-        }
-        dtmf_popover.set_child(Some(&dtmf_pop_grid));
-        let pop_btn = dtmf_popover.clone();
-        sidebar_comps.docked_dtmf_btn.connect_clicked(move |_| {
-            pop_btn.popup();
-        });
 
         let journal_reload_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
         let contacts_reload_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
@@ -1380,7 +1429,7 @@ impl MainWindow {
         let win_tray = window.clone();
         let ans_btn_tray = answer_btn.clone();
         let rej_btn_tray = reject_btn.clone();
-        let hang_btn_tray = sidebar_comps.docked_hangup_btn.clone();
+        let hang_btn_tray = active_call_bar.hangup_btn.clone();
         let fq_tray = force_quit.clone();
         let app_tray = app.clone();
         let ring_tray = ringtone_player.clone();
@@ -1450,39 +1499,71 @@ impl MainWindow {
         // Zero-Config Onboarding: the AdwBanner directly provides a non-blocking "Preferences" button
         // instead of popping up a blocking modal dialog on first launch.
 
-        // Wire Swap Action (switch between Line 1 & Line 2)
-        let s_caller = sidebar_comps.docked_caller_label.clone();
-        let s_timer = sidebar_comps.docked_timer_label.clone();
-        let s_held_box = sidebar_comps.docked_held_box.clone();
-        let s_held_lbl = sidebar_comps.docked_held_label.clone();
-        let s_b1_swap = sidebar_comps.line1_badge.clone();
-        let s_b2_swap = sidebar_comps.line2_badge.clone();
-        let s_i2_swap = sidebar_comps.line2_icon.clone();
-        let s_vol1_swap = sidebar_comps.line1_volume_scale.clone();
-        let s_vol2_swap = sidebar_comps.line2_volume_scale.clone();
-        let s_mute_swap = sidebar_comps.docked_mute_btn.clone();
+        // Wire Swap Action (switch active Line 1 with a chosen or first held call)
+        let s_caller = active_call_bar.caller_label.clone();
+        let s_ext_swap = active_call_bar.ext_label.clone();
+        let s_timer = active_call_bar.timer_label.clone();
+        let s_mute_swap = active_call_bar.mute_btn.clone();
         let i_caller = incall_comps.caller_name_label.clone();
         let i_ext = incall_comps.caller_ext_label.clone();
         let i_timer = incall_comps.timer_label.clone();
-        let i_held_banner = incall_comps.held_banner.clone();
-        let i_held_lbl = incall_comps.held_pill_label.clone();
         let i_hold_btn_swap = incall_comps.hold_button.clone();
         let i_mute_swap = incall_comps.mute_button.clone();
+        let sync_held_swap = sync_held_ui.clone();
 
         let eb_swap = engine_bridge.clone();
         let line_op_swap = line_op_in_flight.clone();
-        let do_swap = move || {
+        let do_swap: Rc<dyn Fn(Option<String>)> = Rc::new(move |target_id: Option<String>| {
             if line_op_swap.get() {
                 return;
             }
-            let mut act = active_c_swap.borrow_mut();
-            let mut hld = held_c_swap.borrow_mut();
+            let swap_result = {
+                let mut act = active_c_swap.borrow_mut();
+                let mut hld = held_c_swap.borrow_mut();
 
-            if let (Some(cur_act), Some(cur_hld)) = (act.clone(), hld.clone()) {
-                // Never swap an unconnected ringing call onto Line 2 (SIP cannot hold early dialogs)
-                if !cur_act.is_connected {
-                    return;
+                if let Some(cur_act) = act.clone() {
+                    // Never swap an unconnected ringing call onto hold (SIP cannot hold early dialogs)
+                    if !cur_act.is_connected {
+                        None
+                    } else {
+                        let idx = match target_id {
+                            Some(ref tid) => hld.iter().position(|h| &h.id == tid),
+                            None => (!hld.is_empty()).then_some(0),
+                        };
+                        if let Some(i) = idx {
+                            let cur_hld = hld[i].clone();
+                            hld[i] = HeldCall {
+                                id: cur_act.id.clone(),
+                                caller_name: cur_act.caller_name.clone(),
+                                extension: cur_act.extension.clone(),
+                                duration_secs: cur_act.duration_secs,
+                            };
+                            for j in (0..hld.len()).rev() {
+                                if j != i && hld[j].id == cur_act.id {
+                                    hld.remove(j);
+                                }
+                            }
+                            *act = Some(ActiveCall {
+                                id: cur_hld.id.clone(),
+                                caller_name: cur_hld.caller_name.clone(),
+                                extension: cur_hld.extension.clone(),
+                                full_number: cur_hld.extension.clone(),
+                                duration_secs: cur_hld.duration_secs,
+                                is_muted: false,
+                                is_held: false,
+                                is_connected: true,
+                            });
+                            Some((cur_act, cur_hld, hld.clone()))
+                        } else {
+                            None
+                        }
+                    }
+                } else {
+                    None
                 }
+            };
+
+            if let Some((cur_act, cur_hld, held_snapshot)) = swap_result {
                 line_op_swap.set(true);
                 let line_op_done = line_op_swap.clone();
                 let eb = eb_swap.clone();
@@ -1501,31 +1582,12 @@ impl MainWindow {
                     eb.set_mute(false).await;
                     line_op_done.set(false);
                 });
-                *act = Some(ActiveCall {
-                    id: cur_hld.id,
-                    caller_name: cur_hld.caller_name.clone(),
-                    extension: cur_hld.extension.clone(),
-                    full_number: cur_hld.extension.clone(),
-                    duration_secs: cur_hld.duration_secs,
-                    is_muted: false,
-                    is_held: false,
-                    is_connected: true,
-                });
-                *hld = Some(HeldCall {
-                    id: cur_act.id,
-                    caller_name: cur_act.caller_name.clone(),
-                    extension: cur_act.extension.clone(),
-                    duration_secs: cur_act.duration_secs,
-                });
 
                 // Reset hold & mute buttons for newly active line
                 i_hold_btn_swap.remove_css_class("suggested-action");
                 i_hold_btn_swap.set_icon_name("media-playback-pause-symbolic");
                 i_hold_btn_swap.set_tooltip_text(Some(&crate::i18n::tr("Hold / Swap")));
-                s_b1_swap.set_text(&crate::i18n::tr("Active"));
-                s_b1_swap.remove_css_class("warning");
-                s_b1_swap.remove_css_class("dim-label");
-                s_b1_swap.add_css_class("success");
+                s_ext_swap.set_text("");
                 s_mute_swap.remove_css_class("call-btn-active-mute");
                 s_mute_swap.set_icon_name("audio-input-microphone-symbolic");
                 s_mute_swap.set_tooltip_text(Some(&crate::i18n::tr("Mute")));
@@ -1533,91 +1595,70 @@ impl MainWindow {
                 i_mute_swap.set_icon_name("audio-input-microphone-symbolic");
                 i_mute_swap.set_tooltip_text(Some(&crate::i18n::tr("Mute")));
 
-                // Update Sidebar Dock & Lines
+                // Update Active Call Bar & InCall View
                 s_caller.set_text(&format_caller_display(&cur_hld.caller_name, &cur_hld.extension));
                 s_timer.set_text(&format!(
                     "{:02}:{:02}",
                     cur_hld.duration_secs / 60,
                     cur_hld.duration_secs % 60
                 ));
-                s_held_lbl.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &cur_act.caller_name), ("number", &cur_act.extension)]));
-                s_held_box.set_visible(true);
-                s_b2_swap.set_text(&crate::i18n::tr("On Hold"));
-                s_i2_swap.set_icon_name(Some("audio-volume-high-symbolic"));
-                s_vol1_swap.set_visible(true);
-                s_vol2_swap.set_visible(true);
-
-                // Update InCall View
                 i_caller.set_text(&cur_hld.caller_name);
-                i_ext.set_text(&crate::i18n::trf("{number} • Line 1 • Connected", &[("number", &cur_hld.extension)]));
+                i_ext.set_text(&cur_hld.extension);
                 i_timer.set_text(&format!(
                     "{:02}:{:02}",
                     cur_hld.duration_secs / 60,
                     cur_hld.duration_secs % 60
                 ));
-                i_held_lbl.set_text(&format!(
-                    "{} ({}) • {} {:02}:{:02}",
-                    cur_act.caller_name,
-                    cur_act.extension,
-                    crate::i18n::tr("On hold"),
-                    cur_act.duration_secs / 60,
-                    cur_act.duration_secs % 60
-                ));
-                i_held_banner.set_visible(true);
-            }
-        };
 
-        let swap_c1 = do_swap.clone();
-        sidebar_comps.docked_swap_btn.connect_clicked(move |_| {
-            swap_c1();
-        });
-
-        let swap_c2 = do_swap.clone();
-        incall_comps.held_pill_button.connect_clicked(move |_| {
-            swap_c2();
-        });
-
-        // Clicking Line 2 in the sidebar swaps directly to the held call
-        let swap_line2_click = do_swap.clone();
-        let hld_line2_check = held_call.clone();
-        let line2_swap_gesture = gtk::GestureClick::new();
-        line2_swap_gesture.connect_released(move |_, _, _, _| {
-            if hld_line2_check.borrow().is_some() {
-                swap_line2_click();
+                sync_held_swap(&held_snapshot);
             }
         });
-        sidebar_comps.line2_chip.add_controller(line2_swap_gesture);
+        *swap_held_holder.borrow_mut() = Some(do_swap.clone());
 
         // Wire Hangup & Active-Call Cleanup Action
         let eb_hang = engine_bridge.clone();
         let eb_promote = engine_bridge.clone();
-        let s_dock_box = sidebar_comps.docked_call_box.clone();
-        let s_held_box_hang = sidebar_comps.docked_held_box.clone();
-        let s_caller_hang = sidebar_comps.docked_caller_label.clone();
-        let s_timer_hang = sidebar_comps.docked_timer_label.clone();
-        let s_chip1_hang = sidebar_comps.line1_chip.clone();
-        let s_b1_hang = sidebar_comps.line1_badge.clone();
-        let s_i1_hang = sidebar_comps.line1_icon.clone();
-        let s_vol1_hang = sidebar_comps.line1_volume_scale.clone();
-        let s_vol2_hang = sidebar_comps.line2_volume_scale.clone();
-        let s_b2_hang = sidebar_comps.line2_badge.clone();
-        let s_i2_hang = sidebar_comps.line2_icon.clone();
-        let s_mute_hang = sidebar_comps.docked_mute_btn.clone();
+        let s_dock_box = active_call_bar.container.clone();
+        let s_caller_hang = active_call_bar.caller_label.clone();
+        let s_ext_hang = active_call_bar.ext_label.clone();
+        let s_timer_hang = active_call_bar.timer_label.clone();
+        let s_mute_hang = active_call_bar.mute_btn.clone();
         let i_caller_hang = incall_comps.caller_name_label.clone();
         let i_ext_hang = incall_comps.caller_ext_label.clone();
         let i_timer_hang = incall_comps.timer_label.clone();
-        let i_banner_hang = incall_comps.held_banner.clone();
         let i_mute_hang = incall_comps.mute_button.clone();
         let i_hold_hang = incall_comps.hold_button.clone();
         let on_sel_hang = on_select.clone();
         let ring_hang = ringtone_player.clone();
         let h_hang = tray_handle.clone();
         let pres_hang = current_presence.clone();
+        let set_ans_busy_hang = set_answer_all_busy.clone();
+        let sync_held_hang = sync_held_ui.clone();
 
         let finish_active_call_ui_with_hangup = move |hangup_cid: Option<String>| {
             ring_hang.stop();
-            let mut act = active_c_hang.borrow_mut();
-            let mut hld = held_c_hang.borrow_mut();
+            set_ans_busy_hang(false);
+            let promoted = {
+                let mut act = active_c_hang.borrow_mut();
+                let mut hld = held_c_hang.borrow_mut();
+                if !hld.is_empty() {
+                    let held = hld.remove(0);
+                    *act = Some(ActiveCall {
+                        id: held.id.clone(),
+                        caller_name: held.caller_name.clone(),
+                        extension: held.extension.clone(),
+                        full_number: held.extension.clone(),
+                        duration_secs: held.duration_secs,
+                        is_muted: false,
+                        is_held: false,
+                        is_connected: true,
+                    });
+                    Some((held, hld.clone()))
+                } else {
+                    *act = None;
+                    None
+                }
+            };
 
             // Reset mute & hold indicators
             s_mute_hang.remove_css_class("call-btn-active-mute");
@@ -1630,9 +1671,9 @@ impl MainWindow {
             i_hold_hang.set_icon_name("media-playback-pause-symbolic");
             i_hold_hang.set_tooltip_text(Some(&crate::i18n::tr("Hold")));
 
-            if let Some(held) = hld.take() {
-                // Serialize hangup of Line 1 BEFORE unhold of Line 2 so SIP teardown completes
-                // cleanly before resuming the held call.
+            if let Some((held, remaining_held)) = promoted {
+                // Serialize hangup of Line 1 BEFORE unhold of promoted call so SIP teardown completes
+                // cleanly before resuming audio.
                 let held_id_unhold = held.id.clone();
                 let eb_u = eb_promote.clone();
                 glib::MainContext::default().spawn_local(async move {
@@ -1643,47 +1684,22 @@ impl MainWindow {
                     eb_u.set_mute(false).await;
                 });
 
-                *act = Some(ActiveCall {
-                    id: held.id,
-                    caller_name: held.caller_name.clone(),
-                    extension: held.extension.clone(),
-                    full_number: held.extension.clone(),
-                    duration_secs: held.duration_secs,
-                    is_muted: false,
-                    is_held: false,
-                    is_connected: true,
-                });
-
                 s_caller_hang.set_text(&format_caller_display(&held.caller_name, &held.extension));
+                s_ext_hang.set_text("");
                 s_timer_hang.set_text(&format!(
                     "{:02}:{:02}",
                     held.duration_secs / 60,
                     held.duration_secs % 60
                 ));
-                s_held_box_hang.set_visible(false);
-
-                // Line 1 active, Line 2 freed
-                s_chip1_hang.add_css_class("line-chip-active");
-                s_b1_hang.set_text(&crate::i18n::tr("Active"));
-                s_b1_hang.remove_css_class("dim-label");
-                s_b1_hang.remove_css_class("warning");
-                s_b1_hang.add_css_class("success");
-                s_i1_hang.set_icon_name(Some("audio-volume-high-symbolic"));
-                s_i1_hang.remove_css_class("dim-label");
-                s_i1_hang.add_css_class("speaker-green-icon");
-                s_vol1_hang.set_visible(true);
-                s_vol2_hang.set_visible(false);
-                s_b2_hang.set_text(&crate::i18n::tr("Free"));
-                s_i2_hang.set_icon_name(Some("call-start-symbolic"));
 
                 i_caller_hang.set_text(&held.caller_name);
-                i_ext_hang.set_text(&crate::i18n::trf("{number} • Line 1 • Connected", &[("number", &held.extension)]));
+                i_ext_hang.set_text(&held.extension);
                 i_timer_hang.set_text(&format!(
                     "{:02}:{:02}",
                     held.duration_secs / 60,
                     held.duration_secs % 60
                 ));
-                i_banner_hang.set_visible(false);
+                sync_held_hang(&remaining_held);
 
                 if let Some(ref h) = *h_hang.borrow() {
                     let held_name = held.caller_name.clone();
@@ -1694,27 +1710,16 @@ impl MainWindow {
                     });
                 }
             } else {
-                // Call ended completely
+                // All calls ended
                 if let Some(cid) = hangup_cid {
                     let eb_h = eb_promote.clone();
                     glib::MainContext::default().spawn_local(async move {
                         let _ = eb_h.hangup(&cid).await;
                     });
                 }
-                *act = None;
                 s_dock_box.set_visible(false);
-                s_chip1_hang.remove_css_class("line-chip-active");
-                s_b1_hang.set_text(&crate::i18n::tr("Ready"));
-                s_b1_hang.remove_css_class("success");
-                s_b1_hang.remove_css_class("warning");
-                s_b1_hang.add_css_class("dim-label");
-                s_i1_hang.set_icon_name(Some("call-start-symbolic"));
-                s_i1_hang.remove_css_class("speaker-green-icon");
-                s_i1_hang.add_css_class("dim-label");
-                s_vol1_hang.set_visible(false);
-                s_vol2_hang.set_visible(false);
-                s_b2_hang.set_text(&crate::i18n::tr("Free"));
-                s_i2_hang.set_icon_name(Some("call-start-symbolic"));
+                s_ext_hang.set_text("");
+                sync_held_hang(&[]);
                 on_sel_hang("journal");
 
                 if let Some(ref h) = *h_hang.borrow() {
@@ -1744,7 +1749,7 @@ impl MainWindow {
         };
 
         let hang_c1 = do_hangup.clone();
-        sidebar_comps.docked_hangup_btn.connect_clicked(move |_| {
+        active_call_bar.hangup_btn.connect_clicked(move |_| {
             hang_c1();
         });
 
@@ -1753,11 +1758,11 @@ impl MainWindow {
             hang_c2();
         });
 
-        // Wire Mute Action (Synchronized between in-call view and sidebar docked bar)
+        // Wire Mute Action (Synchronized between in-call view and active-call bar)
         let eb_mute = engine_bridge.clone();
         let active_c_mute = active_call.clone();
         let i_mute_click = incall_comps.mute_button.clone();
-        let s_mute_click = sidebar_comps.docked_mute_btn.clone();
+        let s_mute_click = active_call_bar.mute_btn.clone();
         let toast_mute = toast_overlay.clone();
 
         let do_toggle_mute = {
@@ -1813,22 +1818,23 @@ impl MainWindow {
         });
 
         let mute_c2 = do_toggle_mute.clone();
-        sidebar_comps.docked_mute_btn.connect_clicked(move |_| {
+        active_call_bar.mute_btn.connect_clicked(move |_| {
             mute_c2();
         });
 
         // Wire Hold button in in-call view
         let eb_single_hold = engine_bridge.clone();
         let act_single_hold = active_call.clone();
-        let hld_single_hold = held_call.clone();
+        let hld_single_hold = held_calls.clone();
         let toast_hold = toast_overlay.clone();
         let h_btn_icon = incall_comps.hold_button.clone();
-        let s_b1_hold = sidebar_comps.line1_badge.clone();
+        let s_ext_hold = active_call_bar.ext_label.clone();
+        let i_ext_hold = incall_comps.caller_ext_label.clone();
         let swap_cb = do_swap.clone();
 
         incall_comps.hold_button.connect_clicked(move |_| {
-            if hld_single_hold.borrow().is_some() {
-                swap_cb();
+            if !hld_single_hold.borrow().is_empty() {
+                swap_cb(None);
             } else {
                 let mut act = act_single_hold.borrow_mut();
                 if let Some(ref mut c) = *act {
@@ -1847,10 +1853,9 @@ impl MainWindow {
                     if is_h {
                         h_btn_icon.add_css_class("suggested-action");
                         h_btn_icon.set_icon_name("media-playback-start-symbolic");
-                        h_btn_icon.set_tooltip_text(Some(&crate::i18n::tr("Resume call")));
-                        s_b1_hold.set_text(&crate::i18n::tr("On Hold"));
-                        s_b1_hold.remove_css_class("success");
-                        s_b1_hold.add_css_class("warning");
+                        h_btn_icon.set_tooltip_text(Some(&crate::i18n::tr("Resume")));
+                        s_ext_hold.set_text(&crate::i18n::tr("On hold"));
+                        i_ext_hold.set_text(&format!("{} • {}", c.extension, crate::i18n::tr("On hold")));
                         let t = adw::Toast::new(&crate::i18n::tr("Call on hold"));
                         t.set_timeout(2);
                         toast_hold.add_toast(t);
@@ -1858,9 +1863,8 @@ impl MainWindow {
                         h_btn_icon.remove_css_class("suggested-action");
                         h_btn_icon.set_icon_name("media-playback-pause-symbolic");
                         h_btn_icon.set_tooltip_text(Some(&crate::i18n::tr("Hold")));
-                        s_b1_hold.set_text(&crate::i18n::tr("Active"));
-                        s_b1_hold.remove_css_class("warning");
-                        s_b1_hold.add_css_class("success");
+                        s_ext_hold.set_text("");
+                        i_ext_hold.set_text(&c.extension);
                         let t = adw::Toast::new(&crate::i18n::tr("Call resumed"));
                         t.set_timeout(2);
                         toast_hold.add_toast(t);
@@ -1873,37 +1877,30 @@ impl MainWindow {
         let eb_trans = engine_bridge.clone();
         let bridge_trans = bridge.clone();
         let act_trans = active_call.clone();
-        let hld_trans = held_call.clone();
+        let hld_trans = held_calls.clone();
         let in_cid_trans = current_incoming_call_id.clone();
         let cb_trans = call_banner.clone();
         let app_trans = app.clone();
         let ring_trans = ringtone_player.clone();
         let toast_trans = toast_overlay.clone();
         let finish_ui_trans = finish_active_call_ui.clone();
-        let s_held_box_trans = sidebar_comps.docked_held_box.clone();
-        let i_banner_trans = incall_comps.held_banner.clone();
-        let s_b2_trans = sidebar_comps.line2_badge.clone();
-        let s_i2_trans = sidebar_comps.line2_icon.clone();
-        let s_vol2_trans = sidebar_comps.line2_volume_scale.clone();
 
-        let clear_held_line_ui = {
-            let hld_ref = held_call.clone();
-            let s_hb = s_held_box_trans.clone();
-            let i_hb = i_banner_trans.clone();
-            let sb2 = s_b2_trans.clone();
-            let si2 = s_i2_trans.clone();
-            let sv2 = s_vol2_trans.clone();
-            Rc::new(move || {
-                hld_ref.borrow_mut().take();
-                s_hb.set_visible(false);
-                i_hb.set_visible(false);
-                sb2.set_text(&crate::i18n::tr("Free"));
-                si2.set_icon_name(Some("call-start-symbolic"));
-                sv2.set_visible(false);
+        let remove_held_call_ui: Rc<dyn Fn(&str)> = {
+            let hld_ref = held_calls.clone();
+            let sync_h = sync_held_ui.clone();
+            let set_ans_busy_clr = set_answer_all_busy.clone();
+            Rc::new(move |call_id: &str| {
+                let snapshot = {
+                    let mut hld = hld_ref.borrow_mut();
+                    hld.retain(|h| h.id != call_id);
+                    hld.clone()
+                };
+                sync_h(&snapshot);
+                set_ans_busy_clr(false);
             })
         };
 
-        let clear_held_for_trans = clear_held_line_ui.clone();
+        let remove_held_for_trans = remove_held_call_ui.clone();
         let transfer_call: Rc<dyn Fn(String, String)> = Rc::new(move |target_name: String, target_number: String| {
             let dropped_tag = crate::ui::take_last_dropped_call_tag();
             let target: String = target_number
@@ -1923,12 +1920,15 @@ impl MainWindow {
             let cur_st = bridge_trans.load_or_init_data();
             let is_passive = cur_st.passive_mode || crate::is_demo_mode();
 
-            // 0. Held Line 2 was dragged onto a contact -> transfer held call
-            if dropped_tag == "CALL_TRANSFER_HELD" {
-                let held_cid = hld_trans.borrow().as_ref().map(|h| h.id.clone());
+            // 0. Held call was dragged onto a contact -> transfer that held call
+            if dropped_tag == "CALL_TRANSFER_HELD" || dropped_tag.starts_with("CALL_TRANSFER_HELD:") {
+                let held_cid = dropped_tag
+                    .strip_prefix("CALL_TRANSFER_HELD:")
+                    .map(str::to_string)
+                    .or_else(|| hld_trans.borrow().first().map(|h| h.id.clone()));
                 if let Some(hcid) = held_cid {
                     if is_passive {
-                        clear_held_for_trans();
+                        remove_held_for_trans(&hcid);
                         let t = adw::Toast::new(&crate::i18n::trf(
                             "Held line 2 transferred to {name}",
                             &[("name", &disp)],
@@ -1940,11 +1940,11 @@ impl MainWindow {
                         let t_toast = toast_trans.clone();
                         let d_name = disp.clone();
                         let t_num = target.clone();
-                        let clr_h = clear_held_for_trans.clone();
+                        let rem_h = remove_held_for_trans.clone();
                         glib::MainContext::default().spawn_local(async move {
                             match eb.transfer(&hcid, &t_num).await {
                                 Ok(_) => {
-                                    clr_h();
+                                    rem_h(&hcid);
                                     let t = adw::Toast::new(&crate::i18n::trf(
                                         "Held line 2 transferred to {name}",
                                         &[("name", &d_name)],
@@ -2064,27 +2064,31 @@ impl MainWindow {
         });
         *transfer_call_holder.borrow_mut() = Some(transfer_call.clone());
 
-        // Merge calls during consultation (RFC 3891 Attended Transfer: Line 2 <-> Line 1)
-        let connect_two_calls = {
+        // Merge calls during consultation (RFC 3891 Attended Transfer: active <-> chosen held call)
+        let connect_two_calls: Rc<dyn Fn(Option<String>)> = {
             let act_c = active_call.clone();
-            let hld_c = held_call.clone();
+            let hld_c = held_calls.clone();
             let eb_att = engine_bridge.clone();
             let bridge_att = bridge.clone();
             let toast_att = toast_overlay.clone();
-            let clr_held = clear_held_line_ui.clone();
+            let rem_held = remove_held_call_ui.clone();
             let fin_act = finish_active_call_ui.clone();
             let line_op_att = line_op_in_flight.clone();
-            Rc::new(move || {
+            Rc::new(move |target_id: Option<String>| {
                 if line_op_att.get() {
                     return;
                 }
                 let pair = {
                     let act = act_c.borrow();
                     let hld = hld_c.borrow();
-                    if let (Some(cur_act), Some(cur_hld)) = (act.as_ref(), hld.as_ref()) {
+                    let chosen_held = match target_id.as_deref() {
+                        Some(tid) => hld.iter().find(|h| h.id == tid),
+                        None => hld.first(),
+                    };
+                    if let (Some(cur_act), Some(cur_hld)) = (act.as_ref(), chosen_held) {
                         if !cur_act.is_connected {
                             let t = adw::Toast::new(&crate::i18n::tr(
-                                "Wait until the second call is answered before merging.",
+                                "Wait until the call is answered before merging.",
                             ));
                             t.set_timeout(2);
                             toast_att.add_toast(t);
@@ -2103,8 +2107,10 @@ impl MainWindow {
                 if let Some((held_id, held_name, act_id, act_name)) = pair {
                     let is_passive = bridge_att.load_or_init_data().passive_mode || crate::is_demo_mode();
                     if is_passive {
-                        clr_held();
-                        fin_act();
+                        rem_held(&held_id);
+                        if act_c.borrow().as_ref().is_some_and(|c| c.id == act_id) {
+                            fin_act();
+                        }
                         let t = adw::Toast::new(&crate::i18n::trf(
                             "Calls merged: {first} ↔ {second}",
                             &[("first", &held_name), ("second", &act_name)],
@@ -2116,13 +2122,16 @@ impl MainWindow {
                         let line_op_done = line_op_att.clone();
                         let eb = eb_att.clone();
                         let t_toast = toast_att.clone();
-                        let clr_h = clr_held.clone();
+                        let rem_h = rem_held.clone();
                         let fin_a = fin_act.clone();
+                        let act_chk = act_c.clone();
                         glib::MainContext::default().spawn_local(async move {
                             match eb.attended_transfer(&held_id, &act_id).await {
                                 Ok(_) => {
-                                    clr_h();
-                                    fin_a();
+                                    rem_h(&held_id);
+                                    if act_chk.borrow().as_ref().is_some_and(|c| c.id == act_id) {
+                                        fin_a();
+                                    }
                                     let t = adw::Toast::new(&crate::i18n::trf(
                                         "Calls merged: {first} ↔ {second}",
                                         &[("first", &held_name), ("second", &act_name)],
@@ -2146,40 +2155,27 @@ impl MainWindow {
                 }
             })
         };
+        *merge_held_holder.borrow_mut() = Some(connect_two_calls.clone());
 
-        let conn_held1 = connect_two_calls.clone();
-        incall_comps.held_transfer_button.connect_clicked(move |_| {
-            conn_held1();
-        });
-
-        let conn_held2 = connect_two_calls.clone();
-        sidebar_comps.docked_transfer_held_btn.connect_clicked(move |_| {
-            conn_held2();
-        });
-
-        // Dragging Line 1 onto Line 2 (or vice versa) merges both calls
-        let conn_drop1 = connect_two_calls.clone();
-        crate::ui::attach_line_connect_drop_target(
-            &sidebar_comps.line1_chip,
-            "CALL_TRANSFER_HELD",
-            move || conn_drop1(),
-        );
-        let conn_drop2 = connect_two_calls.clone();
-        crate::ui::attach_line_connect_drop_target(
-            &sidebar_comps.line2_chip,
-            "CALL_TRANSFER",
-            move || conn_drop2(),
-        );
-
-        // Clicking Transfer in the in-call view: use the existing Contacts view instead of a modal
-        let hld_check = held_call.clone();
+        // Clicking Transfer in the in-call view:
+        // - 1 held call -> direct attended transfer (merge)
+        // - >= 2 held calls -> ask user to click Merge on the specific held row
+        // - 0 held calls -> open Contacts view for blind/consultation transfer
+        let hld_check = held_calls.clone();
         let conn_held3 = connect_two_calls.clone();
         let on_sel_trans = on_select.clone();
         let c_sb_trans = contacts_search_bar_holder.clone();
         let toast_btn_trans = toast_overlay.clone();
         incall_comps.transfer_button.connect_clicked(move |_| {
-            if hld_check.borrow().is_some() {
-                conn_held3();
+            let held_len = hld_check.borrow().len();
+            if held_len == 1 {
+                conn_held3(None);
+            } else if held_len > 1 {
+                let t = adw::Toast::new(&crate::i18n::tr(
+                    "Click Merge on the held call you want to connect, or drag onto a contact",
+                ));
+                t.set_timeout(3);
+                toast_btn_trans.add_toast(t);
             } else {
                 on_sel_trans("contacts");
                 if let Some(c_sbar) = c_sb_trans.borrow().as_ref() {
@@ -2201,25 +2197,15 @@ impl MainWindow {
         let app_ans = app.clone();
         let toast_ans = toast_overlay.clone();
         let act_ans = active_call.clone();
-        let hld_ans = held_call.clone();
-        let s_caller_ans = sidebar_comps.docked_caller_label.clone();
-        let s_timer_ans = sidebar_comps.docked_timer_label.clone();
-        let s_dock_ans = sidebar_comps.docked_call_box.clone();
-        let s_chip1_ans = sidebar_comps.line1_chip.clone();
-        let s_b1_ans = sidebar_comps.line1_badge.clone();
-        let s_i1_ans = sidebar_comps.line1_icon.clone();
-        let s_vol1_ans = sidebar_comps.line1_volume_scale.clone();
-        let s_b2_ans = sidebar_comps.line2_badge.clone();
-        let s_i2_ans = sidebar_comps.line2_icon.clone();
-        let s_vol2_ans = sidebar_comps.line2_volume_scale.clone();
-        let s_held_box_ans = sidebar_comps.docked_held_box.clone();
-        let s_held_lbl_ans = sidebar_comps.docked_held_label.clone();
-        let s_mute_ans = sidebar_comps.docked_mute_btn.clone();
+        let hld_ans = held_calls.clone();
+        let s_caller_ans = active_call_bar.caller_label.clone();
+        let s_ext_ans = active_call_bar.ext_label.clone();
+        let s_timer_ans = active_call_bar.timer_label.clone();
+        let s_dock_ans = active_call_bar.container.clone();
+        let s_mute_ans = active_call_bar.mute_btn.clone();
         let i_caller_ans = incall_comps.caller_name_label.clone();
         let i_ext_ans = incall_comps.caller_ext_label.clone();
         let i_timer_ans = incall_comps.timer_label.clone();
-        let i_banner_ans = incall_comps.held_banner.clone();
-        let i_held_lbl_ans = incall_comps.held_pill_label.clone();
         let i_mute_ans = incall_comps.mute_button.clone();
         let i_hold_ans = incall_comps.hold_button.clone();
         let on_sel_ans = on_select.clone();
@@ -2227,6 +2213,8 @@ impl MainWindow {
         let ring_ans = ringtone_player.clone();
         let hang_ans = do_hangup.clone();
         let dup_in_cids_ans = duplicate_incoming_call_ids.clone();
+        let set_ans_busy_ans = set_answer_all_busy.clone();
+        let sync_held_ans = sync_held_ui.clone();
 
         answer_btn.connect_clicked(move |_| {
             let cid = in_cid_ans.borrow().clone();
@@ -2234,13 +2222,13 @@ impl MainWindow {
                 &cid,
                 crate::is_demo_mode(),
                 act_ans.borrow().as_ref(),
-                hld_ans.borrow().is_some(),
+                hld_ans.borrow().len(),
             ) {
                 IncomingAnswerGuard::Allow => {}
                 IncomingAnswerGuard::IgnoreEmpty => return,
                 IncomingAnswerGuard::AllLinesBusy => {
                     let t = adw::Toast::new(&crate::i18n::tr(
-                        "Both lines are busy — hang up one call first.",
+                        "All 4 lines are busy — hang up a call first.",
                     ));
                     t.set_timeout(3);
                     toast_ans.add_toast(t);
@@ -2260,11 +2248,11 @@ impl MainWindow {
 
             let disp_name = if !name.is_empty() { name.clone() } else { num.clone() };
 
-            // If a connected call is active on Line 1, park it on Line 2 (hold).
+            // If a connected call is active on Line 1, park it on hold.
             // If Line 1 is merely an unconnected outgoing dial, cancel it instead of parking a zombie call.
             let mut prev_to_hold: Option<String> = None;
             let mut prev_to_cancel: Option<String> = None;
-            {
+            let held_snapshot = {
                 let mut act = act_ans.borrow_mut();
                 let mut hld = hld_ans.borrow_mut();
                 if let Some(prev) = act.take() {
@@ -2274,30 +2262,21 @@ impl MainWindow {
                         if !prev.is_held {
                             prev_to_hold = Some(prev.id.clone());
                         }
-                        *hld = Some(HeldCall {
+                        hld.retain(|x| x.id != prev.id);
+                        hld.insert(0, HeldCall {
                             id: prev.id,
                             caller_name: prev.caller_name.clone(),
                             extension: prev.extension.clone(),
                             duration_secs: prev.duration_secs,
                         });
-                        s_held_lbl_ans.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
-                        s_held_box_ans.set_visible(true);
-                        s_b2_ans.set_text(&crate::i18n::tr("On Hold"));
-                        s_i2_ans.set_icon_name(Some("audio-volume-high-symbolic"));
-                        s_vol2_ans.set_visible(true);
-                        i_held_lbl_ans.set_text(&format!(
-                            "{} ({}) • {} {:02}:{:02}",
-                            prev.caller_name,
-                            prev.extension,
-                            crate::i18n::tr("On hold"),
-                            prev.duration_secs / 60,
-                            prev.duration_secs % 60
-                        ));
-                        i_banner_ans.set_visible(true);
                     }
                 }
                 *act = Some(ActiveCall {
-                    id: if !cid.is_empty() { cid.clone() } else { "call-in".into() },
+                    id: if !cid.is_empty() {
+                        cid.clone()
+                    } else {
+                        crate::engine_bridge::EngineBridge::new_call_id()
+                    },
                     caller_name: disp_name.clone(),
                     extension: num.clone(),
                     full_number: num.clone(),
@@ -2306,7 +2285,10 @@ impl MainWindow {
                     is_held: false,
                     is_connected: true,
                 });
-            }
+                hld.clone()
+            };
+            sync_held_ans(&held_snapshot);
+            set_ans_busy_ans(held_snapshot.len() >= MAX_HELD_CALLS);
 
             // Reset mute & hold buttons for newly answered call
             s_mute_ans.remove_css_class("call-btn-active-mute");
@@ -2320,20 +2302,12 @@ impl MainWindow {
             i_hold_ans.set_tooltip_text(Some(&crate::i18n::tr("Hold")));
 
             s_caller_ans.set_text(&format_caller_display(&disp_name, &num));
+            s_ext_ans.set_text("");
             s_timer_ans.set_text("00:00");
             s_dock_ans.set_visible(true);
-            s_chip1_ans.add_css_class("line-chip-active");
-            s_b1_ans.set_text(&crate::i18n::tr("Active"));
-            s_b1_ans.remove_css_class("dim-label");
-            s_b1_ans.remove_css_class("warning");
-            s_b1_ans.add_css_class("success");
-            s_i1_ans.set_icon_name(Some("audio-volume-high-symbolic"));
-            s_i1_ans.remove_css_class("dim-label");
-            s_i1_ans.add_css_class("speaker-green-icon");
-            s_vol1_ans.set_visible(true);
 
             i_caller_ans.set_text(&disp_name);
-            i_ext_ans.set_text(&crate::i18n::trf("{number} • Line 1 • HD Voice", &[("number", &num)]));
+            i_ext_ans.set_text(&num);
             i_timer_ans.set_text("00:00");
 
             on_sel_ans("incall");
@@ -2424,25 +2398,15 @@ impl MainWindow {
         app.add_action(&action_show);
 
         // Wire Trigger Call Action
-        let s_dock_call = sidebar_comps.docked_call_box.clone();
-        let s_caller_trig = sidebar_comps.docked_caller_label.clone();
-        let s_timer_trig = sidebar_comps.docked_timer_label.clone();
-        let s_chip1_trig = sidebar_comps.line1_chip.clone();
-        let s_b1_trig = sidebar_comps.line1_badge.clone();
-        let s_i1_trig = sidebar_comps.line1_icon.clone();
-        let s_mute_trig = sidebar_comps.docked_mute_btn.clone();
-        let s_vol1_trig = sidebar_comps.line1_volume_scale.clone();
-        let s_vol2_trig = sidebar_comps.line2_volume_scale.clone();
-        let s_b2_trig = sidebar_comps.line2_badge.clone();
-        let s_i2_trig = sidebar_comps.line2_icon.clone();
-        let s_held_box_trig = sidebar_comps.docked_held_box.clone();
-        let s_held_lbl_trig = sidebar_comps.docked_held_label.clone();
+        let s_dock_call = active_call_bar.container.clone();
+        let s_caller_trig = active_call_bar.caller_label.clone();
+        let s_ext_trig = active_call_bar.ext_label.clone();
+        let s_timer_trig = active_call_bar.timer_label.clone();
+        let s_mute_trig = active_call_bar.mute_btn.clone();
 
         let i_caller_trig = incall_comps.caller_name_label.clone();
         let i_ext_trig = incall_comps.caller_ext_label.clone();
         let i_timer_trig = incall_comps.timer_label.clone();
-        let i_banner_trig = incall_comps.held_banner.clone();
-        let i_held_lbl_trig = incall_comps.held_pill_label.clone();
         let i_mute_trig = incall_comps.mute_button.clone();
 
         let is_backend_ready = Rc::new(RefCell::new(false));
@@ -2456,6 +2420,8 @@ impl MainWindow {
         let h_trig = tray_handle.clone();
         let do_hangup_trig = do_hangup.clone();
         let last_dial_trig = last_dial_attempt.clone();
+        let set_ans_busy_trig = set_answer_all_busy.clone();
+        let sync_held_trig = sync_held_ui.clone();
 
         let trigger_call = move |name: String, raw_number: String| {
             let number: String = raw_number
@@ -2479,8 +2445,8 @@ impl MainWindow {
                     .as_ref()
                     .map(|(n, ts)| (n.as_str(), ts.elapsed()));
                 let active_guard = active_c_trig.borrow();
-                let has_held = held_c_trig.borrow().is_some();
-                match check_outgoing_dial_guard(&number, active_guard.as_ref(), has_held, last_ref) {
+                let held_count = held_c_trig.borrow().len();
+                match check_outgoing_dial_guard(&number, active_guard.as_ref(), held_count, last_ref) {
                     OutgoingDialGuard::Allow => {}
                     OutgoingDialGuard::IgnoreDuplicate => return,
                     OutgoingDialGuard::BusyDialing => {
@@ -2493,7 +2459,7 @@ impl MainWindow {
                     }
                     OutgoingDialGuard::AllLinesBusy => {
                         let toast = adw::Toast::new(&crate::i18n::tr(
-                            "Both lines are busy — hang up one call first.",
+                            "All 4 lines are busy — hang up a call first.",
                         ));
                         toast.set_timeout(3);
                         toast_trig.add_toast(toast);
@@ -2570,75 +2536,54 @@ impl MainWindow {
                 });
             }
 
-            let mut act = active_c_trig.borrow_mut();
-            let mut hld = held_c_trig.borrow_mut();
+            let held_snapshot = {
+                let mut act = active_c_trig.borrow_mut();
+                let mut hld = held_c_trig.borrow_mut();
 
-            if act.is_some() {
                 if let Some(prev) = act.take() {
-                    *hld = Some(HeldCall {
+                    hld.retain(|x| x.id != prev.id);
+                    hld.insert(0, HeldCall {
                         id: prev.id,
                         caller_name: prev.caller_name.clone(),
                         extension: prev.extension.clone(),
                         duration_secs: prev.duration_secs,
                     });
-                    s_held_lbl_trig.set_text(&crate::i18n::trf("On hold: {name} ({number})", &[("name", &prev.caller_name), ("number", &prev.extension)]));
-                    s_held_box_trig.set_visible(true);
-
-                    // Previous call moves to Line 2 (on hold)
-                    s_b2_trig.set_text(&crate::i18n::tr("On Hold"));
-                    s_i2_trig.set_icon_name(Some("audio-volume-high-symbolic"));
-                    s_vol2_trig.set_visible(true);
-
-                    i_held_lbl_trig.set_text(&format!(
-                        "{} ({}) • {} {:02}:{:02}",
-                        prev.caller_name,
-                        prev.extension,
-                        crate::i18n::tr("On hold"),
-                        prev.duration_secs / 60,
-                        prev.duration_secs % 60
-                    ));
-                    i_banner_trig.set_visible(true);
                 }
-            } else {
-                s_held_box_trig.set_visible(false);
-                i_banner_trig.set_visible(false);
-                s_b2_trig.set_text(&crate::i18n::tr("Free"));
-                s_i2_trig.set_icon_name(Some("call-start-symbolic"));
-                s_vol2_trig.set_visible(false);
-            }
 
-            *act = Some(ActiveCall {
-                id: call_id.clone(),
-                caller_name: name.clone(),
-                extension: number.clone(),
-                full_number: number.clone(),
-                duration_secs: 0,
-                is_muted: false,
-                is_held: false,
-                is_connected: is_passive,
-            });
+                *act = Some(ActiveCall {
+                    id: call_id.clone(),
+                    caller_name: name.clone(),
+                    extension: number.clone(),
+                    full_number: number.clone(),
+                    duration_secs: 0,
+                    is_muted: false,
+                    is_held: false,
+                    is_connected: is_passive,
+                });
+                hld.clone()
+            };
+            sync_held_trig(&held_snapshot);
+            set_ans_busy_trig(held_snapshot.len() >= MAX_HELD_CALLS && is_passive);
 
             let is_cti = cti_trig.borrow().is_cti();
-            let mode_tag = if crate::is_demo_mode() {
-                crate::i18n::tr("Connected")
+            let incall_ext_txt = if crate::is_demo_mode() {
+                number.clone()
             } else if is_cti {
-                crate::i18n::tr("CTI (Desk Phone)")
+                format!("{} • {}", number, crate::i18n::tr("CTI (Desk Phone)"))
+            } else {
+                format!("{} • {}", number, crate::i18n::tr("Dialing…"))
+            };
+            let bar_ext_txt = if is_passive {
+                String::new()
             } else {
                 crate::i18n::tr("Dialing…")
             };
 
-            // Update Sidebar Dock & show it
+            // Update Active Call Bar & show it
             s_caller_trig.set_text(&format_caller_display(&name, &number));
+            s_ext_trig.set_text(&bar_ext_txt);
             s_timer_trig.set_text("00:00");
             s_dock_call.set_visible(true);
-            s_chip1_trig.add_css_class("line-chip-active");
-            s_b1_trig.set_text(&crate::i18n::tr("Active"));
-            s_b1_trig.remove_css_class("dim-label");
-            s_b1_trig.add_css_class("success");
-            s_i1_trig.set_icon_name(Some("audio-volume-high-symbolic"));
-            s_i1_trig.remove_css_class("dim-label");
-            s_i1_trig.add_css_class("speaker-green-icon");
-            s_vol1_trig.set_visible(true);
 
             // Reset mute indicators
             s_mute_trig.remove_css_class("call-btn-active-mute");
@@ -2650,7 +2595,7 @@ impl MainWindow {
 
             // Update InCall View
             i_caller_trig.set_text(&name);
-            i_ext_trig.set_text(&crate::i18n::trf("{number} • Line 1 • {status}", &[("number", &number), ("status", &mode_tag)]));
+            i_ext_trig.set_text(&incall_ext_txt);
             i_timer_trig.set_text("00:00");
             on_sel_trig("incall");
 
@@ -2748,7 +2693,7 @@ impl MainWindow {
                     id: format!("ext-{}", number),
                     name: if name.is_empty() { number.clone() } else { name },
                     extension: number.clone(),
-                    department: crate::i18n::tr("Speed Dial"),
+                    department: crate::i18n::tr("Favorites"),
                     presence: crate::models::PresenceState::Available,
                     phone: number,
                     extra_phones: Vec::new(),
@@ -2769,25 +2714,26 @@ impl MainWindow {
             let sd_ref = speed_dials.clone();
             let eb_sd = engine_bridge.clone();
             Rc::new(move || {
+                if is_demo {
+                    return;
+                }
                 let current_sds = sd_ref.borrow().clone();
                 let mut st = br_sd.load_or_init_data();
                 st.speed_dials = current_sds.clone();
                 br_sd.save_data(&st);
-                if !is_demo {
-                    let is_swyx = eb_sd.capabilities().pbx_presence;
-                    let own_ext = st.extension.trim().to_string();
-                    let targets: Vec<String> = current_sds
-                        .iter()
-                        .map(|sd| sd.number.trim().to_string())
-                        .filter(|n| {
-                            !n.is_empty()
-                                && (!is_swyx
-                                    || (n != &own_ext && crate::models::is_internal_extension(n)))
-                        })
-                        .take(if is_swyx { 16 } else { 32 })
-                        .collect();
-                    eb_sd.sync_blf_subscriptions(targets);
-                }
+                let is_swyx = eb_sd.capabilities().pbx_presence;
+                let own_ext = st.extension.trim().to_string();
+                let targets: Vec<String> = current_sds
+                    .iter()
+                    .map(|sd| sd.number.trim().to_string())
+                    .filter(|n| {
+                        !n.is_empty()
+                            && (!is_swyx
+                                || (n != &own_ext && crate::models::is_internal_extension(n)))
+                    })
+                    .take(if is_swyx { 16 } else { 32 })
+                    .collect();
+                eb_sd.sync_blf_subscriptions(targets);
             })
         };
 
@@ -2806,6 +2752,9 @@ impl MainWindow {
 
         let bridge_seen = bridge.clone();
         let on_seen_changed = move |seen_ids: Vec<String>| {
+            if is_demo {
+                return;
+            }
             let mut st = bridge_seen.load_or_init_data();
             st.seen_call_ids = seen_ids;
             bridge_seen.save_data(&st);
@@ -3018,8 +2967,8 @@ impl MainWindow {
             .build();
         let vb_clamp = adw::Clamp::builder()
             .maximum_size(560)
-            .margin_top(24)
-            .margin_bottom(24)
+            .margin_top(12)
+            .margin_bottom(12)
             .margin_start(16)
             .margin_end(16)
             .build();
@@ -3037,6 +2986,7 @@ impl MainWindow {
                 crate::i18n::tr("Call your voicemail box, or configure a custom voicemail number in Preferences → Advanced.")
             })
             .build();
+        vb_status.add_css_class("compact");
 
         let vb_call_btn = gtk::Button::builder()
             .margin_top(4)
@@ -3140,17 +3090,21 @@ impl MainWindow {
         split_view.set_hexpand(true);
         split_view.set_vexpand(true);
 
-        // 7. Live 1-Second Timer Tick (active Line 1 & held Line 2)
+        // 7. Live 1-Second Timer Tick (active Line 1 & up to MAX_HELD_CALLS held lines)
         let timer_lbl_i = incall_comps.timer_label.clone();
-        let timer_lbl_s = sidebar_comps.docked_timer_label.clone();
-        let held_lbl_i_tick = incall_comps.held_pill_label.clone();
+        let timer_lbl_s = active_call_bar.timer_label.clone();
+        let update_held_timers_i = incall_comps.update_held_timers.clone();
         let act_timer = active_call.clone();
-        let hld_timer = held_call.clone();
+        let hld_timer = held_calls.clone();
+
+        let mobile_ref_timer = mobile_strip_refresh_holder.clone();
 
         glib::timeout_add_local(Duration::from_secs(1), move || {
+            let mut act_ticked = false;
             {
                 let mut act = act_timer.borrow_mut();
                 if let Some(call) = act.as_mut() {
+                    act_ticked = true;
                     call.duration_secs += 1;
                     let mins = call.duration_secs / 60;
                     let secs = call.duration_secs % 60;
@@ -3161,25 +3115,25 @@ impl MainWindow {
             }
             {
                 let mut hld = hld_timer.borrow_mut();
-                if let Some(held) = hld.as_mut() {
-                    held.duration_secs += 1;
-                    held_lbl_i_tick.set_text(&format!(
-                        "{} ({}) • {} {:02}:{:02}",
-                        held.caller_name,
-                        held.extension,
-                        crate::i18n::tr("On hold"),
-                        held.duration_secs / 60,
-                        held.duration_secs % 60
-                    ));
+                if !hld.is_empty() {
+                    for held in hld.iter_mut() {
+                        held.duration_secs += 1;
+                    }
+                    update_held_timers_i(&hld);
+                    if !act_ticked {
+                        if let Some(ref f) = *mobile_ref_timer.borrow() {
+                            f();
+                        }
+                    }
                 }
             }
             glib::ControlFlow::Continue
         });
 
         // Outer 3-pane container: NavigationSplitView (left + middle) plus a dedicated
-        // right-hand Speed Dial utility pane shown on wide desktop windows (>= 900px)
+        // right-hand Speed Dial utility pane shown on wide desktop windows (>= 850px)
         // whenever the user has Speed Dial favorites. Direct visibility toggle avoids
-        // resize-drag jitter across the 900px breakpoint.
+        // resize-drag jitter across the 850px breakpoint.
         let outer_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         outer_box.set_hexpand(true);
         outer_box.set_vexpand(true);
@@ -3193,7 +3147,6 @@ impl MainWindow {
         right_pane_wrap.set_hexpand(false);
         right_pane_wrap.set_vexpand(true);
         right_pane_wrap.set_visible(false);
-        right_pane_wrap.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         right_pane_wrap.append(&sidebar_comps.speed_dial_pane);
         outer_box.append(&right_pane_wrap);
 
@@ -3204,31 +3157,164 @@ impl MainWindow {
             .sync_create()
             .build();
 
-        // Avoid duplicate call controls: hide the sidebar call card while the in-call page is on screen
-        // (in the collapsed/mobile layout only when the content page is actually shown).
+        // Avoid duplicate call controls: hide the top active-call bar while the in-call page is shown.
         {
             let refresh_dock: Rc<dyn Fn()> = {
                 let cs = content_stack.clone();
-                let sv = split_view.clone();
-                let rev = sidebar_comps.docked_call_revealer.clone();
+                let rev = active_call_bar.revealer.clone();
                 Rc::new(move || {
-                    let incall_visible = cs.visible_child_name().as_deref() == Some("incall")
-                        && (!sv.is_collapsed() || sv.shows_content());
-                    rev.set_reveal_child(!incall_visible);
+                    let on_incall_page = cs.visible_child_name().as_deref() == Some("incall");
+                    rev.set_reveal_child(!on_incall_page);
                 })
             };
             let r1 = refresh_dock.clone();
             content_stack.connect_visible_child_name_notify(move |_| r1());
-            let r2 = refresh_dock.clone();
-            split_view.connect_collapsed_notify(move |_| r2());
-            let r3 = refresh_dock.clone();
-            split_view.connect_show_content_notify(move |_| r3());
             refresh_dock();
         }
-        window.set_content(Some(&outer_box));
+        // Mobile floating call/pickup banner overlay (appears below the 48px HeaderBar in collapsed 1-pane mode
+        // so incoming / waiting calls stay visible even on the root menu without shifting or clipping layout).
+        let window_overlay = gtk::Overlay::new();
+        window_overlay.set_hexpand(true);
+        window_overlay.set_vexpand(true);
+        window_overlay.set_child(Some(&outer_box));
+
+        let mobile_banner_host = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        mobile_banner_host.add_css_class("mobile-banner-overlay");
+        mobile_banner_host.set_valign(gtk::Align::Start);
+        mobile_banner_host.set_halign(gtk::Align::Fill);
+        mobile_banner_host.set_margin_top(48);
+        mobile_banner_host.set_visible(false);
+        window_overlay.add_overlay(&mobile_banner_host);
+
+        let reparent_banner_box = |widget: &gtk::Widget, target: &gtk::Box| {
+            let already_there = widget
+                .parent()
+                .is_some_and(|p| p == *target.upcast_ref::<gtk::Widget>());
+            if !already_there {
+                if let Some(prev_parent) = widget.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) {
+                    prev_parent.remove(widget);
+                }
+                target.append(widget);
+            }
+        };
+
+        let sync_mobile_banner_visibility: Rc<dyn Fn()> = {
+            let sv = split_view.clone();
+            let host = mobile_banner_host.clone();
+            let cb = call_banner.clone();
+            let pr = pickup_revealer.clone();
+            Rc::new(move || {
+                // Read call_banner's own `visible` property rather than `is_visible()` because
+                // GTK4 `is_visible()` returns `false` while parent `mobile_banner_host` is hidden.
+                let call_want_visible = cb.property::<bool>("visible");
+                let pickup_want_visible = pr.reveals_child() || pr.is_child_revealed();
+                host.set_visible(sv.is_collapsed() && (call_want_visible || pickup_want_visible));
+            })
+        };
+
+        let sync_banner_placement: Rc<dyn Fn(bool)> = {
+            let desk_slot = desktop_banner_slot.clone();
+            let mob_host = mobile_banner_host.clone();
+            let cb = call_banner.clone();
+            let pr = pickup_revealer.clone();
+            let pb = pickup_banner.clone();
+            let sync_vis = sync_mobile_banner_visibility.clone();
+            Rc::new(move |collapsed: bool| {
+                let target = if collapsed { &mob_host } else { &desk_slot };
+                reparent_banner_box(cb.upcast_ref(), target);
+                reparent_banner_box(pr.upcast_ref(), target);
+                if collapsed {
+                    cb.add_css_class("mobile-floating-banner");
+                    pb.add_css_class("mobile-floating-banner");
+                } else {
+                    cb.remove_css_class("mobile-floating-banner");
+                    pb.remove_css_class("mobile-floating-banner");
+                }
+                sync_vis();
+            })
+        };
+
+        // Switch held-call Swap/Merge pills to compact 34px icons in narrow / collapsed mobile mode
+        // and keep the mobile-only sidebar active-call return strip & floating banners synced.
+        let schedule_mobile_call_strip: Rc<dyn Fn()> = {
+            let pending = Rc::new(std::cell::Cell::new(false));
+            let sv = split_view.clone();
+            let act_r = active_call.clone();
+            let hld_r = held_calls.clone();
+            let update_strip = sidebar_comps.update_mobile_call_strip.clone();
+            Rc::new(move || {
+                if pending.replace(true) {
+                    return;
+                }
+                let p_flag = pending.clone();
+                let sv = sv.clone();
+                let act_r = act_r.clone();
+                let hld_r = hld_r.clone();
+                let update_strip = update_strip.clone();
+                glib::idle_add_local_once(move || {
+                    p_flag.set(false);
+                    let collapsed = sv.is_collapsed();
+                    if let (Ok(act), Ok(hld)) = (act_r.try_borrow(), hld_r.try_borrow()) {
+                        if let Some(call) = act.as_ref() {
+                            let disp = if !call.caller_name.is_empty() {
+                                call.caller_name.as_str()
+                            } else {
+                                call.extension.as_str()
+                            };
+                            let timer = format!("{:02}:{:02}", call.duration_secs / 60, call.duration_secs % 60);
+                            (update_strip)(collapsed, Some((disp, &timer, call.is_held, hld.len())));
+                        } else if let Some(held) = hld.first() {
+                            let disp = if !held.caller_name.is_empty() {
+                                held.caller_name.as_str()
+                            } else {
+                                held.extension.as_str()
+                            };
+                            let timer = format!("{:02}:{:02}", held.duration_secs / 60, held.duration_secs % 60);
+                            (update_strip)(collapsed, Some((disp, &timer, true, hld.len().saturating_sub(1))));
+                        } else {
+                            (update_strip)(collapsed, None);
+                        }
+                    }
+                });
+            })
+        };
+        *mobile_strip_refresh_holder.borrow_mut() = Some(schedule_mobile_call_strip.clone());
+        {
+            let set_c1 = incall_comps.set_compact_held_actions.clone();
+            let set_c2 = active_call_bar.set_compact_held_actions.clone();
+            let sched_c = schedule_mobile_call_strip.clone();
+            let sync_place = sync_banner_placement.clone();
+            let apply_compact = move |collapsed: bool| {
+                set_c1(collapsed);
+                set_c2(collapsed);
+                sync_place(collapsed);
+                sched_c();
+            };
+            apply_compact(split_view.is_collapsed());
+            split_view.connect_collapsed_notify(move |sv| {
+                apply_compact(sv.is_collapsed());
+            });
+
+            let s_vis = schedule_mobile_call_strip.clone();
+            active_call_bar.container.connect_visible_notify(move |_| s_vis());
+            let s_caller = schedule_mobile_call_strip.clone();
+            active_call_bar.caller_label.connect_label_notify(move |_| s_caller());
+            let s_ext = schedule_mobile_call_strip.clone();
+            active_call_bar.ext_label.connect_label_notify(move |_| s_ext());
+            let s_timer = schedule_mobile_call_strip.clone();
+            active_call_bar.timer_label.connect_label_notify(move |_| s_timer());
+
+            let sv_cb_vis = sync_mobile_banner_visibility.clone();
+            call_banner.connect_visible_notify(move |_| sv_cb_vis());
+            let sv_pr_vis = sync_mobile_banner_visibility.clone();
+            pickup_revealer.connect_reveal_child_notify(move |_| sv_pr_vis());
+            let sv_pr_rev = sync_mobile_banner_visibility.clone();
+            pickup_revealer.connect_child_revealed_notify(move |_| sv_pr_rev());
+        }
+        window.set_content(Some(&window_overlay));
 
         // 8. Responsive Breakpoints (3-Pane Wide / 2-Pane Standard / 1-Pane Mobile / Compact)
-        // Breakpoint 0: Wide desktop window (>= 900px):
+        // Breakpoint 0: Wide desktop window (>= 850px):
         // move Speed Dial out of the left sidebar into its own right-hand utility pane,
         // but only when the user actually has Speed Dial favorites (otherwise keep a clean 2-pane layout).
         let is_wide_window = Rc::new(std::cell::Cell::new(false));
@@ -3247,7 +3333,7 @@ impl MainWindow {
         };
         *refresh_wide_speed_dial_holder.borrow_mut() = Some(refresh_wide_speed_dial.clone());
 
-        let bp_wide = adw::Breakpoint::new(adw::BreakpointCondition::parse("min-width: 900px").unwrap());
+        let bp_wide = adw::Breakpoint::new(adw::BreakpointCondition::parse("min-width: 850px").unwrap());
         let is_wide_on = is_wide_window.clone();
         let rw_on = refresh_wide_speed_dial.clone();
         bp_wide.connect_apply(move |_| {
@@ -3421,6 +3507,87 @@ impl MainWindow {
                 );
             }));
         }
+        if is_demo {
+            // `--demo` showcase shortcuts only: simulate incoming call & colleague pickup banners
+            // offline without any SIP/PBX traffic.
+            let act_demo_in = gtk::gio::SimpleAction::new("demo-incoming-call", None);
+            let b_av_demo = banner_avatar.clone();
+            let b_name_demo = banner_name.clone();
+            let b_details_demo = banner_details.clone();
+            let b_banner_demo = call_banner.clone();
+            let in_cid_demo = current_incoming_call_id.clone();
+            let in_cname_demo = current_incoming_caller_name.clone();
+            let in_cnum_demo = current_caller_number.clone();
+            let act_call_demo = active_call.clone();
+            let hld_calls_demo = held_calls.clone();
+            let set_ans_busy_demo = set_answer_all_busy.clone();
+            act_demo_in.connect_activate(move |_, _| {
+                let act_info = act_call_demo
+                    .borrow()
+                    .as_ref()
+                    .map(|c| (c.extension.clone(), c.is_connected));
+                let (act_ext, act_connected) = act_info.clone().unwrap_or_default();
+                let hld_exts: Vec<String> = hld_calls_demo
+                    .borrow()
+                    .iter()
+                    .map(|h| h.extension.clone())
+                    .collect();
+                let (caller_name, caller_num) = [
+                    ("Clara Weber", "201"),
+                    ("Lukas Berger", "205"),
+                    ("Maya Patel", "203"),
+                    ("Jonas Lindner", "202"),
+                    ("Sofia Rossi", "206"),
+                ]
+                .into_iter()
+                .find(|(_, ext)| *ext != act_ext && !hld_exts.iter().any(|h| h == ext))
+                .unwrap_or(("Sofia Rossi", "206"));
+                b_av_demo.set_text(Some(&crate::ui::clean_name_for_avatar(caller_name)));
+                b_av_demo.set_show_initials(true);
+                b_av_demo.set_custom_image(None::<&gtk::gdk::Paintable>);
+                b_name_demo.set_text(caller_name);
+                let waiting = act_info.is_some();
+                let prefix = if waiting {
+                    crate::i18n::tr("Call waiting")
+                } else {
+                    crate::i18n::tr("Incoming call")
+                };
+                b_details_demo.set_text(&format!("{} • {}", prefix, caller_num));
+                in_cid_demo.borrow_mut().clear();
+                *in_cname_demo.borrow_mut() = caller_name.to_string();
+                *in_cnum_demo.borrow_mut() = caller_num.to_string();
+                set_ans_busy_demo(act_connected && hld_exts.len() >= MAX_HELD_CALLS);
+                b_banner_demo.set_visible(true);
+            });
+            window.add_action(&act_demo_in);
+            app.set_accels_for_action("win.demo-incoming-call", &["<Primary><Shift>i"]);
+
+            let act_demo_pickup = gtk::gio::SimpleAction::new("demo-pickup-call", None);
+            let p_av_demo = pickup_avatar.clone();
+            let p_name_demo = pickup_name.clone();
+            let p_details_demo = pickup_details.clone();
+            let p_rev_demo = pickup_revealer.clone();
+            let p_ext_demo = current_pickup_ext.clone();
+            let p_cname_demo = current_pickup_name.clone();
+            act_demo_pickup.connect_activate(move |_, _| {
+                let colleague_name = "Clara Weber";
+                let colleague_ext = "201";
+                p_av_demo.set_text(Some(&crate::ui::clean_name_for_avatar(colleague_name)));
+                p_av_demo.set_show_initials(true);
+                p_av_demo.set_custom_image(None::<&gtk::gdk::Paintable>);
+                p_name_demo.set_text(colleague_name);
+                p_details_demo.set_text(&crate::i18n::trf(
+                    "Ringing on {extension}{department}",
+                    &[("extension", colleague_ext), ("department", " • Sales")],
+                ));
+                *p_ext_demo.borrow_mut() = colleague_ext.to_string();
+                *p_cname_demo.borrow_mut() = colleague_name.to_string();
+                p_rev_demo.set_reveal_child(!p_rev_demo.reveals_child());
+            });
+            window.add_action(&act_demo_pickup);
+            app.set_accels_for_action("win.demo-pickup-call", &["<Primary><Shift>p"]);
+        }
+
         if !is_demo {
             crate::portals::request_background_portal(
                 engine_bridge.runtime(),
@@ -3439,7 +3606,7 @@ impl MainWindow {
                 let timer_ref = auto_rc_timer.clone();
                 let rc_holder = reconnect_holder.clone();
                 let act_rc = active_call.clone();
-                let hld_rc = held_call.clone();
+                let hld_rc = held_calls.clone();
                 Rc::new(move |reason: &'static str| {
                     if let Some(id) = timer_ref.borrow_mut().take() {
                         id.remove();
@@ -3450,7 +3617,7 @@ impl MainWindow {
                     let hld_inner = hld_rc.clone();
                     let src = glib::timeout_add_local_once(Duration::from_millis(2500), move || {
                         timer_done.borrow_mut().take();
-                        if act_inner.borrow().is_some() || hld_inner.borrow().is_some() {
+                        if act_inner.borrow().is_some() || !hld_inner.borrow().is_empty() {
                             return;
                         }
                         if let Some(ref rc) = *rc_inner.borrow() {
@@ -3640,12 +3807,11 @@ impl MainWindow {
         let b_name_eng = banner_name.clone();
         let b_details_eng = banner_details.clone();
         let b_banner_eng = call_banner.clone();
-        let sv_eng = split_view.clone();
         let app_eng = app.clone();
         let act_eng = active_call.clone();
-        let hld_eng = held_call.clone();
+        let hld_eng = held_calls.clone();
         let finish_ui_eng = finish_active_call_ui.clone();
-        let clear_held_eng = clear_held_line_ui.clone();
+        let rem_held_eng = remove_held_call_ui.clone();
         let ring_eng = ringtone_player.clone();
         let bridge_eng = bridge.clone();
 
@@ -3743,7 +3909,7 @@ impl MainWindow {
                                 let cb_btn = gtk::Button::from_icon_name("call-start-symbolic");
                                 cb_btn.add_css_class("flat");
                                 cb_btn.set_valign(gtk::Align::Center);
-                                cb_btn.set_tooltip_text(Some(&crate::i18n::tr("Call back caller")));
+                                cb_btn.set_tooltip_text(Some(&crate::i18n::tr("Call Back")));
                                 let num = msg.caller_number.clone();
                                 let name = caller.clone();
                                 let tc = tc_vm.clone();
@@ -3893,7 +4059,7 @@ impl MainWindow {
             let tray_h_sc = tray_handle.clone();
             let reg_acc_sc = registered_account.clone();
             let act_sc = active_call.clone();
-            let held_sc = held_call.clone();
+            let held_sc = held_calls.clone();
             let pre_dnd_sc = pre_system_dnd_presence.clone();
             let last_pres_sc = last_local_presence_change.clone();
             let last_fwd_sc = last_local_fwd_change.clone();
@@ -4114,7 +4280,7 @@ impl MainWindow {
                                         .get()
                                         .is_some_and(|t| t.elapsed() < Duration::from_secs(8));
                                     let in_call =
-                                        act_sc.borrow().is_some() || held_sc.borrow().is_some();
+                                        act_sc.borrow().is_some() || !held_sc.borrow().is_empty();
                                     if !recent_pres_local
                                         && !in_call
                                         && pre_dnd_sc.get().is_none()
@@ -4342,7 +4508,8 @@ impl MainWindow {
         let cur_pres_eng = current_presence.clone();
         let i_ext_eng = incall_comps.caller_ext_label.clone();
         let i_timer_eng = incall_comps.timer_label.clone();
-        let s_timer_eng = sidebar_comps.docked_timer_label.clone();
+        let s_ext_eng = active_call_bar.ext_label.clone();
+        let s_timer_eng = active_call_bar.timer_label.clone();
         let apply_caps_eng = apply_provider_caps.clone();
         let hk_pres_eng = sidebar_comps.refresh_hotkeys_presence.clone();
         let c_pres_eng = contacts_view_comps.refresh_presence.clone();
@@ -4352,6 +4519,7 @@ impl MainWindow {
         let p_details_eng = pickup_details.clone();
         let p_ext_eng = current_pickup_ext.clone();
         let p_cname_eng = current_pickup_name.clone();
+        let set_ans_busy_eng = set_answer_all_busy.clone();
         let incoming_is_colleague_or_group: Rc<RefCell<Option<(String, bool)>>> =
             Rc::new(RefCell::new(None));
 
@@ -4723,8 +4891,13 @@ impl MainWindow {
                             (title, body)
                         };
 
+                        let all_busy = act_eng
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|c| c.is_connected)
+                            && hld_eng.borrow().len() >= MAX_HELD_CALLS;
+                        set_ans_busy_eng(all_busy);
                         b_banner_eng.set_visible(true);
-                        sv_eng.set_show_content(true);
 
                         // Ringtone control: NEVER ring loudly during an active call!
                         // - Group / colleague call while on a call: silent (notification only)
@@ -4762,7 +4935,8 @@ impl MainWindow {
                             .filter(|c| c.id == call_id)
                             .map(|c| c.extension.clone());
                         if let Some(ext) = ext {
-                            i_ext_eng.set_text(&crate::i18n::trf("{number} • Line 1 • Ringing…", &[("number", &ext)]));
+                            i_ext_eng.set_text(&format!("{} • {}", ext, crate::i18n::tr("Ringing…")));
+                            s_ext_eng.set_text(&crate::i18n::tr("Ringing…"));
                         }
                     }
                     SoftphoneEvent::CallConnected { call_id, target_number } => {
@@ -4784,9 +4958,11 @@ impl MainWindow {
                             }
                         };
                         if let Some(ext) = ext {
-                            i_ext_eng.set_text(&crate::i18n::trf("{number} • Line 1 • Connected", &[("number", &ext)]));
+                            i_ext_eng.set_text(&ext);
                             i_timer_eng.set_text("00:00");
+                            s_ext_eng.set_text("");
                             s_timer_eng.set_text("00:00");
+                            set_ans_busy_eng(hld_eng.borrow().len() >= MAX_HELD_CALLS);
                         }
 
                         if !target_number.trim().is_empty() {
@@ -4831,8 +5007,8 @@ impl MainWindow {
                         let matching_held_name = {
                             let cur_h = hld_eng.borrow();
                             cur_h
-                                .as_ref()
-                                .filter(|h| h.id == call_id)
+                                .iter()
+                                .find(|h| h.id == call_id)
                                 .map(|h| h.caller_name.clone())
                         };
                         if matching {
@@ -4854,7 +5030,7 @@ impl MainWindow {
                             }
                             finish_ui_eng();
                         } else if let Some(h_name) = matching_held_name {
-                            clear_held_eng();
+                            rem_held_eng(&call_id);
                             if !reason.starts_with("Attended") && !reason.starts_with("Transferred") {
                                 let toast = adw::Toast::new(&crate::i18n::trf(
                                     "Held call ({name}) ended",
@@ -4888,7 +5064,7 @@ impl MainWindow {
                             }
                         }
 
-                        if act_eng.borrow().is_none() && hld_eng.borrow().is_none() {
+                        if act_eng.borrow().is_none() && hld_eng.borrow().is_empty() {
                             if let Some(ref h) = *tray_h_eng.borrow() {
                                 let p = *cur_pres_eng.borrow();
                                 h.update(move |t| {
@@ -5219,10 +5395,7 @@ impl MainWindow {
             let timer_lbl = incall_comps.timer_label.clone();
             Rc::new(move || {
                 name_lbl.set_text("Clara Weber");
-                ext_lbl.set_text(&crate::i18n::trf(
-                    "{number} • Line 1 • Connected",
-                    &[("number", "201")],
-                ));
+                ext_lbl.set_text("201");
                 timer_lbl.set_text("04:12");
                 sel("incall");
             })
