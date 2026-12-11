@@ -90,6 +90,18 @@
   </branding>
 
   <releases>
+    <release version="1.4.0" date="2026-12-11">
+      <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.4.0</url>
+      <description>
+        <ul>
+          <li>Support up to 4 simultaneous calls with a top active-call bar, in-place swap, and compact mobile controls</li>
+          <li>Floating incoming and pickup call banners in compact mobile views with a quick return strip in the sidebar</li>
+          <li>Ranked quick-dial suggestions with keyboard navigation and unified multi-word search across Contacts and Call Journal</li>
+          <li>Native Libadwaita sidebar, compact flat lists, inline search bars, refined chat styling, and auto-saving status notes</li>
+          <li>New keyboard shortcuts (Ctrl+L, Ctrl+M, Alt+1–3), 1-click number copy during calls, and automatic DTMF reset</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.3.2" date="2026-12-08">
       <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.3.2</url>
       <description>
