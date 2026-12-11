@@ -304,12 +304,6 @@ msgstr "Wähltasten einblenden"
 msgid "Number or name"
 msgstr "Rufnummer oder Name"
 
-msgid "Enter number"
-msgstr "Nummer eingeben"
-
-msgid "Backspace"
-msgstr "Ziffer löschen"
-
 msgid "Call {name}"
 msgstr "{name} anrufen"
 
@@ -1171,3 +1165,21 @@ msgstr "Wähltasten ausblenden"
 
 msgid "Ringing…"
 msgstr "Klingelt…"
+
+msgid "Switch to Call Journal"
+msgstr "Zum Rufjournal wechseln"
+
+msgid "Switch to Contacts"
+msgstr "Zu Kontakten wechseln"
+
+msgid "Switch to Voicemail"
+msgstr "Zur Voicemail wechseln"
+
+msgid "Focus dial field"
+msgstr "Wählfeld fokussieren"
+
+msgid "Navigate dial suggestions"
+msgstr "Durch Wählvorschläge navigieren"
+
+msgid "Mute / unmute microphone"
+msgstr "Mikrofon stummschalten / aktivieren"

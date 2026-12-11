@@ -245,12 +245,6 @@ button.call-btn-full-green:disabled {
     transform: none;
 }
 
-.dialer-call-btn:disabled,
-button.dialer-call-btn:disabled {
-    opacity: 0.4;
-    box-shadow: none;
-}
-
 /* Blocked cursor while telephony backend is still initializing or disconnected */
 .call-blocked .call-btn-full-green,
 .call-blocked .call-btn-full-green:hover,
@@ -259,8 +253,6 @@ button.dialer-call-btn:disabled {
 .call-blocked .journal-call-btn:hover,
 .call-blocked .contact-call-btn,
 .call-blocked .contact-call-btn:hover,
-.call-blocked .dialer-call-btn,
-.call-blocked .dialer-call-btn:hover,
 .call-blocked .chat-header-call-btn,
 .call-blocked .chat-header-call-btn:hover {
     opacity: 0.6;
