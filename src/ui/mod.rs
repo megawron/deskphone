@@ -1,6 +1,5 @@
 pub mod chat_window;
 pub mod contacts_view;
-pub mod dialer_view;
 pub mod incall_view;
 pub mod journal_view;
 pub mod settings_dialog;

@@ -363,7 +363,6 @@ use crate::models::{
 };
 use crate::ui::chat_window::{open_chat_window, ChatWindowHandle};
 use crate::ui::contacts_view::create_contacts_view;
-use crate::ui::dialer_view::create_dialer_view;
 use crate::ui::incall_view::{create_active_call_bar, create_incall_view};
 use crate::ui::journal_view::create_journal_view;
 use crate::ui::sidebar::create_sidebar;
@@ -826,15 +825,6 @@ impl MainWindow {
             });
         }
 
-        // 3b. Dedicated Dialer View
-        let tc_dialer_holder: Rc<RefCell<Option<Rc<dyn Fn(String, String)>>>> = Rc::new(RefCell::new(None));
-        let tc_for_dialer = tc_dialer_holder.clone();
-        let dialer_comps = create_dialer_view(move |name, num| {
-            if let Some(tc) = tc_for_dialer.borrow().as_ref() {
-                tc(name, num);
-            }
-        });
-
         // 4. Sidebar Setup
         let cs_select = content_stack.clone();
         let win_title_sel = window_title.clone();
@@ -954,21 +944,6 @@ impl MainWindow {
                     c_page_sel.set_title(&t);
                     win_title_sel.set_title(&t);
                     cs_select.set_visible_child_name("incall");
-                    sb_btn.set_visible(false);
-                    if let Some(j_sbar) = j_sb_holder.borrow().as_ref() {
-                        j_sbar.set_search_mode(false);
-                        j_sbar.set_key_capture_widget(gtk::Widget::NONE);
-                    }
-                    if let Some(c_sbar) = c_sb_holder.borrow().as_ref() {
-                        c_sbar.set_search_mode(false);
-                        c_sbar.set_key_capture_widget(gtk::Widget::NONE);
-                    }
-                }
-                "dialer" => {
-                    let t = crate::i18n::tr("Keypad");
-                    c_page_sel.set_title(&t);
-                    win_title_sel.set_title(&t);
-                    cs_select.set_visible_child_name("dialer");
                     sb_btn.set_visible(false);
                     if let Some(j_sbar) = j_sb_holder.borrow().as_ref() {
                         j_sbar.set_search_mode(false);
@@ -1348,6 +1323,9 @@ impl MainWindow {
 
             let sec_nav = adw::ShortcutsSection::new(Some(&tr("General")));
             sec_nav.add(adw::ShortcutsItem::new(&tr("Search"), "<Primary>f"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Switch to Call Journal"), "<Alt>1"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Switch to Contacts"), "<Alt>2"));
+            sec_nav.add(adw::ShortcutsItem::new(&tr("Switch to Voicemail"), "<Alt>3"));
             sec_nav.add(adw::ShortcutsItem::new(&tr("Main Menu"), "F10"));
             sec_nav.add(adw::ShortcutsItem::new(&tr("Open Preferences"), "<Primary>comma"));
             sec_nav.add(adw::ShortcutsItem::new(&tr("Show Keyboard Shortcuts"), "<Primary>question"));
@@ -1356,7 +1334,10 @@ impl MainWindow {
             dlg.add(sec_nav);
 
             let sec_call = adw::ShortcutsSection::new(Some(&tr("Telephony")));
+            sec_call.add(adw::ShortcutsItem::new(&tr("Focus dial field"), "<Primary>l"));
+            sec_call.add(adw::ShortcutsItem::new(&tr("Navigate dial suggestions"), "Up Down"));
             sec_call.add(adw::ShortcutsItem::new(&tr("Dial number directly (in dial field)"), "Return"));
+            sec_call.add(adw::ShortcutsItem::new(&tr("Mute / unmute microphone"), "<Primary>m"));
             sec_call.add(adw::ShortcutsItem::new(&tr("Open row actions menu"), "<Shift>F10 Menu"));
             sec_call.add(adw::ShortcutsItem::new(&tr("Close search"), "Escape"));
             dlg.add(sec_call);
@@ -1368,6 +1349,43 @@ impl MainWindow {
         app.set_accels_for_action("win.shortcuts", &["<Primary>question", "<Primary><Shift>question"]);
         app.set_accels_for_action("win.close", &["<Primary>w"]);
         app.set_accels_for_action("win.quit", &["<Primary>q"]);
+
+        let act_focus_dial = gtk::gio::SimpleAction::new("focus-dial", None);
+        let sv_dial = split_view.clone();
+        let entry_dial = sidebar_comps.search_entry.clone();
+        act_focus_dial.connect_activate(move |_, _| {
+            if sv_dial.is_collapsed() {
+                sv_dial.set_show_content(false);
+            }
+            entry_dial.grab_focus();
+        });
+        window.add_action(&act_focus_dial);
+        app.set_accels_for_action("win.focus-dial", &["<Primary>l"]);
+
+        let act_toggle_mute = gtk::gio::SimpleAction::new("toggle-mute", None);
+        let act_mute_guard = active_call.clone();
+        let btn_mute_acc = incall_comps.mute_button.clone();
+        act_toggle_mute.connect_activate(move |_, _| {
+            if act_mute_guard.borrow().is_some() {
+                btn_mute_acc.emit_clicked();
+            }
+        });
+        window.add_action(&act_toggle_mute);
+        app.set_accels_for_action("win.toggle-mute", &["<Primary>m"]);
+
+        for (action_name, page, accel) in [
+            ("nav-journal", "journal", "<Alt>1"),
+            ("nav-contacts", "contacts", "<Alt>2"),
+            ("nav-voicemail", "voicebox", "<Alt>3"),
+        ] {
+            let act = gtk::gio::SimpleAction::new(action_name, None);
+            let on_sel_acc = on_select.clone();
+            act.connect_activate(move |_, _| {
+                on_sel_acc(page);
+            });
+            window.add_action(&act);
+            app.set_accels_for_action(&format!("win.{}", action_name), &[accel]);
+        }
 
         let act_close = gtk::gio::SimpleAction::new("close", None);
         let win_close = window.clone();
@@ -2617,9 +2635,8 @@ impl MainWindow {
             }
         };
 
-        // Connect dedicated dialer view & sidebar quick-dial callbacks to trigger_call
+        // Connect sidebar quick-dial callbacks to trigger_call
         let tc_shared = Rc::new(trigger_call.clone());
-        *tc_dialer_holder.borrow_mut() = Some(tc_shared.clone());
         *trigger_call_holder.borrow_mut() = Some(tc_shared);
 
         // Action when clicking/activating an entry in Journal or Contacts:
@@ -3070,9 +3087,6 @@ impl MainWindow {
 
         // 5.4 Page: In-Call (Full Flush View)
         content_stack.add_named(&incall_comps.container, Some("incall"));
-
-        // 5.5 Page: Dialer View (Tastenfeld)
-        content_stack.add_named(&dialer_comps.container, Some("dialer"));
 
         content_box.append(&content_stack);
 

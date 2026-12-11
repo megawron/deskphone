@@ -304,12 +304,6 @@ msgstr ""
 msgid "Number or name"
 msgstr ""
 
-msgid "Enter number"
-msgstr ""
-
-msgid "Backspace"
-msgstr ""
-
 msgid "Call {name}"
 msgstr ""
 
@@ -1168,4 +1162,22 @@ msgid "Hide Dialpad"
 msgstr ""
 
 msgid "Ringing…"
+msgstr ""
+
+msgid "Switch to Call Journal"
+msgstr ""
+
+msgid "Switch to Contacts"
+msgstr ""
+
+msgid "Switch to Voicemail"
+msgstr ""
+
+msgid "Focus dial field"
+msgstr ""
+
+msgid "Navigate dial suggestions"
+msgstr ""
+
+msgid "Mute / unmute microphone"
 msgstr ""
