@@ -1970,6 +1970,13 @@ mod tests {
         let plain = score_dial_search_match("clara", "clara weber", &clara_words, "201", "201", "design", false).unwrap();
         let fav = score_dial_search_match("clara", "clara weber", &clara_words, "201", "201", "design", true).unwrap();
         assert!(fav > plain);
+
+        // 5. Shared multi-word & digit-normalized matcher for Contacts / Call Journal
+        use crate::ui::sidebar::matches_smart_search;
+        assert!(matches_smart_search("clara des", &["clara weber", "201", "design"], "201 0305550199"));
+        assert!(!matches_smart_search("clara eng", &["clara weber", "201", "design"], "201 0305550199"));
+        assert!(matches_smart_search("030-555 01", &["clara weber", "201", "design"], "201 0305550199"));
+        assert!(matches_smart_search("", &["clara weber", "201", "design"], "201 0305550199"));
     }
 }
 

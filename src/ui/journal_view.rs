@@ -214,11 +214,21 @@ where
                     }
                 }
             } else {
-                let name_match = entry.name.to_lowercase().contains(&q);
-                let num_match = entry.number.to_lowercase().contains(&q);
-                let target_match = entry.called_target.to_lowercase().contains(&q);
-                let connected_match = entry.connected_with.to_lowercase().contains(&q);
-                if !name_match && !num_match && !target_match && !connected_match {
+                let name_l = entry.name.to_lowercase();
+                let num_l = entry.number.to_lowercase();
+                let target_l = entry.called_target.to_lowercase();
+                let connected_l = entry.connected_with.to_lowercase();
+                let digits_all = format!(
+                    "{} {} {}",
+                    crate::ui::sidebar::normalize_digits_str(&entry.number),
+                    crate::ui::sidebar::normalize_digits_str(&entry.called_target),
+                    crate::ui::sidebar::normalize_digits_str(&entry.connected_with),
+                );
+                if !crate::ui::sidebar::matches_smart_search(
+                    &q,
+                    &[&name_l, &num_l, &target_l, &connected_l],
+                    &digits_all,
+                ) {
                     continue;
                 }
             }
