@@ -1,7 +1,6 @@
 use gtk4 as gtk;
 use gtk::prelude::*;
 use libadwaita as adw;
-use adw::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -52,17 +51,20 @@ where
 
     // Sliding Search Bar for Call Journal (GNOME HIG)
     let search_bar = gtk::SearchBar::new();
+    search_bar.add_css_class("inline");
     let search_entry = gtk::SearchEntry::new();
     search_entry.set_placeholder_text(Some(&crate::i18n::tr("Search call journal")));
     search_entry.set_width_chars(10);
     search_entry.add_css_class("search-dial-entry");
     search_entry.set_hexpand(true);
-    search_entry.set_margin_start(8);
-    search_entry.set_margin_end(8);
-    search_entry.set_margin_top(6);
-    search_entry.set_margin_bottom(6);
+    search_entry.set_margin_start(6);
+    search_entry.set_margin_end(6);
 
-    search_bar.set_child(Some(&search_entry));
+    let search_clamp = adw::Clamp::builder()
+        .maximum_size(420)
+        .child(&search_entry)
+        .build();
+    search_bar.set_child(Some(&search_clamp));
     search_bar.connect_entry(&search_entry);
     search_bar.set_search_mode(false);
     search_bar.set_show_close_button(false);
@@ -165,6 +167,19 @@ where
     }
     let presence_bindings: Rc<RefCell<Vec<JournalPresenceBinding>>> = Rc::new(RefCell::new(Vec::new()));
     let presence_bindings_for_list = presence_bindings.clone();
+    let row_activate_cbs: Rc<RefCell<Vec<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(Vec::new()));
+    {
+        let cbs = row_activate_cbs.clone();
+        list_box.connect_row_activated(move |_, row| {
+            let cb_opt = usize::try_from(row.index())
+                .ok()
+                .and_then(|idx| cbs.borrow().get(idx).cloned());
+            if let Some(cb) = cb_opt {
+                cb();
+            }
+        });
+    }
+    let row_activate_cbs_for_list = row_activate_cbs.clone();
 
     let empty_status = adw::StatusPage::builder()
         .icon_name("document-open-recent-symbolic")
@@ -177,15 +192,15 @@ where
 
     // Helper to rebuild list rows based on filter
     let rebuild_list = move |filter_type: Option<CallDirection>| {
-        // Clear existing rows & live presence bindings
+        // Clear existing rows, live presence bindings & activation callbacks
         while let Some(child) = list_box_ref.first_child() {
             list_box_ref.remove(&child);
         }
         presence_bindings_for_list.borrow_mut().clear();
+        row_activate_cbs_for_list.borrow_mut().clear();
 
-        // Shared horizontal SizeGroups for aligned columns across rows
+        // Shared horizontal SizeGroup for aligned direction/avatar columns without reserving empty time padding
         let prefix_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-        let meta_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         let mut rendered_count = 0usize;
 
         let q = cur_query_for_filter.borrow().to_lowercase();
@@ -229,14 +244,8 @@ where
                 || (!sd.name.is_empty() && (sd.name == entry.name || matching_contact.as_ref().map(|c| c.name == sd.name).unwrap_or(false)))
             });
 
-            let is_dark = adw::StyleManager::default().is_dark();
-            let star_color = if is_dark { "#f6d32d" } else { "#e5a50a" };
-            let star_span = format!(" <span foreground=\"{}\">★</span>", star_color);
-
-            let row = adw::ActionRow::new();
+            let row = gtk::ListBoxRow::new();
             row.set_activatable(true);
-            row.set_title_lines(1);
-            row.set_subtitle_lines(1);
 
             // 1. Title & Subtitle (avoid duplicate numbers on both lines)
             let resolved_name = if !entry.name.is_empty() && entry.name != entry.number {
@@ -249,7 +258,6 @@ where
             };
 
             let raw_title = resolved_name.unwrap_or(&entry.number);
-            let escaped_title = gtk::glib::markup_escape_text(raw_title);
 
             let base_sub = if resolved_name.is_some() {
                 entry.number.clone()
@@ -266,20 +274,10 @@ where
             } else {
                 base_sub
             };
-            let escaped_subtitle = gtk::glib::markup_escape_text(&raw_subtitle);
-
-            let formatted_title = if is_fav {
-                format!("{}{}", escaped_title, star_span)
-            } else {
-                escaped_title.to_string()
-            };
-
-            row.set_title(&formatted_title);
-            row.set_subtitle(&escaped_subtitle);
 
             // 2. Extra details in hover tooltip: clean and concise
             let fav_text = if is_fav {
-                format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
+                format!(" • {}", crate::i18n::tr("Favorite"))
             } else {
                 String::new()
             };
@@ -302,7 +300,17 @@ where
             };
 
             let time_and_status = if entry.direction == CallDirection::Missed {
-                format!("{} • <span foreground=\"#e01b24\">{}</span>", entry.formatted_full(), crate::i18n::tr("Missed"))
+                let missed_color = if adw::StyleManager::default().is_dark() {
+                    "#ff7b63"
+                } else {
+                    "#c01c28"
+                };
+                format!(
+                    "{} • <span foreground=\"{}\">{}</span>",
+                    entry.formatted_full(),
+                    missed_color,
+                    crate::i18n::tr("Missed")
+                )
             } else {
                 format!("{} • {}: {}", entry.formatted_full(), crate::i18n::tr("Duration"), entry.duration)
             };
@@ -324,7 +332,7 @@ where
             row.set_tooltip_markup(Some(&tooltip_markup));
 
             // 3. Direction icon + profile photo / initials avatar with integrated status dot
-            let prefix_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            let prefix_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             prefix_box.set_valign(gtk::Align::Center);
 
             let (icon_name, icon_class) = match entry.direction {
@@ -358,10 +366,11 @@ where
             prefix_box.append(&avatar);
             prefix_size_group.add_widget(&prefix_box);
 
-            row.add_prefix(&prefix_box);
+            let title_box = crate::ui::build_starred_row_title_box(raw_title, &raw_subtitle, is_fav);
+            row.update_property(&[gtk::accessible::Property::Label(raw_title)]);
 
-            // 4. Suffix: Wann & Wie lange + Callback-Button (kompakt & exakt fluchtend)
-            let suffix_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            // 4. Suffix: Wann & Wie lange + Callback-Button (kompakt & ohne unnötige SizeGroup-Lücken)
+            let suffix_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             suffix_box.set_valign(gtk::Align::Center);
 
             let meta_col = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -388,7 +397,6 @@ where
                 }
             }
 
-            meta_size_group.add_widget(&meta_col);
             suffix_box.append(&meta_col);
 
             // Callback Button
@@ -396,7 +404,7 @@ where
             cb_btn.add_css_class("flat");
             cb_btn.add_css_class("circular");
             cb_btn.add_css_class("journal-call-btn");
-            cb_btn.set_tooltip_text(Some(&crate::i18n::trf("Call back: {name}", &[("name", &entry.name)])));
+            cb_btn.set_tooltip_text(Some(&crate::i18n::trf("Call {name}", &[("name", &entry.name)])));
             cb_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Call back {name}", &[("name", &entry.name)]))]);
 
             let name = entry.name.clone();
@@ -407,7 +415,17 @@ where
             });
 
             suffix_box.append(&cb_btn);
-            row.add_suffix(&suffix_box);
+
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row_box.set_hexpand(true);
+            row_box.set_margin_start(6);
+            row_box.set_margin_end(2);
+            row_box.set_margin_top(2);
+            row_box.set_margin_bottom(2);
+            row_box.append(&prefix_box);
+            row_box.append(&title_box);
+            row_box.append(&suffix_box);
+            row.set_child(Some(&row_box));
 
             // Context actions menu (right-click at cursor, touch long-press, or Menu/Shift+F10)
             let popover = gtk::Popover::new();
@@ -456,14 +474,9 @@ where
             transfer_menu_btn.add_css_class("flat");
             transfer_menu_btn.add_css_class("circular");
             transfer_menu_btn.add_css_class("transfer-context-btn");
-            transfer_menu_btn.set_tooltip_text(Some(&crate::i18n::trf(
-                "Transfer active or ringing call directly to {name} ({number})",
-                &[("name", &target_display_name), ("number", &target_number)],
-            )));
-            transfer_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
-                "Transfer Call to {name}",
-                &[("name", &target_display_name)],
-            ))]);
+            let trans_tip = crate::i18n::trf("Transfer Call to {name}", &[("name", &target_display_name)]);
+            transfer_menu_btn.set_tooltip_text(Some(&trans_tip));
+            transfer_menu_btn.update_property(&[gtk::accessible::Property::Label(&trans_tip)]);
 
             let pop_trans = popover.clone();
             let on_trans_m = on_transfer_action.clone();
@@ -484,9 +497,9 @@ where
                     fav_btn.add_css_class("favorite-star-gold");
                 }
                 let fav_tip = if is_fav {
-                    crate::i18n::tr("Remove from favorites")
+                    crate::i18n::tr("Remove from Favorites")
                 } else {
-                    crate::i18n::tr("Add to favorites")
+                    crate::i18n::tr("Add to Favorites")
                 };
                 fav_btn.set_tooltip_text(Some(&fav_tip));
 
@@ -559,8 +572,9 @@ where
                 let chat_menu_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_menu_btn.add_css_class("flat");
                 chat_menu_btn.add_css_class("circular");
-                chat_menu_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &target_display_name)])));
-                chat_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Send instant message to {name}", &[("name", &target_display_name)]))]);
+                let chat_tip = crate::i18n::trf("Chat with {name}", &[("name", &target_display_name)]);
+                chat_menu_btn.set_tooltip_text(Some(&chat_tip));
+                chat_menu_btn.update_property(&[gtk::accessible::Property::Label(&chat_tip)]);
 
                 let pop_chat = popover.clone();
                 let on_chat_m = on_chat_action.clone();
@@ -577,8 +591,8 @@ where
             let copy_menu_btn = gtk::Button::from_icon_name("edit-copy-symbolic");
             copy_menu_btn.add_css_class("flat");
             copy_menu_btn.add_css_class("circular");
-            copy_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy number")));
-            copy_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy number"))]);
+            copy_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy Number")));
+            copy_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy Number"))]);
 
             let pop_copy = popover.clone();
             let on_sel_m = on_select_num_action.clone();
@@ -606,12 +620,12 @@ where
             let s_seen = seen_missed_ids_for_filter.clone();
             let e_id = entry.id.clone();
             let on_seen_click = on_seen_for_list.clone();
-            row.connect_activated(move |_| {
+            row_activate_cbs_for_list.borrow_mut().push(Rc::new(move || {
                 if s_seen.borrow_mut().insert(e_id.clone()) {
                     on_seen_click(s_seen.borrow().iter().cloned().collect());
                 }
                 show_act(None);
-            });
+            }));
 
             let show_click = show_popover.clone();
             let right_click = gtk::GestureClick::new();

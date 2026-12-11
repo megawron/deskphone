@@ -1,7 +1,6 @@
 use gtk4 as gtk;
 use gtk::prelude::*;
 use libadwaita as adw;
-use adw::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use crate::models::Contact;
@@ -22,7 +21,7 @@ fn format_contact_tooltip_markup(
     dial_target: &str,
 ) -> String {
     let fav_text = if is_fav {
-        format!(" • {}", crate::i18n::tr("Favorite (Speed Dial)"))
+        format!(" • {}", crate::i18n::tr("Favorite"))
     } else {
         String::new()
     };
@@ -54,7 +53,7 @@ fn format_contact_tooltip_markup(
             gtk::glib::markup_escape_text(&c.phone),
             extra_lines,
             status_details,
-            crate::i18n::tr("Drag line here or use actions menu to transfer call"),
+            crate::i18n::tr("Drag active call here to transfer"),
         )
     } else {
         format!(
@@ -92,17 +91,20 @@ where
 
     // 1. Sliding Search Bar (GNOME HIG Standard)
     let search_bar = gtk::SearchBar::new();
+    search_bar.add_css_class("inline");
     let search_entry = gtk::SearchEntry::new();
     search_entry.set_placeholder_text(Some(&crate::i18n::tr("Search contacts")));
     search_entry.set_width_chars(10);
     search_entry.add_css_class("search-dial-entry");
     search_entry.set_hexpand(true);
-    search_entry.set_margin_start(8);
-    search_entry.set_margin_end(8);
-    search_entry.set_margin_top(6);
-    search_entry.set_margin_bottom(6);
+    search_entry.set_margin_start(6);
+    search_entry.set_margin_end(6);
 
-    search_bar.set_child(Some(&search_entry));
+    let search_clamp = adw::Clamp::builder()
+        .maximum_size(420)
+        .child(&search_entry)
+        .build();
+    search_bar.set_child(Some(&search_clamp));
     search_bar.connect_entry(&search_entry);
     search_bar.set_search_mode(false);
     search_bar.set_show_close_button(false);
@@ -122,11 +124,23 @@ where
         ext_lower: String,
         dept_lower: String,
         dot: gtk::Box,
-        row: adw::ActionRow,
+        row: gtk::ListBoxRow,
+        on_activate: Rc<dyn Fn()>,
         is_fav: bool,
     }
 
     let row_items: Rc<RefCell<Vec<ContactRowItem>>> = Rc::new(RefCell::new(Vec::new()));
+    {
+        let items_act = row_items.clone();
+        list_box.connect_row_activated(move |_, row| {
+            let cb_opt = usize::try_from(row.index())
+                .ok()
+                .and_then(|idx| items_act.borrow().get(idx).map(|item| item.on_activate.clone()));
+            if let Some(cb) = cb_opt {
+                cb();
+            }
+        });
+    }
 
     let lb_pop = list_box.clone();
     let contacts_pop = contacts.clone();
@@ -159,8 +173,6 @@ where
         row_items_pop.borrow_mut().clear();
 
         let prefix_size_group = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
-        let is_dark = adw::StyleManager::default().is_dark();
-        let star_color = if is_dark { "#f6d32d" } else { "#e5a50a" };
         let caps = caps_pop.get();
         let mut count = 0usize;
 
@@ -176,16 +188,9 @@ where
                     || (!sd.name.is_empty() && sd.name == c.name)
             });
 
-            let row = adw::ActionRow::new();
+            let row = gtk::ListBoxRow::new();
             row.set_activatable(true);
-            row.set_title_lines(1);
-            row.set_subtitle_lines(1);
 
-            if is_fav {
-                row.set_title(&format!("{} <span foreground=\"{}\">★</span>", gtk::glib::markup_escape_text(&c.name), star_color));
-            } else {
-                row.set_title(&gtk::glib::markup_escape_text(&c.name));
-            }
             let dial_numbers = c.all_dial_numbers();
             let extra_count = dial_numbers.len().saturating_sub(1);
             let extra_suffix = if extra_count > 0 {
@@ -204,7 +209,6 @@ where
             } else {
                 format!("{}{}", c.phone, extra_suffix)
             };
-            row.set_subtitle(&gtk::glib::markup_escape_text(&subtitle));
 
             let show_presence = caps.pbx_presence && c.has_pbx_presence();
             let tooltip_markup = format_contact_tooltip_markup(c, show_presence, is_fav, &dial_target);
@@ -222,7 +226,9 @@ where
             let dot_presence = show_presence.then_some(c.presence);
             let (avatar, dot) = crate::ui::create_presence_avatar_with_dot(&c.name, dot_presence, 32);
             prefix_size_group.add_widget(&avatar);
-            row.add_prefix(&avatar);
+
+            let title_box = crate::ui::build_starred_row_title_box(&c.name, &subtitle, is_fav);
+            row.update_property(&[gtk::accessible::Property::Label(&c.name)]);
 
             let suffix_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             suffix_box.set_valign(gtk::Align::Center);
@@ -233,8 +239,9 @@ where
                 let chat_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_btn.add_css_class("flat");
                 chat_btn.add_css_class("circular");
-                chat_btn.set_tooltip_text(Some(&crate::i18n::trf("Open chat with {name}", &[("name", &c.name)])));
-                chat_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Chat with {name}", &[("name", &c.name)]))]);
+                let chat_tip = crate::i18n::trf("Chat with {name}", &[("name", &c.name)]);
+                chat_btn.set_tooltip_text(Some(&chat_tip));
+                chat_btn.update_property(&[gtk::accessible::Property::Label(&chat_tip)]);
 
                 let c_chat = c.clone();
                 let on_c = on_chat_pop.clone();
@@ -320,6 +327,17 @@ where
             }
             suffix_box.append(&call_btn);
 
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row_box.set_hexpand(true);
+            row_box.set_margin_start(6);
+            row_box.set_margin_end(2);
+            row_box.set_margin_top(2);
+            row_box.set_margin_bottom(2);
+            row_box.append(&avatar);
+            row_box.append(&title_box);
+            row_box.append(&suffix_box);
+            row.set_child(Some(&row_box));
+
             // Context actions menu (right-click at cursor, touch long-press, or Menu/Shift+F10)
             let popover = gtk::Popover::new();
             popover.set_has_arrow(true);
@@ -329,8 +347,6 @@ where
             row.connect_destroy(move |_| {
                 pop_destroy.unparent();
             });
-
-            row.add_suffix(&suffix_box);
 
             let menu_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
             menu_box.set_margin_top(4);
@@ -343,14 +359,9 @@ where
             transfer_menu_btn.add_css_class("flat");
             transfer_menu_btn.add_css_class("circular");
             transfer_menu_btn.add_css_class("transfer-context-btn");
-            transfer_menu_btn.set_tooltip_text(Some(&crate::i18n::trf(
-                "Transfer active or ringing call directly to {name} ({number})",
-                &[("name", &c.name), ("number", &dial_target)],
-            )));
-            transfer_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
-                "Transfer Call to {name}",
-                &[("name", &c.name)],
-            ))]);
+            let trans_tip = crate::i18n::trf("Transfer Call to {name}", &[("name", &c.name)]);
+            transfer_menu_btn.set_tooltip_text(Some(&trans_tip));
+            transfer_menu_btn.update_property(&[gtk::accessible::Property::Label(&trans_tip)]);
 
             let pop_trans = popover.clone();
             let on_trans_m = on_transfer_pop.clone();
@@ -370,9 +381,9 @@ where
                 fav_btn.add_css_class("favorite-star-gold");
             }
             let fav_tip = if is_fav {
-                crate::i18n::tr("Remove from favorites")
+                crate::i18n::tr("Remove from Favorites")
             } else {
-                crate::i18n::tr("Add to favorites")
+                crate::i18n::tr("Add to Favorites")
             };
             fav_btn.set_tooltip_text(Some(&fav_tip));
 
@@ -419,8 +430,9 @@ where
                 let chat_menu_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_menu_btn.add_css_class("flat");
                 chat_menu_btn.add_css_class("circular");
-                chat_menu_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &c.name)])));
-                chat_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Send instant message to {name}", &[("name", &c.name)]))]);
+                let chat_tip = crate::i18n::trf("Chat with {name}", &[("name", &c.name)]);
+                chat_menu_btn.set_tooltip_text(Some(&chat_tip));
+                chat_menu_btn.update_property(&[gtk::accessible::Property::Label(&chat_tip)]);
 
                 let pop_chat = popover.clone();
                 let on_chat_m = on_chat_pop.clone();
@@ -436,8 +448,8 @@ where
             let copy_menu_btn = gtk::Button::from_icon_name("edit-copy-symbolic");
             copy_menu_btn.add_css_class("flat");
             copy_menu_btn.add_css_class("circular");
-            copy_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy number")));
-            copy_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy number"))]);
+            copy_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy Number")));
+            copy_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy Number"))]);
 
             let pop_copy = popover.clone();
             let on_sel_m = on_sel_num_pop.clone();
@@ -462,7 +474,7 @@ where
             };
 
             let show_act = show_popover.clone();
-            row.connect_activated(move |_| {
+            let on_activate: Rc<dyn Fn()> = Rc::new(move || {
                 show_act(None);
             });
 
@@ -513,6 +525,7 @@ where
                 dept_lower: c.department.to_lowercase(),
                 dot,
                 row,
+                on_activate,
                 is_fav,
             });
             count += 1;

@@ -42,8 +42,9 @@ where
     // Ephemeral message buffer tied strictly to this window's lifetime
     let messages: Rc<RefCell<Vec<ChatMessage>>> = Rc::new(RefCell::new(Vec::new()));
 
-    let main_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    main_box.add_css_class("chat-main-container");
+    let toolbar_view = adw::ToolbarView::new();
+    toolbar_view.set_top_bar_style(adw::ToolbarStyle::Flat);
+    toolbar_view.set_bottom_bar_style(adw::ToolbarStyle::Flat);
 
     // ==========================================
     // 1. HeaderBar with native Libadwaita layout & status
@@ -99,11 +100,41 @@ where
 
     header_bar.set_title_widget(Some(&title_box));
 
-    main_box.append(&header_bar);
+    toolbar_view.add_top_bar(&header_bar);
 
     // ==========================================
-    // 2. Messages ScrolledWindow
+    // 2. Empty state (quiet dimmed hint) & Messages ScrolledWindow
     // ==========================================
+    let content_stack = gtk::Stack::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .build();
+
+    let empty_hint = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    empty_hint.set_valign(gtk::Align::Center);
+    empty_hint.set_halign(gtk::Align::Center);
+    empty_hint.set_vexpand(true);
+    empty_hint.set_margin_start(28);
+    empty_hint.set_margin_end(28);
+
+    let hint_icon = gtk::Image::from_icon_name("user-available-symbolic");
+    hint_icon.set_pixel_size(24);
+    hint_icon.add_css_class("dim-label");
+    empty_hint.append(&hint_icon);
+
+    let hint_lbl = gtk::Label::new(Some(&crate::i18n::tr(
+        "Messages are cleared when you close this window.",
+    )));
+    hint_lbl.set_wrap(true);
+    hint_lbl.set_max_width_chars(28);
+    hint_lbl.set_justify(gtk::Justification::Center);
+    hint_lbl.add_css_class("caption");
+    hint_lbl.add_css_class("dim-label");
+    empty_hint.append(&hint_lbl);
+
+    content_stack.add_named(&empty_hint, Some("empty"));
+
     let msg_scroll = gtk::ScrolledWindow::new();
     msg_scroll.set_vexpand(true);
     msg_scroll.set_hexpand(true);
@@ -111,46 +142,16 @@ where
     msg_scroll.set_propagate_natural_height(false);
     msg_scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
 
-    let content_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    content_box.set_vexpand(true);
-
-    // Minimal empty-state hint
-    let hint_card = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    hint_card.set_valign(gtk::Align::Center);
-    hint_card.set_halign(gtk::Align::Center);
-    hint_card.set_vexpand(true);
-    hint_card.set_margin_start(24);
-    hint_card.set_margin_end(24);
-
-    let hint_icon = gtk::Image::from_icon_name("user-available-symbolic");
-    hint_icon.set_pixel_size(28);
-    hint_icon.add_css_class("dim-label");
-    hint_card.append(&hint_icon);
-
-    let hint_title = gtk::Label::new(Some(&crate::i18n::tr("Instant Messaging")));
-    hint_title.add_css_class("heading");
-    hint_card.append(&hint_title);
-
-    let hint_lbl = gtk::Label::new(Some(&crate::i18n::tr(
-        "Send instant messages via SIP MESSAGE (RFC 3428).\nMessages are ephemeral and cleared when closing.",
-    )));
-    hint_lbl.set_wrap(true);
-    hint_lbl.set_justify(gtk::Justification::Center);
-    hint_lbl.add_css_class("caption");
-    hint_lbl.add_css_class("dim-label");
-    hint_card.append(&hint_lbl);
-
     let msg_list = gtk::Box::new(gtk::Orientation::Vertical, 8);
     msg_list.set_margin_top(10);
     msg_list.set_margin_bottom(10);
     msg_list.set_margin_start(12);
     msg_list.set_margin_end(12);
-    msg_list.set_visible(false);
 
-    content_box.append(&hint_card);
-    content_box.append(&msg_list);
-    msg_scroll.set_child(Some(&content_box));
-    main_box.append(&msg_scroll);
+    msg_scroll.set_child(Some(&msg_list));
+    content_stack.add_named(&msg_scroll, Some("messages"));
+    content_stack.set_visible_child_name("empty");
+    toolbar_view.set_content(Some(&content_stack));
 
     // ==========================================
     // 3. Input Bar
@@ -163,35 +164,38 @@ where
     text_entry.set_valign(gtk::Align::Center);
     text_entry.add_css_class("chat-text-entry");
     text_entry.set_placeholder_text(Some(&crate::i18n::tr("Message")));
-    text_entry.set_tooltip_text(Some(&crate::i18n::tr("Press Enter to send")));
 
-    let send_btn = gtk::Button::from_icon_name("mail-send-symbolic");
+    let send_btn = gtk::Button::from_icon_name("paper-plane-symbolic");
     send_btn.add_css_class("chat-send-btn");
     send_btn.set_valign(gtk::Align::Center);
+    send_btn.set_sensitive(false);
     send_btn.set_tooltip_text(Some(&crate::i18n::tr("Send")));
+
+    let send_btn_sens = send_btn.clone();
+    text_entry.connect_changed(move |entry| {
+        send_btn_sens.set_sensitive(!entry.text().trim().is_empty());
+    });
 
     input_bar.append(&text_entry);
     input_bar.append(&send_btn);
-    main_box.append(&input_bar);
+    toolbar_view.add_bottom_bar(&input_bar);
 
-    window.set_content(Some(&main_box));
+    window.set_content(Some(&toolbar_view));
 
     // ==========================================
     // Nachrichten rendern & absenden
     // ==========================================
     let msg_list_ref = msg_list.clone();
     let scroll_ref = msg_scroll.clone();
-    let hint_card_ref = hint_card.clone();
+    let content_stack_ref = content_stack.clone();
 
     let render_messages = Rc::new(move |msgs: &[ChatMessage]| {
         if msgs.is_empty() {
-            hint_card_ref.set_visible(true);
-            msg_list_ref.set_visible(false);
+            content_stack_ref.set_visible_child_name("empty");
             return;
         }
 
-        hint_card_ref.set_visible(false);
-        msg_list_ref.set_visible(true);
+        content_stack_ref.set_visible_child_name("messages");
 
         // Vorherige Nachrichtenblasen leeren
         while let Some(child) = msg_list_ref.first_child() {
