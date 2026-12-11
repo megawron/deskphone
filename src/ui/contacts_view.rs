@@ -123,6 +123,7 @@ where
         name_lower: String,
         ext_lower: String,
         dept_lower: String,
+        digits_all: String,
         dot: gtk::Box,
         row: gtk::ListBoxRow,
         on_activate: Rc<dyn Fn()>,
@@ -513,9 +514,20 @@ where
             lb_pop.append(&row);
 
             let mut searchable_nums = dial_target.to_lowercase();
+            let mut digits_all = format!(
+                "{} {} {}",
+                crate::ui::sidebar::normalize_digits_str(&c.extension),
+                crate::ui::sidebar::normalize_digits_str(&c.phone),
+                crate::ui::sidebar::normalize_digits_str(&dial_target),
+            );
             for ep in &c.extra_phones {
                 searchable_nums.push(' ');
                 searchable_nums.push_str(&ep.number.to_lowercase());
+                let ep_digits = crate::ui::sidebar::normalize_digits_str(&ep.number);
+                if !ep_digits.is_empty() {
+                    digits_all.push(' ');
+                    digits_all.push_str(&ep_digits);
+                }
             }
             row_items_pop.borrow_mut().push(ContactRowItem {
                 id: c.id.clone(),
@@ -523,6 +535,7 @@ where
                 name_lower: c.name.to_lowercase(),
                 ext_lower: searchable_nums,
                 dept_lower: c.department.to_lowercase(),
+                digits_all,
                 dot,
                 row,
                 on_activate,
@@ -550,9 +563,11 @@ where
         if let Some(item) = items.get(idx as usize) {
             let q = cur_query_filter.borrow();
             if !q.is_empty() {
-                return item.name_lower.contains(&*q)
-                    || item.ext_lower.contains(&*q)
-                    || item.dept_lower.contains(&*q);
+                return crate::ui::sidebar::matches_smart_search(
+                    &q,
+                    &[&item.name_lower, &item.ext_lower, &item.dept_lower],
+                    &item.digits_all,
+                );
             }
             true
         } else {

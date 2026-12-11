@@ -100,6 +100,21 @@ pub(crate) fn score_dial_search_match(
     Some(total_score)
 }
 
+/// Multi-word AND search with phone-digit normalization shared across Contacts and Call Journal.
+/// `query` and all `text_fields` should be lowercased; `digits_field` holds whitespace-separated
+/// normalized digit strings for the entry's numbers.
+pub(crate) fn matches_smart_search(query: &str, text_fields: &[&str], digits_field: &str) -> bool {
+    for tok in query.split_whitespace() {
+        let tok_digits = normalize_digits_str(tok);
+        let text_hit = text_fields.iter().any(|f| !f.is_empty() && f.contains(tok));
+        let digit_hit = !tok_digits.is_empty() && digits_field.contains(&tok_digits);
+        if !text_hit && !digit_hit {
+            return false;
+        }
+    }
+    true
+}
+
 /// Validates input in the quick-dial box and resolves a known contact (from phonebook or
 /// speed dials) to `(display_name, target_number)`, or validates a direct phone number /
 /// extension / PBX feature code. Returns `None` if a typed name is not found (call button stays disabled).
