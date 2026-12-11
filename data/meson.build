@@ -42,3 +42,8 @@ install_data(
   'icons/hicolor/symbolic/apps/com.martingawron.Deskphone-symbolic.svg',
   install_dir: datadir / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )
+
+install_data(
+  'icons/hicolor/scalable/actions/paper-plane-symbolic.svg',
+  install_dir: datadir / 'icons' / 'hicolor' / 'scalable' / 'actions',
+)

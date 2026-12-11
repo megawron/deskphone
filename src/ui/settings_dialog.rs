@@ -202,9 +202,9 @@ pub fn open_settings_dialog(
     let row_avatar = adw::ActionRow::builder()
         .title(&tr("Profile Picture"))
         .subtitle(&if has_initial_avatar {
-            tr("Stored on Swyx server")
+            tr("Stored on server")
         } else {
-            tr("No profile picture set")
+            tr("Not set")
         })
         .build();
     row_avatar.add_prefix(&preview_avatar);
@@ -215,13 +215,13 @@ pub fn open_settings_dialog(
 
     let pick_avatar_btn = gtk::Button::with_label(&tr("Change…"));
     pick_avatar_btn.set_valign(gtk::Align::Center);
-    pick_avatar_btn.set_tooltip_text(Some(&tr("Choose a new profile picture (JPEG, PNG, or WebP)")));
+    pick_avatar_btn.set_tooltip_text(Some(&tr("Change Profile Picture")));
 
     let remove_avatar_btn = gtk::Button::from_icon_name("user-trash-symbolic");
     remove_avatar_btn.add_css_class("flat");
     remove_avatar_btn.add_css_class("circular");
     remove_avatar_btn.set_valign(gtk::Align::Center);
-    remove_avatar_btn.set_tooltip_text(Some(&tr("Remove profile picture")));
+    remove_avatar_btn.set_tooltip_text(Some(&tr("Remove Profile Picture")));
     remove_avatar_btn.set_visible(has_initial_avatar);
 
     let avatar_suffix_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -324,14 +324,14 @@ pub fn open_settings_dialog(
                                 side_open.set_custom_image(Some(&tex));
                             }
                             btn_rem_open.set_visible(true);
-                            row_open.set_subtitle(&tr("Stored on Swyx server"));
+                            row_open.set_subtitle(&tr("Stored on server"));
                             on_upd_open();
                             let toast = adw::Toast::new(&tr("Profile picture updated"));
                             toast.set_timeout(3);
                             toast_open.add_toast(toast);
                         }
                         Err(e) => {
-                            row_open.set_subtitle(&tr("Stored on Swyx server"));
+                            row_open.set_subtitle(&tr("Stored on server"));
                             let err_s = e.to_string();
                             let toast = adw::Toast::new(&trf("Upload failed: {error}", &[("error", &err_s)]));
                             toast.set_timeout(4);
@@ -397,14 +397,14 @@ pub fn open_settings_dialog(
                         prev_run.set_custom_image(None::<&gtk::gdk::Texture>);
                         side_run.set_custom_image(None::<&gtk::gdk::Texture>);
                         btn_rem_run.set_visible(false);
-                        row_run.set_subtitle(&tr("No profile picture set"));
+                        row_run.set_subtitle(&tr("Not set"));
                         on_upd_run();
                         let toast = adw::Toast::new(&tr("Profile picture removed"));
                         toast.set_timeout(3);
                         toast_run.add_toast(toast);
                     }
                     Err(e) => {
-                        row_run.set_subtitle(&tr("Stored on Swyx server"));
+                        row_run.set_subtitle(&tr("Stored on server"));
                         let err_s = e.to_string();
                         let toast = adw::Toast::new(&trf("Remove failed: {error}", &[("error", &err_s)]));
                         toast.set_timeout(4);
@@ -465,7 +465,7 @@ pub fn open_settings_dialog(
     ]);
     let row_transport = adw::ComboRow::builder()
         .title(&tr("Transport"))
-        .subtitle(&tr("Use TLS for encrypted signaling (DNS-SRV supported in Automatic mode)"))
+        .subtitle(&tr("TLS encrypts signaling; Automatic supports DNS-SRV"))
         .model(&transport_labels)
         .selected(current_store.sip_transport.index())
         .build();
@@ -525,7 +525,7 @@ pub fn open_settings_dialog(
 
     let advanced_expander = adw::ExpanderRow::builder()
         .title(&tr("Advanced"))
-        .subtitle(&tr("Phone system, transport, encryption, NAT/STUN, and voicemail"))
+        .subtitle(&tr("Phone system, transport, encryption, and voicemail"))
         .expanded(false)
         .build();
     advanced_expander.add_row(&row_provider);
@@ -634,7 +634,7 @@ pub fn open_settings_dialog(
     let test_ring_btn = gtk::Button::from_icon_name("audio-volume-high-symbolic");
     test_ring_btn.add_css_class("flat");
     test_ring_btn.set_valign(gtk::Align::Center);
-    test_ring_btn.set_tooltip_text(Some(&tr("Test ringtone")));
+    test_ring_btn.set_tooltip_text(Some(&tr("Test Ringtone")));
     let out_devs_for_test = output_devices.clone();
     let ring_row_for_test = row_audio_ring.clone();
     let ring_vol_for_test = ring_vol_scale.clone();
@@ -663,19 +663,19 @@ pub fn open_settings_dialog(
 
     let row_gnome_contacts = adw::SwitchRow::builder()
         .title(&tr("Sync GNOME Contacts"))
-        .subtitle(&tr("Include local address books and GNOME Online Accounts"))
+        .subtitle(&tr("Local address books and online accounts"))
         .active(current_store.sync_gnome_contacts)
         .build();
 
     let row_sync_dnd = adw::SwitchRow::builder()
         .title(&tr("Sync with system Do Not Disturb"))
-        .subtitle(&tr("Automatically set Do Not Disturb when GNOME notifications are paused"))
+        .subtitle(&tr("Activate when system notifications are paused"))
         .active(current_store.sync_system_dnd)
         .build();
 
     let row_background = adw::SwitchRow::builder()
         .title(&tr("Run in Background"))
-        .subtitle(&tr("Keep Deskphone active for incoming calls when closing the window"))
+        .subtitle(&tr("Stay reachable for incoming calls when closed"))
         .active(current_store.background_on_close)
         .build();
 
