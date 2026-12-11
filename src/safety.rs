@@ -147,8 +147,10 @@ mod tests {
         // Verify icon theme
         if let Some(display) = gtk::gdk::Display::default() {
             let theme = gtk::IconTheme::for_display(&display);
+            theme.add_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/data/icons"));
             assert!(theme.has_icon("go-jump-symbolic"), "go-jump-symbolic must exist in theme");
             assert!(theme.has_icon("starred-symbolic"), "starred-symbolic must exist in theme");
+            assert!(theme.has_icon("paper-plane-symbolic"), "paper-plane-symbolic must exist in theme");
         }
 
         // Verify speed dial toggle logic
@@ -196,7 +198,6 @@ mod tests {
         let presence = std::rc::Rc::new(std::cell::RefCell::new(crate::models::PresenceState::Available));
         let telephony = std::rc::Rc::new(std::cell::RefCell::new(crate::models::TelephonyMode::Softphone));
         let active_call = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let held_call = std::rc::Rc::new(std::cell::RefCell::new(None));
 
         let speed_dials_rc = std::rc::Rc::new(std::cell::RefCell::new(speed_dials));
         let toast_overlay = adw::ToastOverlay::new();
@@ -205,6 +206,11 @@ mod tests {
             adw::ToastOverlay::new(),
             adw::NavigationSplitView::new(),
         );
+        let t1 = adw::Toast::new("Added");
+        toaster.add_toast(t1.clone());
+        let t2 = adw::Toast::new("Removed");
+        toaster.add_toast(t2);
+        assert_eq!(t1.title().as_deref(), Some("Removed"));
 
         let sidebar = crate::ui::sidebar::create_sidebar(
             contacts.clone(),
@@ -213,8 +219,6 @@ mod tests {
             audio,
             presence,
             telephony,
-            active_call,
-            held_call,
             "Max Mustermann".to_string(),
             "100".to_string(),
             String::new(),
@@ -237,17 +241,17 @@ mod tests {
 
         (sidebar.reload_hotkeys)();
         // Sidebar header displays only the clean short name (extension lives in the hover tooltip)
-        assert_eq!(sidebar.user_label.text(), "Mustermann Max");
+        assert_eq!(sidebar.user_label.text(), "Max Mustermann");
         let status_pill_btn = sidebar
             .user_label
             .ancestor(gtk::Button::static_type())
             .expect("user_label should live inside status_pill button");
         let init_tip = status_pill_btn.tooltip_text().unwrap_or_default();
         assert!(
-            init_tip.contains("Mustermann Max (100)"),
+            init_tip.contains("Max Mustermann (100)"),
             "Hover tooltip should contain user name and extension, got: {init_tip}"
         );
-        (sidebar.update_user_identity)(Some("Gawron Martin"), Some("204"));
+        (sidebar.update_user_identity)(Some("Gawron, Martin"), Some("204"));
         assert_eq!(sidebar.user_label.text(), "Martin Gawron");
         assert!(
             status_pill_btn
@@ -274,12 +278,115 @@ mod tests {
         sidebar.hotkeys_toggle_btn.set_active(true);
         assert!(sidebar.hotkeys_revealer.reveals_child());
 
-        // Verify lines_revealer is hidden while idle and auto-reveals when a call starts
-        assert!(!sidebar.lines_revealer.reveals_child());
-        sidebar.docked_call_box.set_visible(true);
-        assert!(sidebar.lines_revealer.reveals_child());
-        sidebar.docked_call_box.set_visible(false);
-        assert!(!sidebar.lines_revealer.reveals_child());
+        // Verify top content-pane active-call bar initializes hidden with SlideDown revealer & syncs avatar
+        let bar = crate::ui::incall_view::create_active_call_bar(
+            active_call,
+            || {},
+            |_| {},
+            |_| {},
+        );
+        assert!(!bar.container.is_visible());
+        assert!(!bar.held_section.is_visible());
+        assert!(bar.container.has_css_class("active-call-bar"));
+        assert_eq!(bar.revealer.transition_type(), gtk::RevealerTransitionType::SlideDown);
+        bar.caller_label.set_text("Clara Weber (201)");
+        let bar_active_row = bar.container.first_child().unwrap().downcast::<gtk::Box>().unwrap();
+        let bar_info_box = bar_active_row.first_child().unwrap().downcast::<gtk::Box>().unwrap();
+        let bar_avatar = bar_info_box.first_child().unwrap().downcast::<adw::Avatar>().unwrap();
+        assert_eq!(bar_avatar.text().as_deref(), Some("Clara Weber"));
+
+        // Verify 4-line Progressive Disclosure on both ActiveCallBar and InCallView
+        let incall = crate::ui::incall_view::create_incall_view(
+            |_| {},
+            |_| {},
+            |_| {},
+        );
+        assert!(
+            incall.dtmf_digits_label.text().is_empty(),
+            "DTMF display should start cleanly empty without placeholder text"
+        );
+        let mk_held = |id: &str, name: &str, ext: &str, secs: u64| crate::models::HeldCall {
+            id: id.to_string(),
+            caller_name: name.to_string(),
+            extension: ext.to_string(),
+            duration_secs: secs,
+        };
+        let mut h1 = vec![mk_held("h-1", "Clara Weber", "201", 15)];
+        bar.container.set_visible(true);
+        (bar.sync_held_calls)(&h1);
+        (incall.sync_held_calls)(&h1);
+        assert!(bar.held_section.is_visible());
+        assert!(incall.held_list_box.is_visible());
+        let count_children = |b: &gtk::Box| {
+            let mut n = 0;
+            let mut ch = b.first_child();
+            while let Some(w) = ch {
+                n += 1;
+                ch = w.next_sibling();
+            }
+            n
+        };
+        assert_eq!(count_children(&bar.held_section), 1);
+
+        let h2 = vec![
+            mk_held("h-1", "Clara Weber", "201", 20),
+            mk_held("h-2", "Lukas Berger", "205", 45),
+        ];
+        (bar.sync_held_calls)(&h2);
+        (incall.sync_held_calls)(&h2);
+        assert!(bar.held_section.is_visible());
+        assert_eq!(count_children(&bar.held_section), 2);
+        assert_eq!(count_children(&incall.held_list_box), 2);
+
+        let h3 = vec![
+            mk_held("h-1", "Clara Weber", "201", 25),
+            mk_held("h-2", "Lukas Berger", "205", 50),
+            mk_held("h-3", "Maya Patel", "203", 10),
+        ];
+        (bar.sync_held_calls)(&h3);
+        (incall.sync_held_calls)(&h3);
+        assert_eq!(count_children(&bar.held_section), 3);
+        assert_eq!(count_children(&incall.held_list_box), 3);
+
+        // In-place timer update updates subtitle without rebuilding rows
+        h1[0].duration_secs = 75;
+        let h3_updated = vec![
+            mk_held("h-1", "Clara Weber", "201", 75),
+            mk_held("h-2", "Lukas Berger", "205", 50),
+            mk_held("h-3", "Maya Patel", "203", 10),
+        ];
+        (incall.update_held_timers)(&h3_updated);
+        let first_incall_row = incall.held_list_box.first_child().unwrap().downcast::<gtk::Box>().unwrap();
+        let icon_sibling = first_incall_row.first_child().unwrap().next_sibling().unwrap().downcast::<gtk::Box>().unwrap();
+        let sub_lbl = icon_sibling.last_child().unwrap().downcast::<gtk::Label>().unwrap();
+        assert!(sub_lbl.text().contains("01:15"));
+
+        // Verify responsive Swap/Merge icon mode in narrow layout & ext_label auto-hide
+        assert!(!bar.ext_label.is_visible());
+        bar.ext_label.set_text("On hold");
+        assert!(bar.ext_label.is_visible());
+        bar.ext_label.set_text("");
+        assert!(!bar.ext_label.is_visible());
+
+        (bar.set_compact_held_actions)(true);
+        (incall.set_compact_held_actions)(true);
+        let incall_merge_btn = first_incall_row.last_child().unwrap().downcast::<gtk::Button>().unwrap();
+        let incall_swap_btn = incall_merge_btn.prev_sibling().unwrap().downcast::<gtk::Button>().unwrap();
+        assert_eq!(incall_swap_btn.icon_name().as_deref(), Some("object-flip-vertical-symbolic"));
+        assert_eq!(incall_merge_btn.icon_name().as_deref(), Some("mail-forward-symbolic"));
+        (bar.set_compact_held_actions)(false);
+        (incall.set_compact_held_actions)(false);
+        assert_eq!(incall_swap_btn.label().as_deref(), Some("Swap"));
+        assert_eq!(incall_merge_btn.label().as_deref(), Some("Merge"));
+        assert_eq!(incall.caller_ext_button.child(), Some(incall.caller_ext_label.clone().upcast::<gtk::Widget>()));
+
+        // Dropping back to 1 held call restores 1 direct row, and [] hides the section
+        (bar.sync_held_calls)(&h1);
+        assert_eq!(count_children(&bar.held_section), 1);
+        (bar.sync_held_calls)(&[]);
+        (incall.sync_held_calls)(&[]);
+        assert!(!bar.held_section.is_visible());
+        assert!(!incall.held_list_box.is_visible());
 
         // Verify minimalist sidebar ringtone mute indicator transitions
         (sidebar.update_ringtone_indicator)(false, 80);
@@ -334,13 +441,32 @@ mod tests {
         };
         assert!(has_context_popover, "Hotkey button must have context actions Popover parented to it");
 
-        // Verify dial_box is pinned at the bottom of sidebar.container (after middle_box + separator)
+        // Verify dial_box is pinned directly at the bottom of sidebar.container (no outer scroll wrapper)
         let last_child = sidebar.container.last_child().expect("dial_box should be pinned at bottom");
         assert!(last_child.is::<gtk::Box>(), "bottom pinned widget should be dial_box");
         let sep_child = last_child.prev_sibling().expect("separator should precede dial_box");
         assert!(sep_child.is::<gtk::Separator>(), "separator should divide middle area and dial_box");
         let middle_child = sep_child.prev_sibling().expect("middle_box should precede separator");
-        assert!(middle_child.is::<gtk::Box>(), "middle_box should hold speed dial and docked call card");
+        assert!(middle_child.is::<gtk::Box>(), "middle_box should hold inline speed dial");
+        let list_child = middle_child.prev_sibling().expect("list_box should precede middle_box");
+        assert_eq!(list_child, *sidebar.list_box.upcast_ref::<gtk::Widget>());
+        let strip_child = list_child.prev_sibling().expect("mobile_call_btn should precede list_box");
+        assert_eq!(strip_child, *sidebar.mobile_call_btn.upcast_ref::<gtk::Widget>());
+        let hdr_child = strip_child.prev_sibling().expect("header_bar should precede mobile_call_btn");
+        assert_eq!(hdr_child, *sidebar.header_bar.upcast_ref::<gtk::Widget>());
+
+        // Verify mobile-only active-call strip visibility & single-line held state
+        assert!(!sidebar.mobile_call_btn.is_visible());
+        (sidebar.update_mobile_call_strip)(false, Some(("Maya Patel", "01:24", false, 0)));
+        assert!(!sidebar.mobile_call_btn.is_visible(), "mobile strip stays hidden on desktop");
+        (sidebar.update_mobile_call_strip)(true, Some(("Maya Patel", "01:24", false, 3)));
+        assert!(sidebar.mobile_call_btn.is_visible(), "mobile strip shows in collapsed mode");
+        assert!(!sidebar.mobile_call_btn.has_css_class("is-held"));
+        (sidebar.update_mobile_call_strip)(true, Some(("Clara Weber", "00:42", true, 1)));
+        assert!(sidebar.mobile_call_btn.is_visible());
+        assert!(sidebar.mobile_call_btn.has_css_class("is-held"));
+        (sidebar.update_mobile_call_strip)(true, None);
+        assert!(!sidebar.mobile_call_btn.is_visible());
 
         // Verify detaching Speed Dial moves hotkey_list_box into the right-hand utility pane and back
         (sidebar.set_speed_dial_detached)(true);
@@ -514,6 +640,20 @@ mod tests {
         resp_split.set_show_content(false);
         assert!(!resp_split.shows_content());
 
+        // Regression check: GTK4 `is_visible()` returns false while parent host is hidden,
+        // so overlay banner visibility sync must read `property::<bool>("visible")`.
+        let host_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        host_box.set_visible(false);
+        let child_banner = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        child_banner.set_visible(false);
+        host_box.append(&child_banner);
+        child_banner.set_visible(true);
+        assert!(!child_banner.is_visible());
+        assert!(child_banner.property::<bool>("visible"));
+        host_box.set_visible(child_banner.property::<bool>("visible"));
+        assert!(host_box.is_visible());
+        assert!(child_banner.is_visible());
+
         let window = adw::ApplicationWindow::builder()
             .default_width(860)
             .default_height(580)
@@ -533,6 +673,29 @@ mod tests {
         action_row.set_subtitle_lines(1);
         assert_eq!(action_row.title_lines(), 1);
         assert_eq!(action_row.subtitle_lines(), 1);
+
+        let starred_box = crate::ui::build_starred_row_title_box("Alice", "100", true);
+        let title_line = starred_box
+            .first_child()
+            .expect("title line must exist")
+            .downcast::<gtk::Box>()
+            .expect("title line must be a Box");
+        let star_img = title_line
+            .last_child()
+            .expect("star icon must exist when is_fav=true")
+            .downcast::<gtk::Image>()
+            .expect("favorite star must be a gtk::Image");
+        assert_eq!(star_img.icon_name().as_deref(), Some("starred-symbolic"));
+        assert_eq!(star_img.pixel_size(), 12);
+        assert!(star_img.has_css_class("favorite-star-gold"));
+
+        let unstarred_box = crate::ui::build_starred_row_title_box("Bob", "101", false);
+        let plain_line = unstarred_box
+            .first_child()
+            .expect("title line must exist")
+            .downcast::<gtk::Box>()
+            .expect("title line must be a Box");
+        assert!(plain_line.last_child().unwrap().downcast::<gtk::Label>().is_ok());
     }
 
     #[test]
@@ -726,6 +889,9 @@ mod tests {
         assert_eq!(clean_name_for_avatar("Musterfrau E. 102"), "E. Musterfrau");
         assert_eq!(clean_name_for_avatar("Schmidt A. 103"), "A. Schmidt");
         assert_eq!(clean_name_for_avatar("Weber T."), "T. Weber");
+        assert_eq!(clean_name_for_avatar("Weber, Clara"), "Clara Weber");
+        assert_eq!(clean_name_for_avatar("Clara Weber"), "Clara Weber");
+        assert_eq!(clean_name_for_avatar("Maya Patel"), "Maya Patel");
         assert_eq!(clean_name_for_avatar("Support"), "Support");
 
         use crate::ui::sidebar::format_hotkey_display_name;
@@ -821,21 +987,21 @@ mod tests {
         use crate::models::ActiveCall;
         use crate::ui::window::{
             check_incoming_answer_guard, check_outgoing_dial_guard, IncomingAnswerGuard,
-            OutgoingDialGuard,
+            OutgoingDialGuard, MAX_HELD_CALLS,
         };
 
         // Idle: dialing is allowed
-        assert_eq!(check_outgoing_dial_guard("839", None, false, None), OutgoingDialGuard::Allow);
+        assert_eq!(check_outgoing_dial_guard("839", None, 0, None), OutgoingDialGuard::Allow);
 
         // Rapid double-click to the same number within 1.5s is ignored
         assert_eq!(
-            check_outgoing_dial_guard("839", None, false, Some(("839", Duration::from_millis(340)))),
+            check_outgoing_dial_guard("839", None, 0, Some(("839", Duration::from_millis(340)))),
             OutgoingDialGuard::IgnoreDuplicate
         );
 
         // After debounce window with no active call, dialing again is allowed
         assert_eq!(
-            check_outgoing_dial_guard("839", None, false, Some(("839", Duration::from_secs(2)))),
+            check_outgoing_dial_guard("839", None, 0, Some(("839", Duration::from_secs(2)))),
             OutgoingDialGuard::Allow
         );
 
@@ -851,45 +1017,51 @@ mod tests {
             is_connected: false,
         };
         assert_eq!(
-            check_outgoing_dial_guard("839", Some(&dialing_call), false, None),
+            check_outgoing_dial_guard("839", Some(&dialing_call), 0, None),
             OutgoingDialGuard::IgnoreDuplicate
         );
         assert_eq!(
-            check_outgoing_dial_guard("836", Some(&dialing_call), false, None),
+            check_outgoing_dial_guard("836", Some(&dialing_call), 0, None),
             OutgoingDialGuard::BusyDialing
         );
 
-        // Once Line 1 is connected and Line 2 is free, consultation dial is allowed
+        // Once Line 1 is connected and 0, 1, or 2 calls are held (< MAX_HELD_CALLS = 3), consultation dial is allowed
         let mut connected_call = dialing_call.clone();
         connected_call.is_connected = true;
-        assert_eq!(
-            check_outgoing_dial_guard("836", Some(&connected_call), false, None),
-            OutgoingDialGuard::Allow
-        );
+        for held_cnt in 0..MAX_HELD_CALLS {
+            assert_eq!(
+                check_outgoing_dial_guard("836", Some(&connected_call), held_cnt, None),
+                OutgoingDialGuard::Allow
+            );
+            assert_eq!(
+                check_incoming_answer_guard("cid-in-next", false, Some(&connected_call), held_cnt),
+                IncomingAnswerGuard::Allow
+            );
+        }
 
-        // When BOTH Line 1 (connected) and Line 2 (held) are occupied, a 3rd call is blocked
+        // When all 4 lines (1 connected + MAX_HELD_CALLS = 3 held) are occupied, a 5th call is blocked
         assert_eq!(
-            check_outgoing_dial_guard("837", Some(&connected_call), true, None),
+            check_outgoing_dial_guard("837", Some(&connected_call), MAX_HELD_CALLS, None),
             OutgoingDialGuard::AllLinesBusy
         );
 
         // Incoming answer guard: empty Call-ID on double-click is ignored in non-demo mode
         assert_eq!(
-            check_incoming_answer_guard("", false, Some(&connected_call), false),
+            check_incoming_answer_guard("", false, Some(&connected_call), 0),
             IncomingAnswerGuard::IgnoreEmpty
         );
         assert_eq!(
-            check_incoming_answer_guard("", true, None, false),
+            check_incoming_answer_guard("", true, None, 0),
             IncomingAnswerGuard::Allow
         );
-        // Answering a 3rd call while both Line 1 (connected) and Line 2 (held) are busy is blocked
+        // Answering a 5th call while all 4 lines are busy is blocked
         assert_eq!(
-            check_incoming_answer_guard("cid-in-3", false, Some(&connected_call), true),
+            check_incoming_answer_guard("cid-in-5", false, Some(&connected_call), MAX_HELD_CALLS),
             IncomingAnswerGuard::AllLinesBusy
         );
-        // Answering while Line 1 is merely an unconnected outgoing dial is allowed (cancels dial cleanly)
+        // Answering while Line 1 is merely an unconnected outgoing dial is allowed even if 3 calls are held (cancels dial cleanly)
         assert_eq!(
-            check_incoming_answer_guard("cid-in-2", false, Some(&dialing_call), true),
+            check_incoming_answer_guard("cid-in-4", false, Some(&dialing_call), MAX_HELD_CALLS),
             IncomingAnswerGuard::Allow
         );
     }
@@ -1549,27 +1721,70 @@ mod tests {
         // Demo store must never hold real credentials or trigger live EDS sync
         assert!(demo.password.is_empty());
         assert!(!demo.sync_gnome_contacts);
+
+        // Verify demo-mode disk isolation: saving/loading in demo mode must never touch real data.json
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "deskphone_demo_isolation_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let bridge = crate::swyx_bridge::SwyxBridge::with_config_dir(tmp_dir.clone());
+
+        let mut real_store = crate::swyx_bridge::SwyxDataStore::default();
+        real_store.user_name = "Real User".into();
+        real_store.speed_dials = vec![crate::models::SpeedDialEntry {
+            id: 1,
+            name: "Real Colleague".into(),
+            number: "777".into(),
+            state: 0,
+            entity_id: 777,
+        }];
+        bridge.save_data_with_demo(&real_store, false);
+        let original_bytes = std::fs::read(tmp_dir.join("data.json")).unwrap();
+
+        // Attempting to save demo data or overwrite speed dials in demo mode is a strict no-op
+        bridge.save_data_with_demo(&demo, true);
+        assert_eq!(
+            std::fs::read(tmp_dir.join("data.json")).unwrap(),
+            original_bytes,
+            "Demo mode must never overwrite real user config or favorites"
+        );
+
+        let loaded_demo = bridge.load_or_init_data_with_demo(true);
+        assert_eq!(loaded_demo.user_name, demo.user_name);
+        let loaded_real = bridge.load_or_init_data_with_demo(false);
+        assert_eq!(loaded_real.speed_dials.len(), 1);
+        assert_eq!(loaded_real.speed_dials[0].number, "777");
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 
     #[test]
     fn test_format_user_header() {
         use crate::ui::sidebar::format_user_header;
 
-        let (label, tip) = format_user_header("Gawron Martin", "204", true, false, "");
+        let (label, tip) = format_user_header("Gawron, Martin", "204", true, false, "");
         assert_eq!(label, "Martin Gawron");
         assert!(tip.starts_with("Martin Gawron (204) • "), "tip={tip}");
 
+        let (label_plain, _) = format_user_header("Martin Gawron", "204", true, false, "");
+        assert_eq!(label_plain, "Martin Gawron");
+        let (label_abbr, _) = format_user_header("Gawron M.", "204", true, false, "");
+        assert_eq!(label_abbr, "M. Gawron");
+
         let (label_fwd, tip_fwd) =
-            format_user_header("Gawron Martin", "204", true, true, "017012345");
+            format_user_header("Gawron, Martin", "204", true, true, "017012345");
         assert_eq!(label_fwd, "Martin Gawron");
         assert!(tip_fwd.contains("Martin Gawron (204)"), "tip={tip_fwd}");
         assert!(tip_fwd.contains("017012345"), "tip={tip_fwd}");
 
-        let (label_sip, tip_sip) = format_user_header("Gawron Martin", "204", false, false, "");
+        let (label_sip, tip_sip) = format_user_header("Gawron, Martin", "204", false, false, "");
         assert_eq!(label_sip, "Martin Gawron");
         assert!(tip_sip.starts_with("Martin Gawron (204) • "), "tip={tip_sip}");
 
-        let (label_no_ext, tip_no_ext) = format_user_header("Gawron Martin", "", true, false, "");
+        let (label_no_ext, tip_no_ext) = format_user_header("Gawron, Martin", "", true, false, "");
         assert_eq!(label_no_ext, "Martin Gawron");
         assert!(!tip_no_ext.contains("()"), "tip={tip_no_ext}");
 
@@ -1581,7 +1796,7 @@ mod tests {
         assert_eq!(label_empty, "Deskphone");
 
         let (label_note, tip_note) = crate::ui::sidebar::format_user_header_with_status(
-            "Gawron Martin",
+            "Gawron, Martin",
             "204",
             true,
             false,
@@ -1710,6 +1925,46 @@ mod tests {
         assert_eq!(row_val.subtitle_lines(), 0);
         assert!(row_val.factory().is_some());
         assert!(row_val.list_factory().is_some());
+    }
+
+    #[test]
+    fn test_score_dial_search_match_ranking_and_normalization() {
+        use crate::ui::sidebar::score_dial_search_match;
+
+        let anna_words = vec!["anna".into(), "mueller".into()];
+        let clara_words = vec!["clara".into(), "weber".into()];
+        let maya_words = vec!["maya".into(), "patel".into()];
+
+        // 1. Prefix match ("a") outranks mid-word substring match
+        let s_anna = score_dial_search_match("a", "anna mueller", &anna_words, "210", "210", "sales", false).unwrap();
+        let s_clara = score_dial_search_match("a", "clara weber", &clara_words, "201", "201", "design", false).unwrap();
+        assert!(s_anna > s_clara, "prefix match should outrank mid-string match");
+
+        // 2. Multi-word partial query ("m pat") matches "Maya Patel"
+        let s_maya = score_dial_search_match("m pat", "maya patel", &maya_words, "203", "203", "product", false);
+        assert!(s_maya.is_some(), "multi-word query 'm pat' should match Maya Patel");
+        assert!(score_dial_search_match("m pat", "clara weber", &clara_words, "201", "201", "design", false).is_none());
+
+        // 3. Format-agnostic digit normalization ("0301234" matches "+49 30-123456" stored as digits "4930123456" / "030123456")
+        assert!(score_dial_search_match(
+            "0301234",
+            "northwind support",
+            &["northwind".into(), "support".into()],
+            "",
+            "030123456",
+            "",
+            false,
+        )
+        .is_some());
+
+        // 4. Exact extension match outranks partial extension/name match, and favorite bonus breaks ties
+        let exact = score_dial_search_match("20", "bob", &["bob".into()], "20", "20", "", false).unwrap();
+        let prefix = score_dial_search_match("20", "bob", &["bob".into()], "201", "201", "", false).unwrap();
+        assert!(exact > prefix);
+
+        let plain = score_dial_search_match("clara", "clara weber", &clara_words, "201", "201", "design", false).unwrap();
+        let fav = score_dial_search_match("clara", "clara weber", &clara_words, "201", "201", "design", true).unwrap();
+        assert!(fav > plain);
     }
 }
 

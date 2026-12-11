@@ -42,8 +42,8 @@
 
 /* Status dot badge with crisp cutout (2px separator in row background color) */
 .presence-badge-dot {
-    min-width: 10px;
-    min-height: 10px;
+    min-width: 8px;
+    min-height: 8px;
     border-radius: 9999px;
     border: 2px solid var(--card-bg-color);
     background-clip: padding-box;
@@ -54,6 +54,10 @@
 
 popover .presence-badge-dot {
     border-color: var(--popover-bg-color);
+}
+
+.direct-list .presence-badge-dot {
+    border-color: var(--window-bg-color);
 }
 
 /* Presence & Call Forwarding popover styled to match native Libadwaita popover.menu */
@@ -125,32 +129,6 @@ avatar.avatar-neutral-number {
     color: #e5a50a;
 }
 
-@media (prefers-color-scheme: dark) {
-    .favorite-star-gold {
-        color: #f6d32d;
-    }
-}
-
-.sidebar-container {
-    background-color: var(--sidebar-bg-color);
-    border-right: 1px solid color-mix(in srgb, var(--window-fg-color) 8%, transparent);
-}
-
-/* Override Libadwaita's harsh dark sidebar-pane shadow so vertical dividers stay soft & clean */
-navigation-split-view > .sidebar-pane,
-navigation-split-view > .sidebar-pane:dir(ltr),
-navigation-split-view > .sidebar-pane:dir(rtl),
-navigation-split-view > .sidebar-pane banner > revealer > widget {
-    box-shadow: none;
-}
-
-/* In collapsed / mobile single-pane mode, remove right border */
-navigation-split-view.collapsed .sidebar-container,
-navigationsplitview.collapsed .sidebar-container,
-.collapsed .sidebar-container {
-    border-right: none;
-}
-
 .sidebar-container label {
     color: var(--window-fg-color);
 }
@@ -158,7 +136,10 @@ navigationsplitview.collapsed .sidebar-container,
 /* Flat Libadwaita HeaderBars without hard horizontal dividers (AdwToolbarView aesthetic) */
 .hotkeys-header,
 .sidebar-header,
-.content-header {
+.content-header,
+.hotkeys-header:backdrop,
+.sidebar-header:backdrop,
+.content-header:backdrop {
     min-height: 48px;
     padding-top: 0px;
     padding-bottom: 0px;
@@ -196,12 +177,12 @@ navigationsplitview.collapsed .sidebar-container,
 
 /* Autocomplete Popover (Oberhalb des Eingabefelds) */
 .autocomplete-popover {
-    border-radius: 14px;
+    border-radius: 12px;
 }
 
 .autocomplete-popover > contents {
-    padding: 6px;
-    border-radius: 14px;
+    padding: 4px;
+    border-radius: 12px;
 }
 
 .autocomplete-list {
@@ -218,8 +199,9 @@ navigationsplitview.collapsed .sidebar-container,
     border-bottom: none;
     box-shadow: none;
     border-radius: 8px;
-    padding: 6px 8px;
-    margin: 2px 0;
+    min-height: 44px;
+    padding: 2px 6px;
+    margin: 1px 0;
     transition: background-color 120ms ease;
 }
 
@@ -228,10 +210,15 @@ navigationsplitview.collapsed .sidebar-container,
     background-color: color-mix(in srgb, var(--window-fg-color) 8%, transparent);
 }
 
+.autocomplete-list row.autocomplete-row-selected,
+.autocomplete-popover row.autocomplete-row-selected {
+    background-color: color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+}
+
 /* Call Button (Full Width, Green, prominent) */
 .call-btn-full-green {
-    background-color: #2ec27e;
-    color: #ffffff;
+    background-color: var(--success-bg-color, #2ec27e);
+    color: var(--success-fg-color, #ffffff);
     font-weight: 700;
     font-size: 0.95rem;
     border-radius: 10px;
@@ -242,11 +229,11 @@ navigationsplitview.collapsed .sidebar-container,
 }
 
 .call-btn-full-green:hover {
-    background-color: #26ab6e;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 88%, black);
 }
 
 .call-btn-full-green:active {
-    background-color: #1f8b59;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 80%, black);
     transform: scale(0.99);
 }
 
@@ -280,99 +267,73 @@ button.dialer-call-btn:disabled {
 }
 
 .call-blocked .call-btn-full-green:hover {
-    background-color: #2ec27e;
+    background-color: var(--success-bg-color, #2ec27e);
 }
 
 .call-blocked .call-btn-full-green:active {
-    background-color: #2ec27e;
+    background-color: var(--success-bg-color, #2ec27e);
     transform: none;
 }
 
 .call-btn-full-green label {
-    color: #ffffff;
+    color: var(--success-fg-color, #ffffff);
     font-weight: 700;
 }
 
-.docked-call-card {
-    background-color: color-mix(in srgb, var(--card-bg-color) 95%, transparent);
-    border: 1px solid alpha(@borders, 0.85);
+.active-call-bar {
+    background-color: var(--card-bg-color);
+    border: none;
     border-radius: 12px;
-    padding: 12px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    padding: 10px;
+    margin: 4px 12px;
+    box-shadow: none;
 }
 
-.docked-call-card label {
+.active-call-bar label {
     color: var(--window-fg-color);
 }
 
-/* Leitungen Status Chips (Borderless, unter Voice Box) */
-.lines-section {
-    margin-top: 2px;
-    margin-bottom: 6px;
-}
-
-.line-chip {
-    background-color: color-mix(in srgb, var(--window-fg-color) 5%, transparent);
-    border: none;
+.active-call-bar-info {
     border-radius: 8px;
-    padding: 5px 10px;
-    transition: background-color 150ms ease;
+    padding: 2px 6px 2px 2px;
+    transition: background-color 120ms ease;
 }
 
-.line-chip:hover {
-    background-color: color-mix(in srgb, var(--window-fg-color) 9%, transparent);
+.active-call-bar-info:hover {
+    background-color: color-mix(in srgb, var(--window-fg-color) 6%, transparent);
 }
 
-.line-chip-active {
-    background-color: color-mix(in srgb, var(--window-fg-color) 7%, transparent);
+.docked-call-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
 }
 
-.speaker-green-icon {
-    color: #2ec27e;
-}
-
-.line-volume-bar,
-.line-volume-scale {
-    min-height: 12px;
-    margin-top: 1px;
-    margin-bottom: 2px;
-}
-
-.line-volume-bar trough,
-.line-volume-scale trough {
-    background-color: color-mix(in srgb, var(--window-fg-color) 15%, transparent);
+.docked-call-hangup {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
     border-radius: 9999px;
-    min-height: 4px;
+    background-color: var(--destructive-bg-color, #e01b24);
+    color: var(--destructive-fg-color, #ffffff);
+    transition: background-color 140ms ease;
 }
 
-.line-volume-bar progress,
-.line-volume-scale highlight {
-    background-color: #3584e4;
-    border-radius: 9999px;
-    min-height: 4px;
+.docked-call-hangup:hover {
+    background-color: color-mix(in srgb, var(--destructive-bg-color, #e01b24) 86%, black);
 }
 
-.line-volume-scale slider {
-    min-width: 10px;
-    min-height: 10px;
-    border-radius: 9999px;
-    background-color: #ffffff;
-    border: 1px solid alpha(#000000, 0.25);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-    margin: -3px 0;
-    transition: transform 120ms ease;
-}
-
-.line-volume-scale slider:hover {
-    transform: scale(1.25);
+.held-pause-icon {
+    color: var(--warning-color, #e5a50a);
 }
 
 .docked-held-banner {
-    background-color: rgba(246, 211, 45, 0.25);
-    border: 1px solid rgba(246, 211, 45, 0.55);
+    background-color: color-mix(in srgb, var(--window-fg-color) 6%, transparent);
+    border: none;
     border-radius: 8px;
-    padding: 6px 10px;
-    margin-bottom: 6px;
+    padding: 6px 6px 6px 10px;
+    margin-top: 0;
+    margin-bottom: 0;
 }
 
 .docked-held-banner label {
@@ -380,21 +341,22 @@ button.dialer-call-btn:disabled {
     font-weight: 600;
 }
 
-/* Flush In-Call Held Call Banner (Edge-to-Edge Umschaltleiste) */
+/* In-Call Held Call Banner (Abgerundeter Libadwaita-Banner passend zu den oberen Bannern) */
 .flush-held-banner {
-    background: linear-gradient(90deg, rgba(230, 97, 0, 0.2), rgba(246, 211, 45, 0.2));
-    border-bottom: 1px solid rgba(246, 211, 45, 0.45);
-    padding: 10px 24px;
-    transition: background 150ms ease;
+    background-color: color-mix(in srgb, var(--window-fg-color) 6%, transparent);
+    border: none;
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin: 4px 12px;
+    transition: background-color 150ms ease;
 }
 
 .flush-held-banner:hover {
-    background: linear-gradient(90deg, rgba(230, 97, 0, 0.28), rgba(246, 211, 45, 0.28));
+    background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
 }
 
 .flush-held-banner label {
     color: var(--window-fg-color);
-    font-weight: 600;
 }
 
 .swap-btn-minimal {
@@ -417,14 +379,29 @@ button.dialer-call-btn:disabled {
     padding: 4px 12px;
     font-weight: 700;
     font-size: 0.82rem;
-    background-color: #2ec27e;
+    background-color: var(--success-bg-color, #2ec27e);
     border: none;
-    color: #ffffff;
+    color: var(--success-fg-color, #ffffff);
     transition: background-color 120ms ease;
 }
 
 .connect-transfer-btn:hover {
-    background-color: #26ab6e;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 88%, black);
+}
+
+.swap-btn-minimal.held-action-icon,
+.connect-transfer-btn.held-action-icon,
+.held-action-icon {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+}
+
+.incall-number-copy-btn {
+    min-height: 0;
+    padding: 2px 10px;
+    border-radius: 9999px;
+    font-weight: 400;
 }
 
 .sidebar-section-toggle {
@@ -442,7 +419,7 @@ button.dialer-call-btn:disabled {
 .audio-waveform-bar {
     min-width: 3px;
     border-radius: 2px;
-    background-color: #2ec27e;
+    background-color: var(--success-bg-color, #2ec27e);
     margin: 0 1.5px;
 }
 
@@ -469,37 +446,37 @@ button.dialer-call-btn:disabled {
 }
 
 .call-btn-circular.suggested-action:hover {
-    background-color: shade(var(--accent-bg-color, #3584e4), 1.08);
+    background-color: color-mix(in srgb, var(--accent-bg-color, #3584e4) 88%, white);
 }
 
 .call-btn-destructive {
     min-width: 44px;
     min-height: 44px;
     border-radius: 9999px;
-    background-color: #e01b24;
-    color: #ffffff;
+    background-color: var(--destructive-bg-color, #e01b24);
+    color: var(--destructive-fg-color, #ffffff);
     padding: 0;
     transition: background-color 140ms ease;
 }
 
 .call-btn-destructive:hover {
-    background-color: #c01c28;
+    background-color: color-mix(in srgb, var(--destructive-bg-color, #e01b24) 86%, black);
 }
 
 button.call-btn-active-mute,
 .call-btn-active-mute {
-    background-color: #e01b24;
-    color: #ffffff;
+    background-color: var(--destructive-bg-color, #e01b24);
+    color: var(--destructive-fg-color, #ffffff);
 }
 
 button.call-btn-active-mute:hover,
 .call-btn-active-mute:hover {
-    background-color: #c01c28;
+    background-color: color-mix(in srgb, var(--destructive-bg-color, #e01b24) 86%, black);
 }
 
 .status-footer {
     padding: 10px 14px;
-    border-top: 1px solid alpha(@borders, 0.6);
+    border-top: 1px solid var(--border-color, color-mix(in srgb, var(--window-fg-color) 15%, transparent));
 }
 
 .line-status-label {
@@ -509,56 +486,34 @@ button.call-btn-active-mute:hover,
     letter-spacing: 0.2px;
 }
 
-.dim-label {
-    opacity: 0.75;
-}
-
-/* Let Libadwaita manage SearchEntry text baseline & vertical padding natively
-   so glyph ascenders are never clipped on focus. */
-.search-dial-entry {
-    border-radius: 10px;
-    min-width: 0;
-}
-
 .fwd-active-icon {
-    color: #3584e4;
+    color: var(--accent-color, #3584e4);
 }
 
-/* Content Direct List (weiche, dezente Libadwaita-Zeilen ohne harte Linien) */
+/* Content Direct List (Nautilus/Libadwaita-Zeilen ohne Trennlinien) */
 .direct-list {
     background-color: transparent;
 }
 
 .direct-list > row {
-    padding-top: 3px;
-    padding-bottom: 3px;
-    padding-left: 10px;
-    padding-right: 10px;
-    border-bottom: 1px solid color-mix(in srgb, var(--window-fg-color) 5%, transparent);
+    padding: 3px 4px;
+    margin: 1px 6px;
+    border-radius: 8px;
+    border-bottom: none;
     transition: background-color 120ms ease;
 }
 
-.direct-list > row:last-child {
-    border-bottom: none;
-}
-
 .direct-list > row:hover {
-    background-color: color-mix(in srgb, var(--window-fg-color) 4%, transparent);
+    background-color: color-mix(in srgb, var(--window-fg-color) 5%, transparent);
 }
 
 /* Swyx Chat / Sofortnachrichten Styling */
-.chat-main-container {
-    background-color: var(--window-bg-color);
-}
-
-.chat-header-bar {
-    background-color: color-mix(in srgb, var(--card-bg-color) 60%, transparent);
-    border-bottom: 1px solid alpha(@borders, 0.5);
-    padding: 4px 8px;
+.chat-header-bar .presence-badge-dot {
+    border-color: var(--window-bg-color);
 }
 
 .chat-header-call-btn {
-    color: #2ec27e;
+    color: var(--success-color, #2ec27e);
     border-radius: 9999px;
     padding: 6px;
     margin-left: 4px;
@@ -566,20 +521,13 @@ button.call-btn-active-mute:hover,
 }
 
 .chat-header-call-btn:hover {
-    background-color: alpha(#2ec27e, 0.15);
-    color: #26ab6e;
-}
-
-.chat-hint-card {
-    background-color: color-mix(in srgb, var(--card-bg-color) 45%, transparent);
-    border: 1px solid alpha(@borders, 0.4);
-    border-radius: 12px;
-    padding: 20px 24px;
+    background-color: color-mix(in srgb, var(--success-color, #2ec27e) 15%, transparent);
+    color: color-mix(in srgb, var(--success-color, #2ec27e) 88%, black);
 }
 
 .chat-bubble-incoming {
     background-color: color-mix(in srgb, var(--card-bg-color) 95%, transparent);
-    border: 1px solid alpha(@borders, 0.65);
+    border: 1px solid var(--border-color, color-mix(in srgb, var(--window-fg-color) 15%, transparent));
     color: var(--window-fg-color);
     border-radius: 14px 14px 14px 4px;
     padding: 10px 14px;
@@ -591,15 +539,15 @@ button.call-btn-active-mute:hover,
 }
 
 .chat-bubble-outgoing {
-    background-color: #3584e4;
-    color: #ffffff;
+    background-color: var(--accent-bg-color, #3584e4);
+    color: var(--accent-fg-color, #ffffff);
     border-radius: 14px 14px 4px 14px;
     padding: 10px 14px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
 .chat-bubble-outgoing label {
-    color: #ffffff;
+    color: var(--accent-fg-color, #ffffff);
 }
 
 .chat-timestamp {
@@ -609,9 +557,7 @@ button.call-btn-active-mute:hover,
 }
 
 .chat-input-bar {
-    border-top: 1px solid alpha(@borders, 0.5);
-    background-color: color-mix(in srgb, var(--card-bg-color) 60%, transparent);
-    padding: 10px 12px;
+    padding: 8px 12px 12px 12px;
 }
 
 .chat-text-entry {
@@ -634,62 +580,74 @@ button.call-btn-active-mute:hover,
     min-width: 34px;
     min-height: 34px;
     border-radius: 9999px;
-    background-color: #3584e4;
-    color: #ffffff;
+    background-color: var(--accent-bg-color, #3584e4);
+    color: var(--accent-fg-color, #ffffff);
     padding: 0;
-    transition: background-color 150ms ease;
+    transition: background-color 150ms ease, color 150ms ease;
 }
 
 .chat-send-btn:hover {
-    background-color: #1c71d8;
+    background-color: color-mix(in srgb, var(--accent-bg-color, #3584e4) 88%, black);
+}
+
+.chat-send-btn:disabled,
+button.chat-send-btn:disabled {
+    background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+    color: color-mix(in srgb, var(--window-fg-color) 38%, transparent);
 }
 
 /* Incoming Call & Pickup Signalisierungs-Banner (minimalistisch, Libadwaita) */
 .incoming-call-banner {
-    background-color: alpha(#2ec27e, 0.11);
-    border: 1px solid alpha(#2ec27e, 0.28);
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 15%, transparent);
+    border: none;
     border-radius: 12px;
     padding: 8px 12px;
-    margin: 8px 10px 4px 10px;
+    margin: 4px 12px;
 }
 
 .pickup-call-banner {
-    background-color: alpha(#ff7800, 0.11);
-    border: 1px solid alpha(#ff7800, 0.28);
+    background-color: color-mix(in srgb, #ff7800 15%, transparent);
+    border: none;
     border-radius: 12px;
     padding: 8px 12px;
-    margin: 8px 10px 4px 10px;
+    margin: 4px 12px;
 }
 
 .call-banner-answer {
-    min-width: 32px;
-    min-height: 32px;
+    min-width: 34px;
+    min-height: 34px;
     padding: 0;
-    background-color: #2ec27e;
-    color: #ffffff;
+    background-color: var(--success-bg-color, #2ec27e);
+    color: var(--success-fg-color, #ffffff);
 }
 
 .call-banner-answer:hover {
-    background-color: #26ab6e;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 88%, black);
+}
+
+.call-banner-answer:disabled,
+button.call-banner-answer:disabled {
+    background-color: color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+    color: color-mix(in srgb, var(--window-fg-color) 38%, transparent);
 }
 
 .call-banner-reject {
-    min-width: 32px;
-    min-height: 32px;
+    min-width: 34px;
+    min-height: 34px;
     padding: 0;
-    background-color: #e01b24;
-    color: #ffffff;
+    background-color: var(--destructive-bg-color, #e01b24);
+    color: var(--destructive-fg-color, #ffffff);
 }
 
 .call-banner-reject:hover {
-    background-color: #c01c28;
+    background-color: color-mix(in srgb, var(--destructive-bg-color, #e01b24) 86%, black);
 }
 
 .call-banner-close {
-    min-width: 26px;
-    min-height: 26px;
+    min-width: 34px;
+    min-height: 34px;
     padding: 0;
-    opacity: 0.6;
+    opacity: 0.7;
 }
 
 .call-banner-close:hover {
@@ -714,15 +672,11 @@ button.call-btn-active-mute:hover,
     min-width: 0;
 }
 
+/* Let Libadwaita manage SearchEntry text baseline & vertical padding natively
+   so glyph ascenders are never clipped on focus. */
 .search-dial-entry {
     border-radius: 8px;
     min-width: 0;
-}
-
-/* Compact row margins for mobile / narrow windows */
-.direct-list row {
-    padding-left: 6px;
-    padding-right: 6px;
 }
 
 /* Connection banner (AdwBanner): flush layout with no stray borders or gaps */
@@ -748,11 +702,11 @@ banner.conn-banner-connecting > revealer > widget {
 }
 
 banner.conn-banner-success > revealer > widget {
-    background-color: alpha(#2ec27e, 0.18);
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 18%, transparent);
 }
 
 banner.conn-banner-warning > revealer > widget {
-    background-color: alpha(#e5a50a, 0.18);
+    background-color: color-mix(in srgb, var(--warning-bg-color, #e5a50a) 18%, transparent);
 }
 
 /* Expandable dialpad in native Libadwaita style (borderless, soft surfaces) */
@@ -793,7 +747,7 @@ banner.conn-banner-warning > revealer > widget {
     color: var(--window-fg-color);
 }
 
-.sidebar-dialpad-toggle {
+button.circular.sidebar-dialpad-toggle {
     min-height: 28px;
     min-width: 28px;
     padding: 2px;
@@ -801,7 +755,7 @@ banner.conn-banner-warning > revealer > widget {
     box-shadow: none;
 }
 
-.sidebar-dialpad-toggle:checked {
+button.circular.sidebar-dialpad-toggle:checked {
     background-color: color-mix(in srgb, var(--window-fg-color) 11%, transparent);
 }
 
@@ -822,11 +776,10 @@ banner.conn-banner-warning > revealer > widget {
     background-color: color-mix(in srgb, var(--warning-color) 22%, transparent);
 }
 
-/* Collapsible speed-dial pane on the right edge of the window (full-height divider) */
+/* Collapsible speed-dial pane on the right edge of the window (tonal separation) */
 .hotkeys-sidebar {
     background-color: var(--sidebar-bg-color);
     border: none;
-    border-right: 1px solid color-mix(in srgb, var(--window-fg-color) 12%, transparent);
 }
 
 .hotkeys-header {
@@ -842,12 +795,8 @@ banner.conn-banner-warning > revealer > widget {
     opacity: 0.4;
 }
 
-.speed-dial-pane {
-    background-color: var(--sidebar-bg-color);
-}
-
 .hotkey-row {
-    border-radius: 8px;
+    border-radius: 9px;
     transition: background-color 120ms ease;
 }
 
@@ -875,8 +824,8 @@ banner.conn-banner-warning > revealer > widget {
     background-color: transparent;
     border: none;
     box-shadow: none;
-    border-radius: 8px;
-    padding: 5px 4px 5px 8px;
+    border-radius: 9px;
+    padding: 5px 10px;
     min-height: 28px;
     transition: background-color 120ms ease, transform 80ms ease;
 }
@@ -925,22 +874,8 @@ banner.conn-banner-warning > revealer > widget {
 
 .hotkey-name {
     font-size: 0.94rem;
-    font-weight: 600;
+    font-weight: 400;
     color: var(--window-fg-color);
-}
-
-/* Subtle drag handle (⋮⋮) on call lines for drag-and-drop transfer */
-.line-drag-grip {
-    font-size: 0.72rem;
-    letter-spacing: -1px;
-    opacity: 0.25;
-    margin-left: 2px;
-    transition: opacity 120ms ease;
-}
-
-.line-chip:hover .line-drag-grip,
-.line-chip-active .line-drag-grip {
-    opacity: 0.75;
 }
 
 .dragging-call {
@@ -971,13 +906,49 @@ button.drop-target-transfer {
     background-color: alpha(#2ec27e, 0.25);
 }
 
-@media (prefers-contrast: more) {
-    .sidebar-container {
-        border-right-color: color-mix(in srgb, var(--window-fg-color) 40%, transparent);
-    }
+/* Mobile-only single-line active-call return strip in collapsed sidebar root menu */
+.mobile-active-call-strip {
+    margin: 6px 6px 0 6px;
+    padding: 6px 10px;
+    min-height: 36px;
+    border-radius: 9px;
+    border: none;
+    box-shadow: none;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 16%, transparent);
+    transition: background-color 120ms ease;
+}
 
+.mobile-active-call-strip:hover {
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 24%, transparent);
+}
+
+.mobile-active-call-strip.is-held {
+    background-color: color-mix(in srgb, var(--warning-bg-color, #e5a50a) 16%, transparent);
+}
+
+.mobile-active-call-strip.is-held:hover {
+    background-color: color-mix(in srgb, var(--warning-bg-color, #e5a50a) 24%, transparent);
+}
+
+/* Elevated opaque surface when incoming/pickup call banners float over mobile single-pane views */
+.incoming-call-banner.mobile-floating-banner {
+    margin: 4px 6px;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 22%, var(--window-bg-color));
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32), 0 0 0 1px color-mix(in srgb, var(--success-bg-color, #2ec27e) 30%, transparent);
+}
+
+.pickup-call-banner.mobile-floating-banner {
+    margin: 4px 6px;
+    background-color: color-mix(in srgb, var(--warning-bg-color, #e5a50a) 22%, var(--window-bg-color));
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32), 0 0 0 1px color-mix(in srgb, var(--warning-bg-color, #e5a50a) 30%, transparent);
+}
+
+@media (prefers-contrast: more) {
+    .active-call-bar,
+    .flush-held-banner,
     .incoming-call-banner,
-    .pickup-call-banner {
-        border-width: 2px;
+    .pickup-call-banner,
+    .mobile-active-call-strip {
+        border: 2px solid color-mix(in srgb, var(--window-fg-color) 40%, transparent);
     }
 }

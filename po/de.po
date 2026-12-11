@@ -70,26 +70,17 @@ msgstr "Beenden"
 msgid "Call Journal"
 msgstr "Rufjournal"
 
-msgid "Call journal & missed calls"
-msgstr "Rufjournal & verpasste Anrufe"
-
 msgid "Contacts"
 msgstr "Telefonbuch"
-
-msgid "Contacts & colleagues directory"
-msgstr "Telefonbuch & interne Kollegenliste"
 
 msgid "Voicemail"
 msgstr "Voice Box"
 
-msgid "Voicemail messages"
-msgstr "Voice Box Sprachnachrichten"
+msgid "Favorites"
+msgstr "Favoriten"
 
-msgid "Speed Dial"
-msgstr "Kurzwahl"
-
-msgid "Show or hide speed dial"
-msgstr "Kurzwahl ein-/ausklappen"
+msgid "Show Favorites"
+msgstr "Favoriten einblenden"
 
 msgid "Active Call"
 msgstr "Aktives Gespräch"
@@ -99,9 +90,6 @@ msgstr "Tastenfeld"
 
 msgid "Search"
 msgstr "Suchen"
-
-msgid "Search (Ctrl+F)"
-msgstr "Suchen (Strg+F)"
 
 msgid "Connecting to phone server…"
 msgstr "Verbindung zum Server wird hergestellt…"
@@ -163,19 +151,19 @@ msgstr "Profil"
 msgid "Profile Picture"
 msgstr "Profilbild"
 
-msgid "Stored on Swyx server"
-msgstr "Auf dem Swyx-Server gespeichert"
+msgid "Stored on server"
+msgstr "Auf dem Server gespeichert"
 
-msgid "No profile picture set"
-msgstr "Kein Profilbild festgelegt"
+msgid "Not set"
+msgstr "Nicht festgelegt"
 
 msgid "Change…"
 msgstr "Ändern…"
 
-msgid "Choose a new profile picture (JPEG, PNG, or WebP)"
-msgstr "Neues Profilbild auswählen (JPEG, PNG oder WebP)"
+msgid "Change Profile Picture"
+msgstr "Profilbild ändern"
 
-msgid "Remove profile picture"
+msgid "Remove Profile Picture"
 msgstr "Profilbild entfernen"
 
 msgid "Images (PNG, JPEG, WebP, BMP)"
@@ -241,7 +229,7 @@ msgstr "Klingelton"
 msgid "For incoming calls"
 msgstr "Für eingehende Anrufe"
 
-msgid "Test ringtone"
+msgid "Test Ringtone"
 msgstr "Klingelton testen"
 
 msgid "Search contacts"
@@ -277,14 +265,14 @@ msgstr "Hier erscheinen eingehende, ausgehende und verpasste Anrufe."
 msgid "Swap"
 msgstr "Wechseln"
 
-msgid "Swap between active and held call"
-msgstr "Makeln: Zwischen beiden Gesprächen wechseln"
+msgid "Swap Calls"
+msgstr "Gespräche wechseln"
 
 msgid "Merge"
 msgstr "Verbinden"
 
-msgid "Connect both calls (attended transfer)"
-msgstr "Beide Gespräche zusammenschalten (Übergabe nach Rückfrage)"
+msgid "Merge Calls"
+msgstr "Gespräche verbinden"
 
 msgid "Mute"
 msgstr "Stummschalten"
@@ -304,17 +292,14 @@ msgstr "Ziffernblock (DTMF für Sprachmenüs)"
 msgid "Hang Up"
 msgstr "Auflegen"
 
-msgid "Ready for digits"
-msgstr "Bereit für Zifferneingabe"
-
-msgid "Clear digits"
-msgstr "Ziffernanzeige leeren"
+msgid "Clear"
+msgstr "Leeren"
 
 msgid "Dial"
 msgstr "Rufnummer"
 
-msgid "Show or hide dialpad"
-msgstr "Wähltasten ein-/ausblenden"
+msgid "Show Dialpad"
+msgstr "Wähltasten einblenden"
 
 msgid "Number or name"
 msgstr "Rufnummer oder Name"
@@ -322,8 +307,8 @@ msgstr "Rufnummer oder Name"
 msgid "Enter number"
 msgstr "Nummer eingeben"
 
-msgid "Delete digit (Backspace)"
-msgstr "Ziffer löschen (Backspace)"
+msgid "Backspace"
+msgstr "Ziffer löschen"
 
 msgid "Call {name}"
 msgstr "{name} anrufen"
@@ -331,18 +316,11 @@ msgstr "{name} anrufen"
 msgid "Instant Messaging"
 msgstr "Sofortnachrichten"
 
-msgid ""
-"Send instant messages via SIP MESSAGE (RFC 3428).\n"
-"Messages are ephemeral and cleared when closing."
-msgstr ""
-"Sofortnachricht via SIP MESSAGE (RFC 3428) senden.\n"
-"Nachrichten sind flüchtig und werden beim Schließen verworfen."
+msgid "Messages are cleared when you close this window."
+msgstr "Nachrichten werden beim Schließen dieses Fensters gelöscht."
 
 msgid "Message"
 msgstr "Nachricht"
-
-msgid "Press Enter to send"
-msgstr "Eingabe mit Enter senden"
 
 msgid "Send"
 msgstr "Senden"
@@ -353,8 +331,8 @@ msgstr "GNOME Kontakte"
 msgid "Sync GNOME Contacts"
 msgstr "GNOME Kontakte einbinden"
 
-msgid "Include local address books and GNOME Online Accounts"
-msgstr "Lokale Adressbücher und GNOME-Online-Konten synchronisieren"
+msgid "Local address books and online accounts"
+msgstr "Lokale Adressbücher und Online-Konten"
 
 msgid "Mon"
 msgstr "Mo."
@@ -425,8 +403,8 @@ msgstr "Extern"
 msgid "Extension {ext}"
 msgstr "Durchwahl {ext}"
 
-msgid "Favorite (Speed Dial)"
-msgstr "Favorit (Kurzwahl)"
+msgid "Favorite"
+msgstr "Favorit"
 
 msgid "Extension"
 msgstr "Durchwahl"
@@ -437,9 +415,6 @@ msgstr "Direkt"
 msgid "Status"
 msgstr "Status"
 
-msgid "Open chat with {name}"
-msgstr "Chat mit {name} öffnen"
-
 msgid "Chat with {name}"
 msgstr "Chat mit {name}"
 
@@ -449,13 +424,10 @@ msgstr "Anrufen: {name} ({number})"
 msgid "Transfer Call"
 msgstr "Telefonat abgeben"
 
-msgid "Transfer active or ringing call directly to {name} ({number})"
-msgstr "Aktuelles oder klingelndes Telefonat direkt an {name} ({number}) übergeben"
-
-msgid "Remove from favorites"
+msgid "Remove from Favorites"
 msgstr "Aus Favoriten entfernen"
 
-msgid "Add to favorites"
+msgid "Add to Favorites"
 msgstr "Zu Favoriten hinzufügen"
 
 msgid "{name} removed from favorites"
@@ -464,10 +436,7 @@ msgstr "{name} aus Favoriten entfernt"
 msgid "{name} added to favorites"
 msgstr "{name} zu Favoriten hinzugefügt"
 
-msgid "Send instant message to {name}"
-msgstr "Sofortnachricht an {name}"
-
-msgid "Copy number"
+msgid "Copy Number"
 msgstr "Nummer kopieren"
 
 msgid "{base} • Picked up by: {who}"
@@ -491,8 +460,8 @@ msgstr "Ziel: {target}"
 msgid "Duration"
 msgstr "Dauer"
 
-msgid "Call back: {name}"
-msgstr "Rückruf: {name}"
+msgid "Call {number}"
+msgstr "Anrufen: {number}"
 
 msgid "Call back {name}"
 msgstr "Zurückrufen: {name}"
@@ -512,14 +481,11 @@ msgstr "Rufumleitung aktiv"
 msgid "CALL FORWARDING"
 msgstr "RUFUMLEITUNG"
 
-msgid "Off (No Forwarding)"
-msgstr "Aus (Keine Umleitung)"
+msgid "Forward to"
+msgstr "Weiterleiten an"
 
-msgid "Forward to:"
-msgstr "Weiterleiten an:"
-
-msgid "Phone number (Enter)"
-msgstr "Rufnummer (Enter)"
+msgid "Phone number"
+msgstr "Rufnummer"
 
 msgid "Call forwarding active to: {number}"
 msgstr "Rufumleitung aktiv an: {number}"
@@ -536,20 +502,14 @@ msgstr "Leitung 1 • Softphone bereit • PC-Audio"
 msgid "Line 1 • CTI mode active • Controlling desk phone"
 msgstr "Leitung 1 • CTI-Modus aktiv • Tischtelefon wird gesteuert"
 
-msgid "Remove from speed dial / favorites"
-msgstr "Aus Kurzwahl / Favoriten entfernen"
-
 msgid "Line 1 • HD"
 msgstr "Leitung 1 • HD"
 
-msgid "Enter a phone number or select a contact"
-msgstr "Rufnummer eingeben oder Kontakt auswählen"
+msgid "Enter a number or name"
+msgstr "Nummer oder Name eingeben"
 
-msgid "Dialing unavailable while connecting"
-msgstr "Wählen nicht verfügbar (Verbindung wird hergestellt)"
-
-msgid "Call {number} (Enter)"
-msgstr "Anrufen: {number} (Enter)"
+msgid "Show Active Call"
+msgstr "Aktives Gespräch anzeigen"
 
 msgid "Line 1"
 msgstr "Leitung 1"
@@ -557,8 +517,8 @@ msgstr "Leitung 1"
 msgid "Line 2"
 msgstr "Leitung 2"
 
-msgid "Dismiss notification"
-msgstr "Signal ausblenden"
+msgid "Dismiss"
+msgstr "Verwerfen"
 
 msgid "Presence status: {status}"
 msgstr "Präsenzstatus: {status}"
@@ -572,8 +532,8 @@ msgstr "Mikrofon stummgeschaltet"
 msgid "Microphone active"
 msgstr "Mikrofon wieder aktiv"
 
-msgid "Resume call"
-msgstr "Gespräch fortsetzen"
+msgid "Resume"
+msgstr "Fortsetzen"
 
 msgid "Call on hold"
 msgstr "Gespräch gehalten (Warteschleife)"
@@ -611,8 +571,8 @@ msgstr "Anruf verbunden: {target}"
 msgid "Message from {name}"
 msgstr "Nachricht von {name}"
 
-msgid "Call back caller"
-msgstr "Anrufer zurückrufen"
+msgid "Call Back"
+msgstr "Zurückrufen"
 
 msgid "Set up your SIP or PBX account to start making calls"
 msgstr "Richten Sie Ihr SIP- oder Telefonanlagen-Konto ein, um zu telefonieren"
@@ -651,9 +611,6 @@ msgstr ""
 "Keine Kurzwahlen.\n"
 "Im Telefonbuch oder Journal per ★ hinzufügen."
 
-msgid "Transfer current or ringing call directly to {name} ({number})"
-msgstr "Aktuelles oder klingelndes Telefonat direkt an {name} ({number}) übergeben"
-
 msgid "Contact not found or invalid phone number"
 msgstr "Kontakt nicht im Telefonbuch gefunden oder ungültige Rufnummer"
 
@@ -675,8 +632,8 @@ msgstr "Leitung auf Kollegen oder Kontakt ziehen zum Weiterleiten"
 msgid "Run in Background"
 msgstr "Im Hintergrund weiterlaufen"
 
-msgid "Keep Deskphone active for incoming calls when closing the window"
-msgstr "Deskphone beim Schließen des Fensters für eingehende Anrufe aktiv halten"
+msgid "Stay reachable for incoming calls when closed"
+msgstr "Beim Schließen für eingehende Anrufe erreichbar bleiben"
 
 msgid "Pick up colleague's call"
 msgstr "Anruf des Kollegen übernehmen"
@@ -852,14 +809,14 @@ msgstr "Rufen Sie Ihre Mailbox an oder hinterlegen Sie eine eigene Mailbox-Numme
 msgid "Change availability status (click to select)"
 msgstr "Verfügbarkeitsstatus ändern (zum Auswählen klicken)"
 
-msgid "Click to call • Drag a line here or use actions menu to transfer"
-msgstr "Klicken zum Anrufen • Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
+msgid "Call"
+msgstr "Anrufen"
 
 msgid "Could not deliver message to {target}: {error}"
 msgstr "Nachricht an {target} konnte nicht zugestellt werden: {error}"
 
-msgid "Drag line here or use actions menu to transfer call"
-msgstr "Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
+msgid "Drag active call here to transfer"
+msgstr "Aktives Gespräch zum Weiterleiten hierher ziehen"
 
 msgid "Headset"
 msgstr "Headset"
@@ -879,8 +836,8 @@ msgstr "Aktionsmenü der Zeile öffnen"
 msgid "Own Line"
 msgstr "Eigene Leitung"
 
-msgid "Ringing! Click to pick up • Drag a line here or use actions menu to transfer"
-msgstr "Klingelt! Klicken zum Heranholen • Leitung hierher ziehen oder Aktionsmenü zum Weiterleiten nutzen"
+msgid "Ringing • Drag active call here to transfer"
+msgstr "Klingelt • Aktives Gespräch zum Weiterleiten hierher ziehen"
 
 msgid "Softphone mode enabled (PC audio active)"
 msgstr "Softphone-Modus aktiviert (PC-Audio aktiv)"
@@ -981,8 +938,8 @@ msgstr "Transport"
 msgid "TLS (Encrypted)"
 msgstr "TLS (Verschlüsselt)"
 
-msgid "Use TLS for encrypted signaling (DNS-SRV supported in Automatic mode)"
-msgstr "TLS für verschlüsselte Signalisierung nutzen (DNS-SRV im Modus Automatisch)"
+msgid "TLS encrypts signaling; Automatic supports DNS-SRV"
+msgstr "TLS verschlüsselt Signalisierung; Automatisch unterstützt DNS-SRV"
 
 msgid "Automatic (when using TLS)"
 msgstr "Automatisch (bei TLS)"
@@ -1005,8 +962,8 @@ msgstr "Outbound-Proxy (optional)"
 msgid "STUN Server (optional)"
 msgstr "STUN-Server (optional)"
 
-msgid "Phone system, transport, encryption, NAT/STUN, and voicemail"
-msgstr "Telefonanlage, Transport, Verschlüsselung, NAT/STUN und Mailbox"
+msgid "Phone system, transport, encryption, and voicemail"
+msgstr "Telefonanlage, Transport, Verschlüsselung und Mailbox"
 
 msgid "Passive mode active: call to {name} ({number}) simulated (no PBX traffic)"
 msgstr "Passivmodus aktiv: Anruf an {name} ({number}) simuliert (kein PBX-Netzwerkverkehr)"
@@ -1086,17 +1043,17 @@ msgstr "Softphone-Engine nicht verbunden"
 msgid "Ringtone Volume"
 msgstr "Klingelton-Lautstärke"
 
-msgid "Ringtone active - Click to mute"
-msgstr "Klingelton aktiv - Klicken zum Stummschalten"
+msgid "Mute Ringtone"
+msgstr "Klingelton stummschalten"
 
-msgid "Ringtone muted - Click to unmute"
-msgstr "Klingelton stumm - Klicken zum Aktivieren"
+msgid "Unmute Ringtone"
+msgstr "Klingelton aktivieren"
 
-msgid "Ringtone volume is 0% - Adjust in Preferences"
-msgstr "Klingelton-Lautstärke ist 0 % - In den Einstellungen anpassen"
+msgid "Ringtone volume is 0%"
+msgstr "Klingelton-Lautstärke ist 0 %"
 
-msgid "Ringtone active ({percent}%) - Click to mute"
-msgstr "Klingelton aktiv ({percent} %) - Klicken zum Stummschalten"
+msgid "Mute Ringtone ({percent}%)"
+msgstr "Klingelton stummschalten ({percent} %)"
 
 msgid "One-click ringtone mute toggle in the sidebar header"
 msgstr "Ein-Klick-Stummschaltung für den Klingelton in der Seitenleiste"
@@ -1122,8 +1079,8 @@ msgstr "Anruf an {name} weiterleiten"
 msgid "Could not open default Contacts app"
 msgstr "Standard-Kontakte-App konnte nicht geöffnet werden"
 
-msgid "Status note…"
-msgstr "Statusnachricht…"
+msgid "Status note"
+msgstr "Statusnachricht"
 
 msgid "Clear status note"
 msgstr "Statusnachricht löschen"
@@ -1131,8 +1088,8 @@ msgstr "Statusnachricht löschen"
 msgid "Sync with system Do Not Disturb"
 msgstr "Mit System-„Bitte nicht stören“ synchronisieren"
 
-msgid "Automatically set Do Not Disturb when GNOME notifications are paused"
-msgstr "Automatisch auf „Nicht stören“ stellen, wenn GNOME-Benachrichtigungen pausiert sind"
+msgid "Activate when system notifications are paused"
+msgstr "Aktivieren, wenn Systembenachrichtigungen pausiert sind"
 
 msgid "Favorite contacts to see them here"
 msgstr "Kontakte favorisieren, um sie hier zu sehen"
@@ -1190,3 +1147,27 @@ msgstr "Strikte Audio-Isolation pro Leitung, sodass gehaltene Gespräche niemals
 
 msgid "Block 3rd-call overwrites when both lines are busy, guard Answer/Swap/Merge against double-clicks, and prevent fast-hangup dial races"
 msgstr "Schutz gegen Überschreiben bei zwei belegten Leitungen, Doppelklick-Schutz bei Annehmen/Makeln/Verbinden und sauberes Abbrechen beim schnellen Auflegen"
+
+msgid "All 4 lines are busy — hang up a call first."
+msgstr "Alle 4 Leitungen sind belegt — bitte erst ein Gespräch auflegen."
+
+msgid "{count} calls on hold"
+msgstr "{count} Gespräche gehalten"
+
+msgid "Click Merge on the held call you want to connect, or drag onto a contact"
+msgstr "Klicke auf „Verbinden“ beim gewünschten gehaltenen Gespräch oder ziehe auf einen Kontakt"
+
+msgid "Wait until the call is answered before merging."
+msgstr "Bitte warten, bis das Gespräch angenommen wurde, bevor du verbindest."
+
+msgid "Copied: {number}"
+msgstr "Kopiert: {number}"
+
+msgid "Hide Favorites"
+msgstr "Favoriten ausblenden"
+
+msgid "Hide Dialpad"
+msgstr "Wähltasten ausblenden"
+
+msgid "Ringing…"
+msgstr "Klingelt…"

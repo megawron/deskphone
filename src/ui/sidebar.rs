@@ -4,42 +4,23 @@ use libadwaita as adw;
 use adw::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use crate::models::{ActiveCall, AudioMode, Contact, HeldCall, PresenceState, TelephonyMode};
+use crate::models::{AudioMode, Contact, PresenceState, TelephonyMode};
 
 #[allow(dead_code)]
 pub struct SidebarComponents {
     pub root: adw::BreakpointBin,
     pub container: gtk::Box,
     pub header_bar: adw::HeaderBar,
+    pub mobile_call_btn: gtk::Button,
+    pub update_mobile_call_strip: Rc<dyn Fn(bool, Option<(&str, &str, bool, usize)>)>,
     pub list_box: gtk::ListBox,
     pub journal_badge: gtk::Label,
     pub voicemail_badge: gtk::Label,
     pub device_button: gtk::Button,
     pub ringtone_mute_btn: gtk::ToggleButton,
     pub update_ringtone_indicator: Rc<dyn Fn(bool, u8)>,
-    pub line1_chip: gtk::Box,
-    pub line1_badge: gtk::Label,
-    pub line1_icon: gtk::Image,
-    pub line1_volume_scale: gtk::Scale,
-    pub line2_chip: gtk::Box,
-    pub line2_volume_scale: gtk::Scale,
-    pub line2_badge: gtk::Label,
-    pub line2_icon: gtk::Image,
-    pub lines_revealer: gtk::Revealer,
     pub search_entry: gtk::SearchEntry,
     pub call_btn: gtk::Button,
-    pub docked_call_box: gtk::Box,
-    pub docked_call_revealer: gtk::Revealer,
-    pub docked_held_box: gtk::Box,
-    pub docked_held_label: gtk::Label,
-    pub docked_swap_btn: gtk::Button,
-    pub docked_transfer_held_btn: gtk::Button,
-    pub docked_caller_label: gtk::Label,
-    pub docked_ext_label: gtk::Label,
-    pub docked_timer_label: gtk::Label,
-    pub docked_mute_btn: gtk::Button,
-    pub docked_dtmf_btn: gtk::Button,
-    pub docked_hangup_btn: gtk::Button,
     pub user_label: gtk::Label,
     pub user_avatar: adw::Avatar,
     pub user_dot: gtk::Box,
@@ -56,6 +37,67 @@ pub struct SidebarComponents {
     pub set_backend_ready: Rc<dyn Fn(bool)>,
     pub refresh_dial_sensitivity: Rc<dyn Fn()>,
     pub apply_capabilities: Rc<dyn Fn(crate::swyx_bridge::ProviderCapabilities)>,
+}
+
+/// Extracts ASCII digits from a phone number or search token for format-agnostic matching.
+pub(crate) fn normalize_digits_str(raw: &str) -> String {
+    raw.chars().filter(|c| c.is_ascii_digit()).collect()
+}
+
+/// Scores a contact against a quick-dial search query using multi-word AND matching,
+/// prefix/word-boundary ranking, digit normalization, and a favorite tiebreaker.
+pub(crate) fn score_dial_search_match(
+    query: &str,
+    name_lower: &str,
+    name_words: &[String],
+    extension: &str,
+    digits_all: &str,
+    dept_lower: &str,
+    is_favorite: bool,
+) -> Option<u32> {
+    let tokens: Vec<&str> = query.split_whitespace().collect();
+    if tokens.is_empty() {
+        return None;
+    }
+
+    let mut total_score = 0u32;
+    for tok in tokens {
+        let tok_digits = normalize_digits_str(tok);
+        let has_digit_chunk = |chunk: &str| -> bool { chunk == tok || chunk == tok_digits };
+        let starts_digit_chunk = |chunk: &str| -> bool {
+            chunk.starts_with(tok) || (!tok_digits.is_empty() && chunk.starts_with(&tok_digits))
+        };
+
+        let tok_score = if extension == tok
+            || (!tok_digits.is_empty() && digits_all.split_whitespace().any(has_digit_chunk))
+        {
+            100
+        } else if (!extension.is_empty() && extension.starts_with(tok))
+            || name_words.first().is_some_and(|w| w.starts_with(tok))
+        {
+            80
+        } else if name_words.iter().any(|w| w.starts_with(tok)) {
+            70
+        } else if !tok_digits.is_empty()
+            && digits_all.split_whitespace().any(starts_digit_chunk)
+        {
+            60
+        } else if name_lower.contains(tok)
+            || (!tok_digits.is_empty() && digits_all.contains(&tok_digits))
+        {
+            35
+        } else if !dept_lower.is_empty() && dept_lower.contains(tok) {
+            20
+        } else {
+            return None;
+        };
+        total_score += tok_score;
+    }
+
+    if is_favorite {
+        total_score += 10;
+    }
+    Some(total_score)
 }
 
 /// Validates input in the quick-dial box and resolves a known contact (from phonebook or
@@ -270,8 +312,6 @@ pub fn create_sidebar<FCall, FSelect, FToggleCti, FForward, FPresence, FHotkey, 
     _current_audio: Rc<RefCell<AudioMode>>,
     current_presence: Rc<RefCell<PresenceState>>,
     current_telephony_mode: Rc<RefCell<TelephonyMode>>,
-    active_call: Rc<RefCell<Option<ActiveCall>>>,
-    held_call: Rc<RefCell<Option<HeldCall>>>,
     initial_user_name: String,
     initial_extension: String,
     initial_status_text: String,
@@ -316,18 +356,6 @@ where
     let user_name_state = Rc::new(RefCell::new(initial_user_name.clone()));
     let user_ext_state = Rc::new(RefCell::new(initial_extension.clone()));
     let current_status_text = Rc::new(RefCell::new(initial_status_text.trim().to_string()));
-
-    // Pre-create Line 1 status widgets so CTI toggle can update them dynamically
-    let chip_line1 = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    chip_line1.add_css_class("line-chip");
-    let act_drag1 = active_call.clone();
-    crate::ui::attach_call_drag_source_with_tag(&chip_line1, "CALL_TRANSFER", move || {
-        act_drag1.borrow().is_some()
-    });
-
-    let badge_line1 = gtk::Label::new(Some(&crate::i18n::tr("Ready")));
-    badge_line1.add_css_class("caption");
-    badge_line1.add_css_class("dim-label");
 
     // 1. Sidebar HeaderBar: exact same height and divider as the rest of the window
     let header_bar = adw::HeaderBar::new();
@@ -426,7 +454,7 @@ where
 
     let entry_status = gtk::Entry::new();
     entry_status.add_css_class("popover-status-entry");
-    entry_status.set_placeholder_text(Some(&crate::i18n::tr("Status note…")));
+    entry_status.set_placeholder_text(Some(&crate::i18n::tr("Status note")));
     entry_status.set_text(initial_status_text.trim());
     update_status_clear_icon(&entry_status);
     let suppress_status_events = Rc::new(Cell::new(false));
@@ -524,6 +552,7 @@ where
 
     let forward_state = Rc::new(RefCell::new(initial_mode)); // 0 = Aus, 1 = Aktiv an Zielnummer
     let forward_number = Rc::new(RefCell::new(initial_num.clone()));
+    let committed_fwd_number = Rc::new(RefCell::new(initial_num.clone()));
 
     // 1) Aus (Keine Umleitung)
     let btn_fwd_off = gtk::Button::new();
@@ -532,7 +561,7 @@ where
     let box_fwd_off = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let icon_fwd_off = gtk::Image::from_icon_name("action-unavailable-symbolic");
     icon_fwd_off.set_pixel_size(16);
-    let lbl_fwd_off = gtk::Label::new(Some(&crate::i18n::tr("Off (No Forwarding)")));
+    let lbl_fwd_off = gtk::Label::new(Some(&crate::i18n::tr("Off")));
     box_fwd_off.append(&icon_fwd_off);
     box_fwd_off.append(&lbl_fwd_off);
     let check_off = gtk::Image::from_icon_name("object-select-symbolic");
@@ -553,7 +582,7 @@ where
     let icon_fwd_on = gtk::Image::from_icon_name("go-jump-symbolic");
     icon_fwd_on.add_css_class("fwd-active-icon");
     icon_fwd_on.set_pixel_size(16);
-    let lbl_fwd_on = gtk::Label::new(Some(&crate::i18n::tr("Forward to:")));
+    let lbl_fwd_on = gtk::Label::new(Some(&crate::i18n::tr("Forward to")));
     box_fwd_on.append(&icon_fwd_on);
     box_fwd_on.append(&lbl_fwd_on);
     let check_on = gtk::Image::from_icon_name("object-select-symbolic");
@@ -566,10 +595,10 @@ where
     btn_fwd_on.set_child(Some(&box_fwd_on));
     fwd_section_box.append(&btn_fwd_on);
 
-    // 3) Edit forwarding number (direct entry)
+    // 3) Edit forwarding number (direct entry; auto-applies when closing popover)
     let entry_fwd = gtk::Entry::new();
     entry_fwd.add_css_class("popover-fwd-entry");
-    entry_fwd.set_placeholder_text(Some(&crate::i18n::tr("Phone number (Enter)")));
+    entry_fwd.set_placeholder_text(Some(&crate::i18n::tr("Phone number")));
     entry_fwd.set_text(&initial_num);
     fwd_section_box.append(&entry_fwd);
 
@@ -609,7 +638,43 @@ where
 
     {
         let refresh_on_close = refresh_user_header.clone();
+        let e_status_close = entry_status.clone();
+        let st_txt_close = current_status_text.clone();
+        let p_close = current_presence.clone();
+        let on_pres_close = on_presence_changed.clone();
+
+        let e_fwd_close = entry_fwd.clone();
+        let f_state_close = forward_state.clone();
+        let f_num_close = forward_number.clone();
+        let committed_fwd_close = committed_fwd_number.clone();
+        let c_off_close = check_off.clone();
+        let c_on_close = check_on.clone();
+        let on_fwd_close = on_forward_changed.clone();
+
         popover.connect_closed(move |_| {
+            let note = e_status_close.text().trim().to_string();
+            if note != *st_txt_close.borrow() {
+                *st_txt_close.borrow_mut() = note.clone();
+                on_pres_close(*p_close.borrow(), note);
+            }
+
+            let fwd_text = e_fwd_close.text().trim().to_string();
+            if fwd_text != *committed_fwd_close.borrow() {
+                *f_num_close.borrow_mut() = fwd_text.clone();
+                *committed_fwd_close.borrow_mut() = fwd_text.clone();
+                if !fwd_text.is_empty() {
+                    *f_state_close.borrow_mut() = 1;
+                    c_off_close.set_opacity(0.0);
+                    c_on_close.set_opacity(1.0);
+                    on_fwd_close(true, fwd_text);
+                } else if *f_state_close.borrow() == 1 {
+                    *f_state_close.borrow_mut() = 0;
+                    c_off_close.set_opacity(1.0);
+                    c_on_close.set_opacity(0.0);
+                    on_fwd_close(false, String::new());
+                }
+            }
+
             refresh_on_close();
         });
     }
@@ -688,6 +753,7 @@ where
     let sync_call_forwarding: Rc<dyn Fn(bool, Option<&str>)> = {
         let f_state = forward_state.clone();
         let f_num = forward_number.clone();
+        let c_fwd = committed_fwd_number.clone();
         let c_off = check_off.clone();
         let c_on = check_on.clone();
         let e_fwd = entry_fwd.clone();
@@ -701,6 +767,7 @@ where
             if let Some(num) = target {
                 let trimmed = num.trim();
                 *f_num.borrow_mut() = trimmed.to_string();
+                *c_fwd.borrow_mut() = trimmed.to_string();
                 if !e_fwd.has_focus() && e_fwd.text().as_str() != trimmed {
                     sup_fwd.set(true);
                     e_fwd.set_text(trimmed);
@@ -731,6 +798,7 @@ where
     let update_fwd_ui = {
         let f_state = forward_state.clone();
         let f_num = forward_number.clone();
+        let c_fwd = committed_fwd_number.clone();
         let c_off = check_off.clone();
         let c_on = check_on.clone();
         let p_pop = popover.clone();
@@ -743,6 +811,7 @@ where
             c_on.set_opacity(if new_mode == 1 { 1.0 } else { 0.0 });
             refresh_hdr();
             let num = f_num.borrow().clone();
+            *c_fwd.borrow_mut() = num.clone();
             on_change(new_mode == 1, num);
             p_pop.popdown();
         })
@@ -762,13 +831,15 @@ where
     let fn_ref1 = forward_number.clone();
     entry_fwd.connect_activate(move |_| {
         let text = e_clone1.text().trim().to_string();
-        *fn_ref1.borrow_mut() = text;
-        u_entry(1);
+        *fn_ref1.borrow_mut() = text.clone();
+        if text.is_empty() {
+            u_entry(0);
+        } else {
+            u_entry(1);
+        }
     });
 
     let fn_change = forward_number.clone();
-    let on_fwd_type = on_forward_changed.clone();
-    let f_state_type = forward_state.clone();
     let refresh_hdr_entry = refresh_user_header.clone();
     let sup_fwd_entry = suppress_fwd_events.clone();
     entry_fwd.connect_changed(move |e| {
@@ -776,9 +847,8 @@ where
             return;
         }
         let text = e.text().trim().to_string();
-        *fn_change.borrow_mut() = text.clone();
+        *fn_change.borrow_mut() = text;
         refresh_hdr_entry();
-        on_fwd_type(*f_state_type.borrow() == 1, text);
     });
 
     let pop_clone = popover.clone();
@@ -797,18 +867,8 @@ where
     device_button.set_tooltip_text(Some(&cur_t.tooltip()));
     device_button.set_visible(false);
 
-    if cur_t.is_cti() {
-        badge_line1.set_text("CTI");
-        chip_line1.set_tooltip_text(Some(&crate::i18n::tr("Line 1 • CTI mode ready • Desk phone connected")));
-    } else {
-        badge_line1.set_text(&crate::i18n::tr("Ready"));
-        chip_line1.set_tooltip_text(Some(&crate::i18n::tr("Line 1 • Softphone ready • PC Audio")));
-    }
-
     let tm = current_telephony_mode.clone();
     let dev_btn = device_button.clone();
-    let b_l1 = badge_line1.clone();
-    let c_l1 = chip_line1.clone();
     let on_cti = on_toggle_cti.clone();
 
     device_button.connect_clicked(move |_| {
@@ -820,14 +880,6 @@ where
 
         dev_btn.set_icon_name(new_mode.icon_name());
         dev_btn.set_tooltip_text(Some(&new_mode.tooltip()));
-
-        if new_mode.is_cti() {
-            b_l1.set_text("CTI");
-            c_l1.set_tooltip_text(Some(&crate::i18n::tr("Line 1 • CTI mode active • Controlling desk phone")));
-        } else {
-            b_l1.set_text(&crate::i18n::tr("Ready"));
-            c_l1.set_tooltip_text(Some(&crate::i18n::tr("Line 1 • Softphone ready • PC Audio")));
-        }
 
         on_cti(new_mode);
     });
@@ -849,7 +901,7 @@ where
     ringtone_mute_btn.add_css_class("circular");
     ringtone_mute_btn.add_css_class("sidebar-ringtone-btn");
     ringtone_mute_btn.set_valign(gtk::Align::Center);
-    ringtone_mute_btn.set_tooltip_text(Some(&crate::i18n::tr("Ringtone active - Click to mute")));
+    ringtone_mute_btn.set_tooltip_text(Some(&crate::i18n::tr("Mute Ringtone")));
 
     let update_ringtone_indicator: Rc<dyn Fn(bool, u8)> = {
         let btn = ringtone_mute_btn.clone();
@@ -872,12 +924,12 @@ where
                 btn.remove_css_class("ringtone-muted");
             }
             let tip = if muted {
-                crate::i18n::tr("Ringtone muted - Click to unmute")
+                crate::i18n::tr("Unmute Ringtone")
             } else if vol == 0 {
-                crate::i18n::tr("Ringtone volume is 0% - Adjust in Preferences")
+                crate::i18n::tr("Ringtone volume is 0%")
             } else {
                 crate::i18n::trf(
-                    "Ringtone active ({percent}%) - Click to mute",
+                    "Mute Ringtone ({percent}%)",
                     &[("percent", &vol.to_string())],
                 )
             };
@@ -890,13 +942,100 @@ where
     header_bar.pack_end(&device_button);
     container.append(&header_bar);
 
-    // 2. Navigation ListBox (pinned directly below HeaderBar — never scrolls away)
+    // 1b. Mobile-only single-line active-call return strip (collapsed 1-pane root menu)
+    let mobile_call_btn = gtk::Button::new();
+    mobile_call_btn.add_css_class("flat");
+    mobile_call_btn.add_css_class("mobile-active-call-strip");
+    mobile_call_btn.set_visible(false);
+    mobile_call_btn.set_tooltip_text(Some(&crate::i18n::tr("Show Active Call")));
+    mobile_call_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Active Call"))]);
+
+    let mobile_call_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    mobile_call_box.set_valign(gtk::Align::Center);
+
+    let mobile_call_icon = gtk::Image::from_icon_name("call-start-symbolic");
+    mobile_call_icon.set_pixel_size(16);
+    mobile_call_icon.add_css_class("icon-call-incoming");
+    mobile_call_box.append(&mobile_call_icon);
+
+    let mobile_call_name = gtk::Label::new(None);
+    mobile_call_name.add_css_class("heading");
+    mobile_call_name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    mobile_call_name.set_hexpand(true);
+    mobile_call_name.set_halign(gtk::Align::Start);
+    mobile_call_box.append(&mobile_call_name);
+
+    let mobile_call_extra = gtk::Label::new(None);
+    mobile_call_extra.add_css_class("sidebar-badge");
+    mobile_call_extra.add_css_class("caption");
+    mobile_call_extra.add_css_class("numeric");
+    mobile_call_extra.set_visible(false);
+    mobile_call_box.append(&mobile_call_extra);
+
+    let mobile_call_timer = gtk::Label::new(None);
+    mobile_call_timer.add_css_class("caption");
+    mobile_call_timer.add_css_class("numeric");
+    mobile_call_timer.add_css_class("dim-label");
+    mobile_call_box.append(&mobile_call_timer);
+
+    let mobile_call_chevron = gtk::Image::from_icon_name("go-next-symbolic");
+    mobile_call_chevron.set_pixel_size(16);
+    mobile_call_chevron.add_css_class("dim-label");
+    mobile_call_box.append(&mobile_call_chevron);
+
+    mobile_call_btn.set_child(Some(&mobile_call_box));
+    {
+        let on_sel_mobile = on_select_page.clone();
+        let p_mobile = popover_holder.clone();
+        let is_typing_mobile = is_user_typing.clone();
+        mobile_call_btn.connect_clicked(move |_| {
+            is_typing_mobile.set(false);
+            if let Some(p) = p_mobile.borrow().as_ref() {
+                p.popdown();
+            }
+            on_sel_mobile("incall");
+        });
+    }
+    container.append(&mobile_call_btn);
+
+    let update_mobile_call_strip: Rc<dyn Fn(bool, Option<(&str, &str, bool, usize)>)> = {
+        let btn = mobile_call_btn.clone();
+        let icon = mobile_call_icon.clone();
+        let name_lbl = mobile_call_name.clone();
+        let extra_lbl = mobile_call_extra.clone();
+        let timer_lbl = mobile_call_timer.clone();
+        Rc::new(move |is_collapsed, call_info| {
+            let Some((name, timer, is_held, extra_held)) = call_info.filter(|_| is_collapsed) else {
+                btn.set_visible(false);
+                return;
+            };
+            name_lbl.set_text(name);
+            timer_lbl.set_text(timer);
+            if extra_held > 0 {
+                extra_lbl.set_text(&format!("+{}", extra_held));
+                extra_lbl.set_visible(true);
+            } else {
+                extra_lbl.set_visible(false);
+            }
+            if is_held {
+                icon.set_icon_name(Some("media-playback-pause-symbolic"));
+                icon.remove_css_class("icon-call-incoming");
+                icon.add_css_class("held-pause-icon");
+                btn.add_css_class("is-held");
+            } else {
+                icon.set_icon_name(Some("call-start-symbolic"));
+                icon.remove_css_class("held-pause-icon");
+                icon.add_css_class("icon-call-incoming");
+                btn.remove_css_class("is-held");
+            }
+            btn.set_visible(true);
+        })
+    };
+
+    // 2. Navigation ListBox
     let list_box = gtk::ListBox::new();
     list_box.add_css_class("navigation-sidebar");
     list_box.set_selection_mode(gtk::SelectionMode::Single);
-    list_box.set_margin_start(10);
-    list_box.set_margin_end(10);
-    list_box.set_margin_top(2);
     list_box.set_margin_bottom(4);
 
     // Row 1: Call Journal (Badge 9+)
@@ -904,12 +1043,11 @@ where
     let box_j = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     box_j.set_margin_top(4);
     box_j.set_margin_bottom(4);
-    box_j.set_margin_start(8);
-    box_j.set_margin_end(8);
+    box_j.set_margin_start(4);
+    box_j.set_margin_end(4);
 
     let icon_j = gtk::Image::from_icon_name("document-open-recent-symbolic");
     let lbl_j = gtk::Label::new(Some(&crate::i18n::tr("Call Journal")));
-    lbl_j.add_css_class("heading");
     let sp_j = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     sp_j.set_hexpand(true);
 
@@ -921,7 +1059,6 @@ where
     box_j.append(&sp_j);
     box_j.append(&badge_j);
     row_journal.set_child(Some(&box_j));
-    row_journal.set_tooltip_text(Some(&crate::i18n::tr("Call journal & missed calls")));
     list_box.append(&row_journal);
 
     // Row 2: Contacts
@@ -929,17 +1066,15 @@ where
     let box_c = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     box_c.set_margin_top(4);
     box_c.set_margin_bottom(4);
-    box_c.set_margin_start(8);
-    box_c.set_margin_end(8);
+    box_c.set_margin_start(4);
+    box_c.set_margin_end(4);
 
     let icon_c = gtk::Image::from_icon_name("system-users-symbolic");
     let lbl_c = gtk::Label::new(Some(&crate::i18n::tr("Contacts")));
-    lbl_c.add_css_class("heading");
 
     box_c.append(&icon_c);
     box_c.append(&lbl_c);
     row_contacts.set_child(Some(&box_c));
-    row_contacts.set_tooltip_text(Some(&crate::i18n::tr("Contacts & colleagues directory")));
     list_box.append(&row_contacts);
 
     // Row 3: Voicemail
@@ -947,12 +1082,11 @@ where
     let box_v = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     box_v.set_margin_top(4);
     box_v.set_margin_bottom(4);
-    box_v.set_margin_start(8);
-    box_v.set_margin_end(8);
+    box_v.set_margin_start(4);
+    box_v.set_margin_end(4);
 
     let icon_v = gtk::Image::from_icon_name("media-tape-symbolic");
     let lbl_v = gtk::Label::new(Some(&crate::i18n::tr("Voicemail")));
-    lbl_v.add_css_class("heading");
     let sp_v = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     sp_v.set_hexpand(true);
 
@@ -965,11 +1099,9 @@ where
     box_v.append(&sp_v);
     box_v.append(&badge_vb);
     row_vb.set_child(Some(&box_v));
-    row_vb.set_tooltip_text(Some(&crate::i18n::tr("Voicemail messages")));
     list_box.append(&row_vb);
 
     let b_gesture = badge_j.clone();
-    let r_gesture = row_journal.clone();
     let gesture_j = gtk::GestureClick::new();
     let p_gj = popover_holder.clone();
     let is_typing_gj = is_user_typing.clone();
@@ -979,13 +1111,11 @@ where
             p.popdown();
         }
         b_gesture.set_visible(false);
-        r_gesture.set_tooltip_text(Some(&crate::i18n::tr("Call Journal")));
     });
     row_journal.add_controller(gesture_j);
 
     let on_sel_clone = on_select_page.clone();
     let b_act = badge_j.clone();
-    let r_act = row_journal.clone();
     let p_list = popover_holder.clone();
     let is_typing_nav = is_user_typing.clone();
     list_box.connect_row_activated(move |_, row| {
@@ -997,7 +1127,6 @@ where
         match idx {
             0 => {
                 b_act.set_visible(false);
-                r_act.set_tooltip_text(Some(&crate::i18n::tr("Call Journal")));
                 on_sel_clone("journal");
             }
             1 => {
@@ -1026,8 +1155,7 @@ where
 
     // Middle area between pinned navigation and pinned bottom Dialer:
     // holds inline Speed Dial (in 1- and 2-pane modes) or an expanding spacer
-    // (when Speed Dial detaches into its own right-hand utility pane on wide windows),
-    // plus the optional docked active-call card.
+    // (when Speed Dial detaches into its own right-hand utility pane on wide windows).
     let middle_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     middle_box.set_vexpand(true);
     middle_box.set_hexpand(true);
@@ -1040,12 +1168,12 @@ where
     // 2b. Inline Speed Dial / Team BLF inside the left sidebar (1- & 2-column layouts)
     let hk_section_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     hk_section_header.add_css_class("sidebar-section-header");
-    hk_section_header.set_margin_start(16);
+    hk_section_header.set_margin_start(12);
     hk_section_header.set_margin_end(12);
     hk_section_header.set_margin_top(4);
     hk_section_header.set_margin_bottom(2);
 
-    let hk_title_lbl = gtk::Label::new(Some(&crate::i18n::tr("Speed Dial")));
+    let hk_title_lbl = gtk::Label::new(Some(&crate::i18n::tr("Favorites")));
     hk_title_lbl.add_css_class("caption-heading");
     hk_title_lbl.add_css_class("dim-label");
     hk_title_lbl.set_hexpand(true);
@@ -1067,8 +1195,12 @@ where
     hotkeys_toggle_btn.add_css_class("sidebar-section-toggle");
     hotkeys_toggle_btn.set_valign(gtk::Align::Center);
     hotkeys_toggle_btn.set_active(initial_hotkeys_open);
-    hotkeys_toggle_btn.set_tooltip_text(Some(&crate::i18n::tr("Show or hide speed dial")));
-    hotkeys_toggle_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Speed Dial"))]);
+    hotkeys_toggle_btn.set_tooltip_text(Some(&crate::i18n::tr(if initial_hotkeys_open {
+        "Hide Favorites"
+    } else {
+        "Show Favorites"
+    })));
+    hotkeys_toggle_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Favorites"))]);
     hk_section_header.append(&hotkeys_toggle_btn);
     inline_speed_dial_box.append(&hk_section_header);
 
@@ -1089,6 +1221,11 @@ where
         } else {
             "pan-end-symbolic"
         });
+        btn.set_tooltip_text(Some(&crate::i18n::tr(if active {
+            "Hide Favorites"
+        } else {
+            "Show Favorites"
+        })));
     });
 
     // Only the Speed Dial items list scrolls (and only when items actually overflow),
@@ -1106,8 +1243,8 @@ where
     inline_hotkeys_scroll.add_css_class("hotkeys-scroller");
 
     let hotkey_list_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    hotkey_list_box.set_margin_start(10);
-    hotkey_list_box.set_margin_end(10);
+    hotkey_list_box.set_margin_start(6);
+    hotkey_list_box.set_margin_end(6);
     hotkey_list_box.set_margin_top(2);
     hotkey_list_box.set_margin_bottom(6);
     hotkey_list_box.set_valign(gtk::Align::Start);
@@ -1134,14 +1271,16 @@ where
     detached_spacer.set_visible(false);
     middle_box.append(&detached_spacer);
 
-    // 2c. Dedicated right-hand Speed Dial utility pane (shown on wide windows >= 900px)
+    // 2c. Dedicated right-hand Speed Dial utility pane (shown on wide windows >= 850px)
     let speed_dial_pane = adw::ToolbarView::new();
+    speed_dial_pane.add_css_class("sidebar-pane");
+    speed_dial_pane.add_css_class("end");
     speed_dial_pane.add_css_class("speed-dial-pane");
     speed_dial_pane.set_width_request(235);
     let right_header = adw::HeaderBar::new();
     right_header.set_show_start_title_buttons(false);
     right_header.set_show_end_title_buttons(true);
-    let right_title = adw::WindowTitle::new(&crate::i18n::tr("Speed Dial"), "");
+    let right_title = adw::WindowTitle::new(&crate::i18n::tr("Favorites"), "");
     right_header.set_title_widget(Some(&right_title));
     speed_dial_pane.add_top_bar(&right_header);
 
@@ -1193,7 +1332,7 @@ where
                 spacer.set_visible(true);
                 inline_scroll.set_child(gtk::Widget::NONE);
                 list.set_margin_top(6);
-                list.set_margin_bottom(10);
+                list.set_margin_bottom(6);
                 right_scroll.set_child(Some(&list));
             } else {
                 // If returning to inline mode on a short window while the dialpad is open,
@@ -1256,9 +1395,9 @@ where
                 _ => {}
             }
             let action_hint = if p == PresenceState::Ringing {
-                crate::i18n::tr("Ringing! Click to pick up • Drag a line here or use actions menu to transfer")
+                crate::i18n::tr("Ringing • Drag active call here to transfer")
             } else {
-                crate::i18n::tr("Click to call • Drag a line here or use actions menu to transfer")
+                crate::i18n::tr("Drag active call here to transfer")
             };
             let status_details =
                 crate::ui::format_presence_tooltip_details(p, status_text, forwarding_enabled);
@@ -1271,7 +1410,7 @@ where
             );
             hk_btn.set_tooltip_markup(Some(&tip));
         } else {
-            let action_hint = crate::i18n::tr("Click to call • Drag a line here or use actions menu to transfer");
+            let action_hint = crate::i18n::tr("Drag active call here to transfer");
             let tip = format!(
                 "<b>{}</b> ({})\n<span size=\"small\" alpha=\"75%\">{}</span>",
                 gtk::glib::markup_escape_text(display_name),
@@ -1455,14 +1594,12 @@ where
             trans_btn.add_css_class("flat");
             trans_btn.add_css_class("circular");
             trans_btn.add_css_class("transfer-context-btn");
-            trans_btn.set_tooltip_text(Some(&crate::i18n::trf(
-                "Transfer current or ringing call directly to {name} ({number})",
-                &[("name", &display_name), ("number", &number)],
-            )));
-            trans_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf(
+            let trans_tip = crate::i18n::trf(
                 "Transfer Call to {name}",
                 &[("name", &display_name)],
-            ))]);
+            );
+            trans_btn.set_tooltip_text(Some(&trans_tip));
+            trans_btn.update_property(&[gtk::accessible::Property::Label(&trans_tip)]);
             let p_tr = pop.clone();
             let on_tr = on_hk_transfer.clone();
             let n_tr = display_name.clone();
@@ -1481,8 +1618,9 @@ where
                 let chat_btn = gtk::Button::from_icon_name("chat-message-new-symbolic");
                 chat_btn.add_css_class("flat");
                 chat_btn.add_css_class("circular");
-                chat_btn.set_tooltip_text(Some(&crate::i18n::trf("Send instant message to {name}", &[("name", &display_name)])));
-                chat_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("Send instant message to {name}", &[("name", &display_name)]))]);
+                let chat_tip = crate::i18n::trf("Chat with {name}", &[("name", &display_name)]);
+                chat_btn.set_tooltip_text(Some(&chat_tip));
+                chat_btn.update_property(&[gtk::accessible::Property::Label(&chat_tip)]);
 
                 let p_ch = pop.clone();
                 let on_ch = on_hk_chat.clone();
@@ -1498,8 +1636,8 @@ where
             let copy_btn = gtk::Button::from_icon_name("edit-copy-symbolic");
             copy_btn.add_css_class("flat");
             copy_btn.add_css_class("circular");
-            copy_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy number")));
-            copy_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy number"))]);
+            copy_btn.set_tooltip_text(Some(&crate::i18n::tr("Copy Number")));
+            copy_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Copy Number"))]);
             let p_cp = pop.clone();
             let on_cp = on_hk_copy.clone();
             let num_cp = number.clone();
@@ -1513,8 +1651,8 @@ where
             rem_btn.add_css_class("flat");
             rem_btn.add_css_class("circular");
             rem_btn.add_css_class("favorite-star-gold");
-            rem_btn.set_tooltip_text(Some(&crate::i18n::tr("Remove from speed dial / favorites")));
-            rem_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Remove from favorites"))]);
+            rem_btn.set_tooltip_text(Some(&crate::i18n::tr("Remove from Favorites")));
+            rem_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Remove from Favorites"))]);
             let p_rm = pop.clone();
             let sd_rm = sd_pop.clone();
             let toast_rm = toast_hk.clone();
@@ -1676,142 +1814,21 @@ where
         })
     };
 
-    // 3. Docked Active Call Card (When in call)
-    let docked_call_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    docked_call_box.add_css_class("docked-call-card");
-    docked_call_box.set_margin_start(12);
-    docked_call_box.set_margin_end(12);
-    docked_call_box.set_margin_bottom(12);
-    docked_call_box.set_visible(false); // Shown dynamically when call starts
-    crate::ui::attach_call_drag_source(&docked_call_box);
-
-    // Second call / consultation banner inside docked card (1-click swap & merge)
-    let docked_held_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    docked_held_box.add_css_class("docked-held-banner");
-    docked_held_box.set_visible(false);
-    let hld_drag_dock = held_call.clone();
-    crate::ui::attach_call_drag_source_with_tag(&docked_held_box, "CALL_TRANSFER_HELD", move || {
-        hld_drag_dock.borrow().is_some()
-    });
-
-    let docked_held_label = gtk::Label::new(Some(&crate::i18n::tr("On Hold")));
-    docked_held_label.add_css_class("caption");
-    docked_held_label.add_css_class("heading");
-    docked_held_label.set_hexpand(true);
-    docked_held_label.set_halign(gtk::Align::Start);
-    docked_held_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    docked_held_box.append(&docked_held_label);
-
-    let docked_held_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-    docked_held_actions.set_homogeneous(true);
-
-    let docked_swap_btn = gtk::Button::with_label(&crate::i18n::tr("Swap"));
-    docked_swap_btn.add_css_class("swap-btn-minimal");
-    docked_swap_btn.set_tooltip_text(Some(&crate::i18n::tr("Swap between active and held call")));
-    docked_held_actions.append(&docked_swap_btn);
-
-    let docked_transfer_held_btn = gtk::Button::with_label(&crate::i18n::tr("Merge"));
-    docked_transfer_held_btn.add_css_class("connect-transfer-btn");
-    docked_transfer_held_btn.set_tooltip_text(Some(&crate::i18n::tr("Connect both calls (attended transfer)")));
-    docked_held_actions.append(&docked_transfer_held_btn);
-
-    docked_held_box.append(&docked_held_actions);
-    docked_call_box.append(&docked_held_box);
-
-    // Active Call Main Row
-    let active_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let avatar_icon = gtk::Image::from_icon_name("avatar-default-symbolic");
-    avatar_icon.set_pixel_size(32);
-    active_row.append(&avatar_icon);
-
-    let text_col = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    text_col.set_hexpand(true);
-    let docked_caller_label = gtk::Label::new(Some("Max Mustermann (101)"));
-    docked_caller_label.add_css_class("heading");
-    docked_caller_label.set_halign(gtk::Align::Fill);
-    docked_caller_label.set_xalign(0.0);
-    docked_caller_label.set_hexpand(true);
-    docked_caller_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    docked_caller_label.set_max_width_chars(18);
-    text_col.append(&docked_caller_label);
-
-    let docked_ext_label = gtk::Label::new(Some(&crate::i18n::tr("Line 1 • HD")));
-    docked_ext_label.add_css_class("caption");
-    docked_ext_label.add_css_class("dim-label");
-    docked_ext_label.set_halign(gtk::Align::Fill);
-    docked_ext_label.set_xalign(0.0);
-    docked_ext_label.set_hexpand(true);
-    docked_ext_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    docked_ext_label.set_max_width_chars(18);
-    text_col.append(&docked_ext_label);
-    active_row.append(&text_col);
-
-    let docked_timer_label = gtk::Label::new(Some("00:00"));
-    docked_timer_label.add_css_class("heading");
-    docked_timer_label.add_css_class("numeric");
-    docked_timer_label.set_valign(gtk::Align::Center);
-    active_row.append(&docked_timer_label);
-
-    docked_call_box.append(&active_row);
-
-    // Buttons: Mute & Hangup
-    let btns_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    btns_row.set_halign(gtk::Align::Center);
-
-    let docked_mute_btn = gtk::Button::from_icon_name("audio-input-microphone-symbolic");
-    docked_mute_btn.add_css_class("flat");
-    docked_mute_btn.add_css_class("circular");
-    docked_mute_btn.set_tooltip_text(Some(&crate::i18n::tr("Mute")));
-    docked_mute_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Mute"))]);
-    btns_row.append(&docked_mute_btn);
-
-    let docked_dtmf_btn = gtk::Button::from_icon_name("input-dialpad-symbolic");
-    docked_dtmf_btn.add_css_class("flat");
-    docked_dtmf_btn.add_css_class("circular");
-    docked_dtmf_btn.set_tooltip_text(Some(&crate::i18n::tr("Keypad (DTMF for voice menus)")));
-    docked_dtmf_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Keypad"))]);
-    btns_row.append(&docked_dtmf_btn);
-
-    let docked_hangup_btn = gtk::Button::from_icon_name("call-stop-symbolic");
-    docked_hangup_btn.add_css_class("call-btn-destructive");
-    docked_hangup_btn.set_tooltip_text(Some(&crate::i18n::tr("Hang Up")));
-    docked_hangup_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Hang Up"))]);
-    btns_row.append(&docked_hangup_btn);
-
-    let p_dock = popover_holder.clone();
-    let is_typing_dock = is_user_typing.clone();
-    let dock_click = gtk::GestureClick::new();
-    dock_click.connect_pressed(move |_, _, _, _| {
-        is_typing_dock.set(false);
-        if let Some(p) = p_dock.borrow().as_ref() {
-            p.popdown();
-        }
-    });
-    docked_call_box.add_controller(dock_click);
-
-    docked_call_box.append(&btns_row);
-
-    // The docked call card mirrors the main in-call page; it is hidden while that page is visible.
-    let docked_call_revealer = gtk::Revealer::builder()
-        .transition_type(gtk::RevealerTransitionType::SlideUp)
-        .reveal_child(true)
-        .child(&docked_call_box)
-        .build();
-    middle_box.append(&docked_call_revealer);
-
-    // 4. Universal quick dialer (compact, anchored at bottom)
-    let dial_box = gtk::Box::new(gtk::Orientation::Vertical, 5);
+    // 3. Universal quick dialer (compact, anchored at bottom)
+    let dial_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
     dial_box.set_margin_start(12);
     dial_box.set_margin_end(12);
     dial_box.set_margin_top(8);
-    dial_box.set_margin_bottom(10);
+    dial_box.set_margin_bottom(12);
 
     // A. "Dial" header with expandable keypad toggle
     let dial_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let dial_title = gtk::Label::new(Some(&crate::i18n::tr("Dial")));
-    dial_title.add_css_class("heading");
+    dial_title.add_css_class("caption-heading");
+    dial_title.add_css_class("dim-label");
     dial_title.set_hexpand(true);
     dial_title.set_halign(gtk::Align::Start);
+    dial_title.set_valign(gtk::Align::Center);
 
     let dialpad_toggle = gtk::ToggleButton::new();
     dialpad_toggle.set_icon_name("input-dialpad-symbolic");
@@ -1819,7 +1836,11 @@ where
     dialpad_toggle.add_css_class("circular");
     dialpad_toggle.add_css_class("sidebar-dialpad-toggle");
     dialpad_toggle.set_valign(gtk::Align::Center);
-    dialpad_toggle.set_tooltip_text(Some(&crate::i18n::tr("Show or hide dialpad")));
+    dialpad_toggle.set_tooltip_text(Some(&crate::i18n::tr(if initial_dialpad_visible {
+        "Hide Dialpad"
+    } else {
+        "Show Dialpad"
+    })));
     dialpad_toggle.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Keypad"))]);
 
     dial_header.append(&dial_title);
@@ -1849,12 +1870,13 @@ where
 
     let pop_scroll = gtk::ScrolledWindow::builder()
         .child(&pop_list)
-        .max_content_height(220)
+        .max_content_height(260)
         .propagate_natural_height(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::Never)
         .has_frame(false)
         .build();
-    pop_scroll.set_size_request(260, -1);
+    pop_scroll.set_size_request(230, -1);
     popover.set_child(Some(&pop_scroll));
 
     // Pre-allocated slot pool (up to 4 items) for 0ms lag-free typing
@@ -1868,13 +1890,37 @@ where
     struct CachedSearchEntry {
         name: String,
         name_lower: String,
+        name_words: Vec<String>,
         extension: String,
         phone: String,
-        extra_nums_lower: String,
+        extra_count: usize,
+        digits_all: String,
         dept_lower: String,
         department: String,
         presence: crate::models::PresenceState,
     }
+
+    let build_digits_all = |c: &Contact| -> String {
+        let mut parts: Vec<String> = Vec::new();
+        for raw in std::iter::once(c.extension.as_str())
+            .chain(std::iter::once(c.phone.as_str()))
+            .chain(c.extra_phones.iter().map(|ep| ep.number.as_str()))
+        {
+            let d = normalize_digits_str(raw);
+            if !d.is_empty() {
+                parts.push(d);
+            }
+        }
+        parts.join(" ")
+    };
+
+    let build_name_words = |name_lower: &str| -> Vec<String> {
+        name_lower
+            .split(|ch: char| ch.is_whitespace() || matches!(ch, ',' | '-' | '/' | '(' | ')'))
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect()
+    };
 
     let mut slots = Vec::new();
     for _ in 0..4 {
@@ -1883,14 +1929,16 @@ where
         row.set_activatable(true);
         row.set_focusable(false);
         row.set_visible(false);
+        row.set_title_lines(1);
+        row.set_subtitle_lines(1);
 
-        let avatar = adw::Avatar::new(32, Some(""), true);
-        avatar.set_size_request(32, 32);
-        avatar.set_valign(gtk::Align::Start);
-        avatar.set_halign(gtk::Align::Start);
+        let avatar = adw::Avatar::new(30, Some(""), true);
+        avatar.set_size_request(30, 30);
+        avatar.set_valign(gtk::Align::Center);
+        avatar.set_halign(gtk::Align::Center);
 
         let overlay = gtk::Overlay::new();
-        overlay.set_size_request(34, 34);
+        overlay.set_size_request(32, 32);
         overlay.set_valign(gtk::Align::Center);
         overlay.set_halign(gtk::Align::Center);
         overlay.set_overflow(gtk::Overflow::Visible);
@@ -1928,14 +1976,87 @@ where
         });
     }
 
-    // A. Key Controller: Detect when the user is actively typing in the field
+    let slots_ref = Rc::new(slots);
+    let selected_idx: Rc<Cell<Option<usize>>> = Rc::new(Cell::new(None));
+    let visible_count: Rc<Cell<usize>> = Rc::new(Cell::new(0));
+
+    let apply_selection: Rc<dyn Fn(Option<usize>)> = {
+        let sel = selected_idx.clone();
+        let sr = slots_ref.clone();
+        Rc::new(move |next_idx| {
+            sel.set(next_idx);
+            for (i, slot) in sr.iter().enumerate() {
+                if next_idx == Some(i) {
+                    slot.row.add_css_class("autocomplete-row-selected");
+                } else {
+                    slot.row.remove_css_class("autocomplete-row-selected");
+                }
+            }
+        })
+    };
+
+    // A. Key Controller: Up/Down/Enter/Esc navigation when autocomplete is open, plus typing detection
     let key_ctrl = gtk::EventControllerKey::new();
     let is_typing_key = is_user_typing.clone();
-    key_ctrl.connect_key_pressed(move |_, _keyval, _keycode, _state| {
+    let p_nav = popover.clone();
+    let sel_nav = selected_idx.clone();
+    let vis_nav = visible_count.clone();
+    let apply_sel_nav = apply_selection.clone();
+    let sr_nav = slots_ref.clone();
+    let se_nav = search_entry.clone();
+    key_ctrl.connect_key_pressed(move |_, keyval, _keycode, _state| {
+        let count = vis_nav.get();
+        if p_nav.is_visible() && count > 0 {
+            match keyval {
+                gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => {
+                    let next = match sel_nav.get() {
+                        Some(i) => (i + 1) % count,
+                        None => 0,
+                    };
+                    apply_sel_nav(Some(next));
+                    return gtk::glib::Propagation::Stop;
+                }
+                gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => {
+                    let prev = match sel_nav.get() {
+                        Some(i) => (i + count - 1) % count,
+                        None => count - 1,
+                    };
+                    apply_sel_nav(Some(prev));
+                    return gtk::glib::Propagation::Stop;
+                }
+                gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => {
+                    if let Some(idx) = sel_nav.get().filter(|&i| i < count) {
+                        is_typing_key.set(false);
+                        let num = sr_nav[idx].ext_target.borrow().clone();
+                        apply_sel_nav(None);
+                        p_nav.popdown();
+                        if !num.is_empty() {
+                            se_nav.set_text(&num);
+                            se_nav.set_position(-1);
+                        }
+                        return gtk::glib::Propagation::Stop;
+                    }
+                }
+                gtk::gdk::Key::Escape => {
+                    is_typing_key.set(false);
+                    apply_sel_nav(None);
+                    p_nav.popdown();
+                    return gtk::glib::Propagation::Stop;
+                }
+                _ => {}
+            }
+        }
         is_typing_key.set(true);
         gtk::glib::Propagation::Proceed
     });
     search_entry.add_controller(key_ctrl);
+
+    {
+        let apply_sel_closed = apply_selection.clone();
+        popover.connect_closed(move |_| {
+            apply_sel_closed(None);
+        });
+    }
 
     // B. Focus Controller: Dismiss popover when focus leaves search entry
     let focus_ctrl = gtk::EventControllerFocus::new();
@@ -1966,12 +2087,14 @@ where
     });
 
     let contacts_search = contacts.clone();
+    let speed_dials_search = speed_dials.clone();
     let pop_ref = popover.clone();
-    let slots_ref = Rc::new(slots);
     let search_cache: Rc<RefCell<Vec<CachedSearchEntry>>> = Rc::new(RefCell::new(Vec::new()));
     let debounce_source: Rc<RefCell<Option<gtk::glib::SourceId>>> = Rc::new(RefCell::new(None));
     let db_ref = debounce_source.clone();
     let is_typing_sc = is_user_typing.clone();
+    let vis_sc = visible_count.clone();
+    let apply_sel_sc = apply_selection.clone();
 
     search_entry.connect_search_changed(move |entry| {
         if let Some(src) = db_ref.borrow_mut().take() {
@@ -1982,14 +2105,19 @@ where
         let p_pop = pop_ref.clone();
         let s_slots = slots_ref.clone();
         let c_search = contacts_search.clone();
+        let sd_search = speed_dials_search.clone();
         let s_cache = search_cache.clone();
         let db_inner = db_ref.clone();
         let is_typing_inner = is_typing_sc.clone();
+        let vis_inner = vis_sc.clone();
+        let apply_sel_inner = apply_sel_sc.clone();
 
         let src = gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(30), move || {
             db_inner.borrow_mut().take();
+            apply_sel_inner(None);
 
             if query.is_empty() {
+                vis_inner.set(0);
                 for s in s_slots.iter() {
                     s.row.set_visible(false);
                 }
@@ -1999,28 +2127,27 @@ where
 
             // Only show suggestions when actively typing
             if !is_typing_inner.get() {
+                vis_inner.set(0);
                 p_pop.popdown();
                 return;
             }
 
-            // Maintain zero-allocation lowercased contact index (including live presence updates)
+            // Zero-allocation steady-state cache sync (rebuilds only changed contact entries)
             let mut cache = s_cache.borrow_mut();
             let c_borrow = c_search.borrow();
             if cache.len() != c_borrow.len() {
                 cache.clear();
                 for c in c_borrow.iter() {
-                    let extra_nums_lower = c
-                        .extra_phones
-                        .iter()
-                        .map(|ep| ep.number.to_lowercase())
-                        .collect::<Vec<_>>()
-                        .join(" ");
+                    let name_lower = c.name.to_lowercase();
+                    let name_words = build_name_words(&name_lower);
                     cache.push(CachedSearchEntry {
                         name: c.name.clone(),
-                        name_lower: c.name.to_lowercase(),
+                        name_lower,
+                        name_words,
                         extension: c.extension.clone(),
                         phone: c.phone.clone(),
-                        extra_nums_lower,
+                        extra_count: c.extra_phones.len(),
+                        digits_all: build_digits_all(c),
                         dept_lower: c.department.to_lowercase(),
                         department: c.department.clone(),
                         presence: c.presence,
@@ -2029,24 +2156,20 @@ where
             } else {
                 for (ce, c) in cache.iter_mut().zip(c_borrow.iter()) {
                     ce.presence = c.presence;
-                    if ce.name != c.name {
+                    let name_changed = ce.name != c.name;
+                    if name_changed {
                         ce.name = c.name.clone();
                         ce.name_lower = c.name.to_lowercase();
+                        ce.name_words = build_name_words(&ce.name_lower);
                     }
-                    if ce.extension != c.extension {
+                    let num_changed = ce.extension != c.extension
+                        || ce.phone != c.phone
+                        || ce.extra_count != c.extra_phones.len();
+                    if num_changed {
                         ce.extension = c.extension.clone();
-                    }
-                    if ce.phone != c.phone {
                         ce.phone = c.phone.clone();
-                    }
-                    let extra_nums_lower = c
-                        .extra_phones
-                        .iter()
-                        .map(|ep| ep.number.to_lowercase())
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    if ce.extra_nums_lower != extra_nums_lower {
-                        ce.extra_nums_lower = extra_nums_lower;
+                        ce.extra_count = c.extra_phones.len();
+                        ce.digits_all = build_digits_all(c);
                     }
                     if ce.department != c.department {
                         ce.department = c.department.clone();
@@ -2056,54 +2179,74 @@ where
             }
             drop(c_borrow);
 
-            let mut count = 0;
-            for c in cache.iter() {
-                if c.name_lower.contains(&query)
-                    || c.extension.contains(&query)
-                    || c.phone.contains(&query)
-                    || c.extra_nums_lower.contains(&query)
-                    || c.dept_lower.contains(&query)
-                {
-                    let slot = &s_slots[count];
-                    slot.row.set_title(&gtk::glib::markup_escape_text(&c.name));
-                    let primary_num = if !c.extension.is_empty() {
-                        &c.extension
-                    } else {
-                        &c.phone
-                    };
-                    slot.row.set_subtitle(&gtk::glib::markup_escape_text(&format!(
-                        "{} • {}",
-                        primary_num, c.department
-                    )));
-
-                    let clean = crate::ui::clean_name_for_avatar(&c.name);
-                    slot.avatar.set_text(Some(&clean));
-                    if let Some(texture) = crate::ui::get_contact_photo(&c.name) {
-                        slot.avatar.set_custom_image(Some(&texture));
-                    } else {
-                        slot.avatar.set_custom_image(None::<&gtk::gdk::Texture>);
-                    }
-
-                    slot.dot.remove_css_class("presence-available");
-                    slot.dot.remove_css_class("presence-busy");
-                    slot.dot.remove_css_class("presence-away");
-                    slot.dot.remove_css_class("presence-offline");
-                    slot.dot.remove_css_class("presence-empty");
-                    slot.dot.remove_css_class("presence-ringing");
-                    slot.dot.add_css_class(c.presence.css_class());
-
-                    *slot.ext_target.borrow_mut() = if !c.extension.is_empty() {
-                        c.extension.clone()
-                    } else {
-                        c.phone.clone()
-                    };
-
-                    slot.row.set_visible(true);
-                    count += 1;
-                    if count >= 4 {
-                        break;
-                    }
+            let sd_borrow = sd_search.borrow();
+            let mut ranked: Vec<(u32, usize)> = Vec::new();
+            for (idx, c) in cache.iter().enumerate() {
+                let is_fav = sd_borrow.iter().any(|sd| {
+                    (!c.extension.is_empty() && sd.number == c.extension)
+                        || (!c.phone.is_empty() && sd.number == c.phone)
+                        || (!sd.name.is_empty() && sd.name == c.name)
+                });
+                if let Some(score) = score_dial_search_match(
+                    &query,
+                    &c.name_lower,
+                    &c.name_words,
+                    &c.extension,
+                    &c.digits_all,
+                    &c.dept_lower,
+                    is_fav,
+                ) {
+                    ranked.push((score, idx));
                 }
+            }
+            drop(sd_borrow);
+
+            ranked.sort_by(|(sa, ia), (sb, ib)| {
+                sb.cmp(sa)
+                    .then_with(|| cache[*ia].name_lower.cmp(&cache[*ib].name_lower))
+            });
+
+            let count = ranked.len().min(4);
+            vis_inner.set(count);
+            for (slot_idx, (_, cache_idx)) in ranked.into_iter().take(4).enumerate() {
+                let c = &cache[cache_idx];
+                let slot = &s_slots[slot_idx];
+                slot.row.set_title(&gtk::glib::markup_escape_text(&c.name));
+                let primary_num = if !c.extension.is_empty() {
+                    &c.extension
+                } else {
+                    &c.phone
+                };
+                let subtitle = if c.department.trim().is_empty() {
+                    primary_num.to_string()
+                } else {
+                    format!("{} • {}", primary_num, c.department.trim())
+                };
+                slot.row.set_subtitle(&gtk::glib::markup_escape_text(&subtitle));
+
+                let clean = crate::ui::clean_name_for_avatar(&c.name);
+                slot.avatar.set_text(Some(&clean));
+                if let Some(texture) = crate::ui::get_contact_photo(&c.name) {
+                    slot.avatar.set_custom_image(Some(&texture));
+                } else {
+                    slot.avatar.set_custom_image(None::<&gtk::gdk::Texture>);
+                }
+
+                slot.dot.remove_css_class("presence-available");
+                slot.dot.remove_css_class("presence-busy");
+                slot.dot.remove_css_class("presence-away");
+                slot.dot.remove_css_class("presence-offline");
+                slot.dot.remove_css_class("presence-empty");
+                slot.dot.remove_css_class("presence-ringing");
+                slot.dot.add_css_class(c.presence.css_class());
+
+                *slot.ext_target.borrow_mut() = if !c.extension.is_empty() {
+                    c.extension.clone()
+                } else {
+                    c.phone.clone()
+                };
+
+                slot.row.set_visible(true);
             }
 
             for i in count..4 {
@@ -2142,11 +2285,13 @@ where
     let container_dp = container.clone();
     dialpad_toggle.connect_toggled(move |btn| {
         let is_active = btn.is_active();
-        // On compact-height windows in 1-/2-pane mode, fold inline Speed Dial smoothly
-        // when opening the keypad (and restore it when closing) so nothing ever overflows.
-        let is_short = short_dp.get() || container_dp.height() == 0 || container_dp.height() <= 595;
+        // Fold inline Speed Dial smoothly when opening the keypad on short windows
+        // so the sidebar stays compact and nothing overflows.
+        let need_fold = short_dp.get()
+            || container_dp.height() == 0
+            || container_dp.height() <= 595;
         if is_active {
-            if !detached_dp.get() && is_short && hk_btn_for_dp.is_active() {
+            if !detached_dp.get() && need_fold && hk_btn_for_dp.is_active() {
                 was_open_dp.set(true);
                 hk_btn_for_dp.set_active(false);
             }
@@ -2154,6 +2299,11 @@ where
             hk_btn_for_dp.set_active(true);
         }
         rev_toggle.set_reveal_child(is_active);
+        btn.set_tooltip_text(Some(&crate::i18n::tr(if is_active {
+            "Hide Dialpad"
+        } else {
+            "Show Dialpad"
+        })));
         on_dp_tgl(is_active);
     });
 
@@ -2164,8 +2314,10 @@ where
     let short_hk = is_short_height.clone();
     let container_hk = container.clone();
     hotkeys_toggle_btn.connect_toggled(move |btn| {
-        let is_short = short_hk.get() || container_hk.height() == 0 || container_hk.height() <= 595;
-        if btn.is_active() && !detached_hk.get() && is_short && dp_btn_for_hk.is_active() {
+        let need_fold_dp = short_hk.get()
+            || container_hk.height() == 0
+            || container_hk.height() <= 595;
+        if btn.is_active() && !detached_hk.get() && need_fold_dp && dp_btn_for_hk.is_active() {
             was_open_hk.set(false);
             dp_btn_for_hk.set_active(false);
         }
@@ -2233,7 +2385,7 @@ where
     call_btn.set_halign(gtk::Align::Fill);
     call_btn.add_css_class("call-btn-full-green");
     call_btn.set_sensitive(false);
-    call_btn.set_tooltip_text(Some(&crate::i18n::tr("Enter a phone number or select a contact")));
+    call_btn.set_tooltip_text(Some(&crate::i18n::tr("Enter a number or name")));
 
     let backend_ready = Rc::new(Cell::new(true));
     let refresh_dial_sensitivity: Rc<dyn Fn()> = {
@@ -2251,17 +2403,17 @@ where
 
             if !is_ready {
                 cb.set_cursor_from_name(Some("not-allowed"));
-                cb.set_tooltip_text(Some(&crate::i18n::tr("Dialing unavailable while connecting")));
+                cb.set_tooltip_text(Some(&crate::i18n::tr("Connecting…")));
             } else if let Some((disp, num)) = resolved {
                 cb.set_cursor_from_name(None);
                 if disp != num {
                     cb.set_tooltip_text(Some(&crate::i18n::trf("Call {name} ({number})", &[("name", &disp), ("number", &num)])));
                 } else {
-                    cb.set_tooltip_text(Some(&crate::i18n::trf("Call {number} (Enter)", &[("number", &num)])));
+                    cb.set_tooltip_text(Some(&crate::i18n::trf("Call {number}", &[("number", &num)])));
                 }
             } else if text.trim().is_empty() {
                 cb.set_cursor_from_name(None);
-                cb.set_tooltip_text(Some(&crate::i18n::tr("Enter a phone number or select a contact")));
+                cb.set_tooltip_text(Some(&crate::i18n::tr("Enter a number or name")));
             } else {
                 cb.set_cursor_from_name(Some("not-allowed"));
                 cb.set_tooltip_text(Some(&crate::i18n::tr(
@@ -2331,173 +2483,8 @@ where
     });
     dial_box.append(&call_btn);
 
-    // Line status chips: hidden when idle (zero clutter), shown automatically when active or held
-    let lines_revealer = gtk::Revealer::builder()
-        .transition_type(gtk::RevealerTransitionType::SlideDown)
-        .transition_duration(180)
-        .reveal_child(false)
-        .build();
-    let lines_box = gtk::Box::new(gtk::Orientation::Vertical, 5);
-    lines_box.set_margin_top(2);
-
-    // Line 1 chip: starts idle ("Ready") and highlights during a call
-    let chip1_top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let speaker1 = gtk::Image::from_icon_name("call-start-symbolic");
-    speaker1.add_css_class("dim-label");
-    speaker1.set_pixel_size(14);
-
-    let lbl_line1 = gtk::Label::new(Some(&crate::i18n::tr("Line 1")));
-    lbl_line1.add_css_class("caption");
-    lbl_line1.add_css_class("dim-label");
-
-    let sp1 = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    sp1.set_hexpand(true);
-
-    let grip1 = gtk::Label::new(Some("⋮⋮"));
-    grip1.add_css_class("line-drag-grip");
-    grip1.set_tooltip_text(Some(&crate::i18n::tr("Drag line onto a colleague or contact to transfer")));
-
-    chip1_top.append(&speaker1);
-    chip1_top.append(&lbl_line1);
-    chip1_top.append(&sp1);
-    chip1_top.append(&badge_line1);
-    chip1_top.append(&grip1);
-    chip_line1.append(&chip1_top);
-
-    // Line 1 volume slider (per-line output level)
-    let volume_scale1 = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
-    volume_scale1.set_value(75.0);
-    volume_scale1.set_draw_value(false);
-    volume_scale1.add_css_class("line-volume-scale");
-    volume_scale1.set_tooltip_text(Some(&crate::i18n::trf(
-        "Line 1 volume: {percent}% • Drag to adjust",
-        &[("percent", "75")],
-    )));
-    volume_scale1.set_visible(false);
-
-    let spk1_clone = speaker1.clone();
-    volume_scale1.connect_value_changed(move |scale| {
-        let val = scale.value();
-        let pct = format!("{:.0}", val);
-        scale.set_tooltip_text(Some(&crate::i18n::trf(
-            "Line 1 volume: {percent}% • Drag to adjust",
-            &[("percent", &pct)],
-        )));
-        if val <= 0.0 {
-            spk1_clone.set_icon_name(Some("audio-volume-muted-symbolic"));
-            spk1_clone.remove_css_class("speaker-green-icon");
-            spk1_clone.add_css_class("dim-label");
-        } else {
-            spk1_clone.set_icon_name(Some("audio-volume-high-symbolic"));
-            spk1_clone.remove_css_class("dim-label");
-            spk1_clone.add_css_class("speaker-green-icon");
-        }
-    });
-    chip_line1.append(&volume_scale1);
-
-    let p_c1 = popover.clone();
-    let is_typing_c1 = is_user_typing.clone();
-    let c1_click = gtk::GestureClick::new();
-    c1_click.connect_pressed(move |_, _, _, _| {
-        is_typing_c1.set(false);
-        p_c1.popdown();
-    });
-    chip_line1.add_controller(c1_click);
-
-    lines_box.append(&chip_line1);
-
-    // Line 2 chip: borderless standby / idle state
-    let chip_line2 = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    chip_line2.add_css_class("line-chip");
-    chip_line2.set_tooltip_text(Some(&crate::i18n::tr(
-        "Line 2 • Click to swap • Drag onto a contact to transfer",
-    )));
-    let hld_drag2 = held_call.clone();
-    crate::ui::attach_call_drag_source_with_tag(&chip_line2, "CALL_TRANSFER_HELD", move || {
-        hld_drag2.borrow().is_some()
-    });
-
-    let chip2_top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let idle_icon = gtk::Image::from_icon_name("call-start-symbolic");
-    idle_icon.add_css_class("dim-label");
-    idle_icon.set_pixel_size(14);
-
-    let lbl_line2 = gtk::Label::new(Some(&crate::i18n::tr("Line 2")));
-    lbl_line2.add_css_class("caption");
-    lbl_line2.add_css_class("dim-label");
-
-    let sp2 = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    sp2.set_hexpand(true);
-
-    let badge_line2 = gtk::Label::new(Some(&crate::i18n::tr("Free")));
-    badge_line2.add_css_class("caption");
-    badge_line2.add_css_class("dim-label");
-
-    let grip2 = gtk::Label::new(Some("⋮⋮"));
-    grip2.add_css_class("line-drag-grip");
-    grip2.set_tooltip_text(Some(&crate::i18n::tr(
-        "Drag line onto a colleague or contact to transfer",
-    )));
-
-    chip2_top.append(&idle_icon);
-    chip2_top.append(&lbl_line2);
-    chip2_top.append(&sp2);
-    chip2_top.append(&badge_line2);
-    chip2_top.append(&grip2);
-    chip_line2.append(&chip2_top);
-
-    // Line 2 volume slider (per-line output level)
-    let volume_scale2 = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
-    volume_scale2.set_value(75.0);
-    volume_scale2.set_draw_value(false);
-    volume_scale2.add_css_class("line-volume-scale");
-    volume_scale2.set_tooltip_text(Some(&crate::i18n::trf(
-        "Line 2 volume: {percent}% • Drag to adjust",
-        &[("percent", "75")],
-    )));
-    volume_scale2.set_visible(false);
-
-    let spk2_clone = idle_icon.clone();
-    volume_scale2.connect_value_changed(move |scale| {
-        let val = scale.value();
-        let pct = format!("{:.0}", val);
-        scale.set_tooltip_text(Some(&crate::i18n::trf(
-            "Line 2 volume: {percent}% • Drag to adjust",
-            &[("percent", &pct)],
-        )));
-        if val <= 0.0 {
-            spk2_clone.set_icon_name(Some("audio-volume-muted-symbolic"));
-        } else {
-            spk2_clone.set_icon_name(Some("audio-volume-high-symbolic"));
-        }
-    });
-    chip_line2.append(&volume_scale2);
-
-    let p_c2 = popover.clone();
-    let is_typing_c2 = is_user_typing.clone();
-    let c2_click = gtk::GestureClick::new();
-    c2_click.connect_pressed(move |_, _, _, _| {
-        is_typing_c2.set(false);
-        p_c2.popdown();
-    });
-    chip_line2.add_controller(c2_click);
-
-    lines_box.append(&chip_line2);
-    lines_revealer.set_child(Some(&lines_box));
-    docked_call_box
-        .bind_property("visible", &lines_revealer, "reveal-child")
-        .sync_create()
-        .build();
-    let dp_toggle_on_call = dialpad_toggle.clone();
-    docked_call_box.connect_visible_notify(move |box_w| {
-        if box_w.is_visible() && dp_toggle_on_call.is_active() {
-            dp_toggle_on_call.set_active(false);
-        }
-    });
-    dial_box.append(&lines_revealer);
-
-    // Pin dial_box at the bottom of container outside inline Speed Dial so the dialer,
-    // keypad, and Call button are always 100% visible and never clipped at any window height.
+    // Pin dial_box at the bottom of the sidebar outside inline Speed Dial so the dialer,
+    // keypad, and Call button stay permanently accessible with no scrolling jumps.
     let dial_sep = gtk::Separator::new(gtk::Orientation::Horizontal);
     container.append(&dial_sep);
     container.append(&dial_box);
@@ -2550,35 +2537,16 @@ where
         root,
         container,
         header_bar,
+        mobile_call_btn,
+        update_mobile_call_strip,
         list_box,
         journal_badge: badge_j,
         voicemail_badge: badge_vb,
         device_button,
         ringtone_mute_btn,
         update_ringtone_indicator,
-        line1_chip: chip_line1,
-        line1_badge: badge_line1,
-        line1_icon: speaker1,
-        line1_volume_scale: volume_scale1,
-        line2_chip: chip_line2,
-        line2_volume_scale: volume_scale2,
-        line2_badge: badge_line2,
-        line2_icon: idle_icon,
-        lines_revealer,
         search_entry,
         call_btn,
-        docked_call_box,
-        docked_call_revealer,
-        docked_held_box,
-        docked_held_label,
-        docked_swap_btn,
-        docked_transfer_held_btn,
-        docked_caller_label,
-        docked_ext_label,
-        docked_timer_label,
-        docked_mute_btn,
-        docked_dtmf_btn,
-        docked_hangup_btn,
         user_label: label,
         user_avatar: avatar,
         user_dot: dot,
