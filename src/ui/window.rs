@@ -1509,6 +1509,7 @@ impl MainWindow {
         let i_timer = incall_comps.timer_label.clone();
         let i_hold_btn_swap = incall_comps.hold_button.clone();
         let i_mute_swap = incall_comps.mute_button.clone();
+        let i_reset_dtmf_swap = incall_comps.reset_dtmf.clone();
         let sync_held_swap = sync_held_ui.clone();
 
         let eb_swap = engine_bridge.clone();
@@ -1594,6 +1595,7 @@ impl MainWindow {
                 i_mute_swap.remove_css_class("call-btn-active-mute");
                 i_mute_swap.set_icon_name("audio-input-microphone-symbolic");
                 i_mute_swap.set_tooltip_text(Some(&crate::i18n::tr("Mute")));
+                (i_reset_dtmf_swap)();
 
                 // Update Active Call Bar & InCall View
                 s_caller.set_text(&format_caller_display(&cur_hld.caller_name, &cur_hld.extension));
@@ -1628,6 +1630,7 @@ impl MainWindow {
         let i_timer_hang = incall_comps.timer_label.clone();
         let i_mute_hang = incall_comps.mute_button.clone();
         let i_hold_hang = incall_comps.hold_button.clone();
+        let i_reset_dtmf_hang = incall_comps.reset_dtmf.clone();
         let on_sel_hang = on_select.clone();
         let ring_hang = ringtone_player.clone();
         let h_hang = tray_handle.clone();
@@ -1670,6 +1673,7 @@ impl MainWindow {
             i_hold_hang.remove_css_class("suggested-action");
             i_hold_hang.set_icon_name("media-playback-pause-symbolic");
             i_hold_hang.set_tooltip_text(Some(&crate::i18n::tr("Hold")));
+            (i_reset_dtmf_hang)();
 
             if let Some((held, remaining_held)) = promoted {
                 // Serialize hangup of Line 1 BEFORE unhold of promoted call so SIP teardown completes
@@ -2208,6 +2212,7 @@ impl MainWindow {
         let i_timer_ans = incall_comps.timer_label.clone();
         let i_mute_ans = incall_comps.mute_button.clone();
         let i_hold_ans = incall_comps.hold_button.clone();
+        let i_reset_dtmf_ans = incall_comps.reset_dtmf.clone();
         let on_sel_ans = on_select.clone();
         let win_ans = window.clone();
         let ring_ans = ringtone_player.clone();
@@ -2300,6 +2305,7 @@ impl MainWindow {
             i_hold_ans.remove_css_class("suggested-action");
             i_hold_ans.set_icon_name("media-playback-pause-symbolic");
             i_hold_ans.set_tooltip_text(Some(&crate::i18n::tr("Hold")));
+            (i_reset_dtmf_ans)();
 
             s_caller_ans.set_text(&format_caller_display(&disp_name, &num));
             s_ext_ans.set_text("");
@@ -2408,6 +2414,7 @@ impl MainWindow {
         let i_ext_trig = incall_comps.caller_ext_label.clone();
         let i_timer_trig = incall_comps.timer_label.clone();
         let i_mute_trig = incall_comps.mute_button.clone();
+        let i_reset_dtmf_trig = incall_comps.reset_dtmf.clone();
 
         let is_backend_ready = Rc::new(RefCell::new(false));
         let is_backend_ready_call = is_backend_ready.clone();
@@ -2592,6 +2599,7 @@ impl MainWindow {
             i_mute_trig.remove_css_class("call-btn-active-mute");
             i_mute_trig.set_icon_name("audio-input-microphone-symbolic");
             i_mute_trig.set_tooltip_text(Some(&crate::i18n::tr("Mute")));
+            (i_reset_dtmf_trig)();
 
             // Update InCall View
             i_caller_trig.set_text(&name);
