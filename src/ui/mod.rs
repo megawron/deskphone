@@ -7,7 +7,11 @@ pub mod settings_dialog;
 pub mod sidebar;
 pub mod window;
 
+use gtk4 as gtk;
+use gtk::glib::object::ObjectExt;
 use libadwaita as adw;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Shows toasts centered over the content page (Adwaita pattern). Two fixed overlays are used
 /// (content page and sidebar page) so that toasts stay visible in the collapsed single-page
@@ -17,6 +21,8 @@ pub struct Toaster {
     content: adw::ToastOverlay,
     sidebar: adw::ToastOverlay,
     split: adw::NavigationSplitView,
+    active_content_toast: Rc<RefCell<Option<adw::Toast>>>,
+    active_sidebar_toast: Rc<RefCell<Option<adw::Toast>>>,
 }
 
 impl Toaster {
@@ -25,20 +31,55 @@ impl Toaster {
         sidebar: adw::ToastOverlay,
         split: adw::NavigationSplitView,
     ) -> Self {
-        Self { content, sidebar, split }
+        Self {
+            content,
+            sidebar,
+            split,
+            active_content_toast: Rc::new(RefCell::new(None)),
+            active_sidebar_toast: Rc::new(RefCell::new(None)),
+        }
+    }
+
+    fn is_plain_status_toast(toast: &adw::Toast) -> bool {
+        toast.button_label().is_none()
+            && toast.action_name().is_none()
+            && toast.custom_title().is_none()
     }
 
     pub fn add_toast(&self, toast: adw::Toast) {
-        if self.split.is_collapsed() && !self.split.shows_content() {
-            self.sidebar.add_toast(toast);
+        let (overlay, active_slot) = if self.split.is_collapsed() && !self.split.shows_content() {
+            (&self.sidebar, &self.active_sidebar_toast)
         } else {
-            self.content.add_toast(toast);
+            (&self.content, &self.active_content_toast)
+        };
+
+        let existing_opt = active_slot.borrow().clone();
+        if let Some(existing) = existing_opt {
+            if Self::is_plain_status_toast(&existing) && Self::is_plain_status_toast(&toast) {
+                existing.set_title(toast.title().as_deref().unwrap_or(""));
+                existing.set_timeout(toast.timeout());
+                existing.set_priority(toast.priority());
+                overlay.add_toast(existing);
+                return;
+            }
+            existing.dismiss();
         }
+
+        let slot_dismiss = active_slot.clone();
+        let weak = toast.downgrade();
+        toast.connect_dismissed(move |_| {
+            if let Some(t) = weak.upgrade() {
+                let mut guard = slot_dismiss.borrow_mut();
+                if guard.as_ref() == Some(&t) {
+                    *guard = None;
+                }
+            }
+        });
+        *active_slot.borrow_mut() = Some(toast.clone());
+        overlay.add_toast(toast);
     }
 }
 
-use gtk4 as gtk;
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -149,8 +190,10 @@ pub fn store_contact_photo_bytes(
     bytes: &[u8],
 ) -> Option<gtk::gdk::Texture> {
     let tex = decode_texture_from_bytes(bytes)?;
-    if let Some(path) = avatar_file_path(file_id) {
-        let _ = std::fs::write(&path, bytes);
+    if !crate::is_demo_mode() {
+        if let Some(path) = avatar_file_path(file_id) {
+            let _ = std::fs::write(&path, bytes);
+        }
     }
     register_texture_aliases(&contact_aliases(contact), &tex);
     Some(tex)
@@ -181,6 +224,9 @@ pub fn clear_contact_photo_cache(contact: &crate::models::Contact) {
 
 /// Loads the user's own cached profile photo, if present.
 pub fn load_own_avatar_texture() -> Option<gtk::gdk::Texture> {
+    if crate::is_demo_mode() {
+        return None;
+    }
     let path = own_avatar_cache_path();
     let bytes = std::fs::read(&path).ok()?;
     decode_texture_from_bytes(&bytes)
@@ -189,7 +235,9 @@ pub fn load_own_avatar_texture() -> Option<gtk::gdk::Texture> {
 /// Saves the user's own profile photo to the local cache and registers it under their own aliases.
 pub fn store_own_avatar_bytes(bytes: &[u8], own_aliases: &[String]) -> Option<gtk::gdk::Texture> {
     let tex = decode_texture_from_bytes(bytes)?;
-    let _ = std::fs::write(own_avatar_cache_path(), bytes);
+    if !crate::is_demo_mode() {
+        let _ = std::fs::write(own_avatar_cache_path(), bytes);
+    }
     if !own_aliases.is_empty() {
         register_texture_aliases(own_aliases, &tex);
     }
@@ -198,7 +246,9 @@ pub fn store_own_avatar_bytes(bytes: &[u8], own_aliases: &[String]) -> Option<gt
 
 /// Deletes the user's cached own profile photo locally (e.g. after clearing/removing the avatar).
 pub fn clear_own_avatar_cache(own_aliases: &[String]) {
-    let _ = std::fs::remove_file(own_avatar_cache_path());
+    if !crate::is_demo_mode() {
+        let _ = std::fs::remove_file(own_avatar_cache_path());
+    }
     PHOTO_CACHE.with(|cache| {
         let mut map = cache.borrow_mut();
         for name in own_aliases {
@@ -289,10 +339,11 @@ pub fn is_phone_number(text: &str) -> bool {
 }
 
 /// Normalizes a contact name for avatar rendering:
-/// 1. Strips trailing extension numbers (e.g. "Mustermann M. 100" -> "Mustermann M.")
-/// 2. Reorders company "Last First" formatting to "First Last" so Libadwaita generates
-///    natural initials (e.g. "Mustermann M." -> "MM", "Schmidt S." -> "SS").
+/// 1. Strips trailing numeric extension tokens (e.g. `"Mustermann M. 100"` -> `"M. Mustermann"`).
+/// 2. Reorders explicit `"Last, First"` or abbreviated `"Last F."` formats to `"First Last"`,
+///    while preserving standard `"First Last"` names (e.g. `"Clara Weber"` stays `"Clara Weber"`).
 pub fn clean_name_for_avatar(name: &str) -> String {
+    let has_comma = name.contains(',');
     let parts: Vec<&str> = name.split_whitespace().collect();
     if parts.is_empty() {
         return name.to_string();
@@ -308,8 +359,12 @@ pub fn clean_name_for_avatar(name: &str) -> String {
     if filtered.is_empty() {
         name.to_string()
     } else if filtered.len() >= 2 {
-        // Reihenfolge umkehren: "Nachname Vorname" -> "Vorname Nachname"
-        filtered.reverse();
+        let last_trimmed = filtered.last().map(|s| s.trim_end_matches('.')).unwrap_or("");
+        let is_abbreviated_first = last_trimmed.chars().count() == 1
+            && last_trimmed.chars().all(|c| c.is_alphabetic());
+        if has_comma || is_abbreviated_first {
+            filtered.reverse();
+        }
         filtered.join(" ")
     } else {
         filtered.join(" ")
@@ -423,9 +478,29 @@ where
     attach_call_drag_source_with_tag(widget, "CALL_TRANSFER", || true);
 }
 
+/// Formats a caller label without repeating the phone number when name and number
+/// represent the same digits (e.g. `"+49 30 23125-17"` and `"+49302312517"`).
+pub fn format_caller_display(name: &str, number: &str) -> String {
+    let n = name.trim();
+    let num = number.trim();
+    if num.is_empty() || n == num {
+        return n.to_string();
+    }
+    let n_digits = crate::gnome_contacts::normalize_phone_digits(n);
+    let num_digits = crate::gnome_contacts::normalize_phone_digits(num);
+    if !n_digits.is_empty() && n_digits == num_digits {
+        return n.to_string();
+    }
+    if n.is_empty() {
+        num.to_string()
+    } else {
+        format!("{} ({})", n, num)
+    }
+}
+
 pub fn attach_call_drag_source_with_tag<W, FCanDrag>(
     widget: &W,
-    payload_tag: &'static str,
+    payload_tag: impl Into<String>,
     can_drag: FCanDrag,
 ) where
     W: gtk::prelude::IsA<gtk::Widget> + Clone + 'static,
@@ -433,15 +508,14 @@ pub fn attach_call_drag_source_with_tag<W, FCanDrag>(
 {
     use gtk4::prelude::*;
 
+    let tag: String = payload_tag.into();
     let drag_source = gtk::DragSource::new();
     drag_source.set_actions(gtk::gdk::DragAction::MOVE | gtk::gdk::DragAction::COPY);
     drag_source.set_propagation_phase(gtk::PropagationPhase::Bubble);
 
     drag_source.connect_prepare(move |_, _, _| {
         if can_drag() {
-            Some(gtk::gdk::ContentProvider::for_value(
-                &payload_tag.to_value(),
-            ))
+            Some(gtk::gdk::ContentProvider::for_value(&tag.to_value()))
         } else {
             None
         }
@@ -496,7 +570,9 @@ pub fn attach_call_drop_target<W, FTransfer>(
     drop_target.connect_drop(move |_, val, _, _| {
         w_drop.remove_css_class("drop-target-transfer");
         let tag = val.get::<String>().unwrap_or_default();
-        let is_transfer = tag == "CALL_TRANSFER" || tag == "CALL_TRANSFER_HELD";
+        let is_transfer = tag == "CALL_TRANSFER"
+            || tag == "CALL_TRANSFER_HELD"
+            || tag.starts_with("CALL_TRANSFER_HELD:");
         if is_transfer && !target_number.is_empty() {
             LAST_DROPPED_CALL_TAG.with(|t| *t.borrow_mut() = tag);
             on_transfer(target_name.clone(), target_number.clone());
@@ -509,7 +585,7 @@ pub fn attach_call_drop_target<W, FTransfer>(
     widget.add_controller(drop_target);
 }
 
-/// Allows dragging Line 1 onto Line 2 (or vice versa) to trigger an attended transfer.
+/// Allows dragging Line 1 onto a held line (or vice versa) to trigger an attended transfer.
 pub fn attach_line_connect_drop_target<W, FConnect>(
     widget: &W,
     accepted_tag: &'static str,
@@ -517,6 +593,21 @@ pub fn attach_line_connect_drop_target<W, FConnect>(
 ) where
     W: gtk::prelude::IsA<gtk::Widget> + Clone + 'static,
     FConnect: Fn() + 'static + Clone,
+{
+    attach_line_connect_drop_target_with_tag(widget, accepted_tag, move |_| {
+        on_connect();
+    });
+}
+
+/// Variant of [`attach_line_connect_drop_target`] that accepts both exact `accepted_prefix`
+/// and `<accepted_prefix>:<id>` payloads and passes the full dropped tag to `on_connect`.
+pub fn attach_line_connect_drop_target_with_tag<W, FConnect>(
+    widget: &W,
+    accepted_prefix: &'static str,
+    on_connect: FConnect,
+) where
+    W: gtk::prelude::IsA<gtk::Widget> + Clone + 'static,
+    FConnect: Fn(String) + 'static + Clone,
 {
     use gtk4::prelude::*;
 
@@ -536,12 +627,13 @@ pub fn attach_line_connect_drop_target<W, FConnect>(
         w_leave.remove_css_class("drop-target-transfer");
     });
 
+    let prefix_colon = format!("{}:", accepted_prefix);
     let w_drop = widget.clone();
     drop_target.connect_drop(move |_, val, _, _| {
         w_drop.remove_css_class("drop-target-transfer");
         let tag = val.get::<String>().unwrap_or_default();
-        if tag == accepted_tag {
-            on_connect();
+        if tag == accepted_prefix || tag.starts_with(&prefix_colon) {
+            on_connect(tag);
             true
         } else {
             false
@@ -586,6 +678,50 @@ pub fn format_presence_tooltip_details(
         ));
     }
     out
+}
+
+/// Builds a compact AdwActionRow-compatible title + subtitle VBox with an optional
+/// native `starred-symbolic` favorite indicator directly behind the title text.
+pub fn build_starred_row_title_box(title: &str, subtitle: &str, is_fav: bool) -> gtk::Box {
+    use gtk4::prelude::*;
+
+    let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    vbox.set_valign(gtk::Align::Center);
+    vbox.set_hexpand(true);
+    vbox.set_margin_top(6);
+    vbox.set_margin_bottom(6);
+
+    let title_line = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    title_line.set_halign(gtk::Align::Start);
+
+    let title_lbl = gtk::Label::new(Some(title));
+    title_lbl.set_halign(gtk::Align::Start);
+    title_lbl.set_xalign(0.0);
+    title_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    title_lbl.set_single_line_mode(true);
+    title_line.append(&title_lbl);
+
+    if is_fav {
+        let star_icon = gtk::Image::from_icon_name("starred-symbolic");
+        star_icon.set_pixel_size(12);
+        star_icon.add_css_class("favorite-star-gold");
+        star_icon.set_valign(gtk::Align::Center);
+        title_line.append(&star_icon);
+    }
+
+    vbox.append(&title_line);
+
+    if !subtitle.is_empty() {
+        let sub_lbl = gtk::Label::new(Some(subtitle));
+        sub_lbl.add_css_class("subtitle");
+        sub_lbl.set_halign(gtk::Align::Start);
+        sub_lbl.set_xalign(0.0);
+        sub_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        sub_lbl.set_single_line_mode(true);
+        vbox.append(&sub_lbl);
+    }
+
+    vbox
 }
 
 

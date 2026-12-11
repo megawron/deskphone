@@ -552,6 +552,11 @@ impl Default for SwyxBridge {
 }
 
 impl SwyxBridge {
+    #[cfg(test)]
+    pub(crate) fn with_config_dir(config_dir: PathBuf) -> Self {
+        Self { config_dir }
+    }
+
     pub fn new() -> Self {
         let xdg_config = libadwaita::glib::user_config_dir();
         let config_dir = xdg_config.join("deskphone");
@@ -573,7 +578,11 @@ impl SwyxBridge {
 
     /// Loads persisted data or initializes from default PBX data if not yet present.
     /// Automatically migrates legacy plaintext passwords into GNOME Keyring (`oo7`).
-    pub fn load_or_init_data(&self) -> SwyxDataStore {
+    /// Never reads or creates user configuration files when `is_demo` is true.
+    pub(crate) fn load_or_init_data_with_demo(&self, is_demo: bool) -> SwyxDataStore {
+        if is_demo {
+            return build_demo_store();
+        }
         let file_path = self.config_dir.join("data.json");
         let mut store = if file_path.exists() {
             if let Ok(content) = fs::read_to_string(&file_path) {
@@ -608,14 +617,22 @@ impl SwyxBridge {
         }
 
         if !file_path.exists() {
-            self.save_data(&store);
+            self.save_data_with_demo(&store, false);
         }
         store
     }
 
-    /// Saves the current dataset safely (credentials stored encrypted in Keyring, omitted from data.json;
-    /// file permissions locked to `0600` on Unix).
-    pub fn save_data(&self, store: &SwyxDataStore) {
+    /// Loads persisted data or initializes from default PBX data if not yet present.
+    /// Returns the offline demo dataset without touching disk or keyring in `--demo` mode.
+    pub fn load_or_init_data(&self) -> SwyxDataStore {
+        self.load_or_init_data_with_demo(crate::is_demo_mode())
+    }
+
+    /// Saves the current dataset safely unless running in `--demo` showcase mode.
+    pub(crate) fn save_data_with_demo(&self, store: &SwyxDataStore, is_demo: bool) {
+        if is_demo {
+            return;
+        }
         let file_path = self.config_dir.join("data.json");
         let mut to_disk = store.clone();
         if !to_disk.password.is_empty() {
@@ -634,6 +651,12 @@ impl SwyxBridge {
         if let Ok(json) = serde_json::to_string_pretty(&to_disk) {
             write_private_file(&file_path, json.as_bytes());
         }
+    }
+
+    /// Saves the current dataset safely (credentials stored encrypted in Keyring, omitted from data.json;
+    /// file permissions locked to `0600` on Unix). No-op in `--demo` mode.
+    pub fn save_data(&self, store: &SwyxDataStore) {
+        self.save_data_with_demo(store, crate::is_demo_mode());
     }
 
     /// Strict Passive Dial Check: Always asserts SafetyGate.
