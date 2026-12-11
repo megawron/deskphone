@@ -50,6 +50,7 @@ pub struct InCallComponents {
     pub waveform_box: gtk::Box,
     pub dtmf_digits_label: gtk::Label,
     pub dtmf_revealer: gtk::Revealer,
+    pub reset_dtmf: Rc<dyn Fn()>,
 }
 
 /// Builds a circular in-call action button with tooltip and accessible label.
@@ -467,29 +468,47 @@ where
     scroller.set_child(Some(&scroll_body));
     container.append(&scroller);
 
+    let apply_keypad_visible: Rc<dyn Fn(bool)> = {
+        let rev = dtmf_revealer.clone();
+        let kp_btn = keypad_button.clone();
+        let av = avatar_stack.clone();
+        let cont = content.clone();
+        let trow = timer_row.clone();
+        let acts = actions_box.clone();
+        Rc::new(move |show: bool| {
+            rev.set_reveal_child(show);
+            av.set_visible(!show);
+            let (outer, gap) = if show { (12, 16) } else { (24, 24) };
+            cont.set_margin_top(outer);
+            cont.set_margin_bottom(outer);
+            trow.set_margin_top(if show { 8 } else { 14 });
+            acts.set_margin_top(gap);
+            if show {
+                kp_btn.add_css_class("suggested-action");
+            } else {
+                kp_btn.remove_css_class("suggested-action");
+            }
+        })
+    };
+
     // Keypad toggle: like GNOME Calls, the large avatar makes room for the keypad and the
     // spacing tightens, so everything fits the default window size without scrolling.
     let rev_toggle = dtmf_revealer.clone();
-    let kp_btn_toggle = keypad_button.clone();
-    let avatar_toggle = avatar_stack.clone();
-    let content_toggle = content.clone();
-    let timer_row_toggle = timer_row.clone();
-    let actions_toggle = actions_box.clone();
+    let apply_kp_toggle = apply_keypad_visible.clone();
     keypad_button.connect_clicked(move |_| {
-        let show = !rev_toggle.reveals_child();
-        rev_toggle.set_reveal_child(show);
-        avatar_toggle.set_visible(!show);
-        let (outer, gap) = if show { (12, 16) } else { (24, 24) };
-        content_toggle.set_margin_top(outer);
-        content_toggle.set_margin_bottom(outer);
-        timer_row_toggle.set_margin_top(if show { 8 } else { 14 });
-        actions_toggle.set_margin_top(gap);
-        if show {
-            kp_btn_toggle.add_css_class("suggested-action");
-        } else {
-            kp_btn_toggle.remove_css_class("suggested-action");
-        }
+        apply_kp_toggle(!rev_toggle.reveals_child());
     });
+
+    let reset_dtmf: Rc<dyn Fn()> = {
+        let buf = dtmf_digits_buffer.clone();
+        let sync = sync_dtmf_display.clone();
+        let apply_kp_reset = apply_keypad_visible;
+        Rc::new(move || {
+            buf.borrow_mut().clear();
+            sync("");
+            apply_kp_reset(false);
+        })
+    };
 
     // Avatar follows the caller: contact photo / initials for named contacts, calm neutral
     // circle for unknown phone numbers. Also drop the leading number from the details line
@@ -573,6 +592,7 @@ where
         waveform_box,
         dtmf_digits_label,
         dtmf_revealer,
+        reset_dtmf,
     }
 }
 

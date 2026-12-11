@@ -305,6 +305,11 @@ mod tests {
             incall.dtmf_digits_label.text().is_empty(),
             "DTMF display should start cleanly empty without placeholder text"
         );
+        incall.keypad_button.emit_clicked();
+        assert!(incall.dtmf_revealer.reveals_child());
+        (incall.reset_dtmf)();
+        assert!(!incall.dtmf_revealer.reveals_child());
+        assert!(incall.dtmf_digits_label.text().is_empty());
         let mk_held = |id: &str, name: &str, ext: &str, secs: u64| crate::models::HeldCall {
             id: id.to_string(),
             caller_name: name.to_string(),
