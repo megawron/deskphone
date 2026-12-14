@@ -866,8 +866,8 @@ msgstr "Verschlüsselte Gespräche mit automatischer Netzwerkeinrichtung (TLS, S
 msgid "HD Voice audio with automatic fallback and separate ringtone output"
 msgstr "HD-Voice-Audio mit automatischem Fallback und getrennter Klingelton-Ausgabe"
 
-msgid "Two phone lines with hold, swap, merge, and quick call transfers"
-msgstr "Zwei Leitungen mit Halten, Makeln, Verbinden und schnellem Weiterleiten"
+msgid "Up to four phone lines with hold, swap, merge, and quick call transfers"
+msgstr "Bis zu vier Leitungen mit Halten, Makeln, Verbinden und schnellem Weiterleiten"
 
 msgid "Live colleague status and one-click call pickup via standard SIP BLF (RFC 4235) and SwyxWare"
 msgstr "Live-Kollegenstatus und Rufübernahme per Klick über Standard-SIP-BLF (RFC 4235) sowie SwyxWare"

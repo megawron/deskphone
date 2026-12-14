@@ -73,13 +73,13 @@
               playsinline
               preload="metadata"
               poster="screenshots/deskphone-light.png"
-              aria-label="Animated preview of Deskphone showing call journal, contacts, and an active call"
+              aria-label="Animated preview of Deskphone showing call journal, contacts, three simultaneous calls with merge, and the persistent active-call bar"
             >
-              <source src="screenshots/deskphone-demo-light.webm?v=3" type="video/webm">
-              <source src="screenshots/deskphone-demo-light.mp4?v=3" type="video/mp4">
+              <source src="screenshots/deskphone-demo-light.webm?v=6" type="video/webm">
+              <source src="screenshots/deskphone-demo-light.mp4?v=6" type="video/mp4">
               <picture>
                 <source srcset="screenshots/deskphone-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="screenshots/deskphone-light.png" alt="Deskphone showing call journal, live colleague speed dial, and dialpad" width="680" height="530" fetchpriority="high">
+                <img src="screenshots/deskphone-light.png" alt="Deskphone showing call journal, live colleague favorites, and dialpad" width="680" height="530" fetchpriority="high">
               </picture>
             </video>
             <div class="demo-controls">
@@ -115,9 +115,9 @@
               <path d="M11.5 13.5L14 16l2.5-2.5"/>
             </svg>
           </span>
-          <h3>Two Lines</h3>
+          <h3>Up to Four Lines</h3>
           <p>
-            Manage two simultaneous calls with hold, instant swap, attended merge,
+            Manage up to four simultaneous calls with hold, instant swap, attended merge,
             or drag-and-drop transfer directly from the main window.
           </p>
         </article>
@@ -157,20 +157,59 @@
       <h2>Screenshots</h2>
       <div class="gallery-tabs">
         <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Deskphone screenshots">
-          <button type="button" role="tab" id="tab-wide" aria-selected="true" focusgroupstart>Wide Desktop</button>
+          <button type="button" role="tab" id="tab-adaptive" aria-selected="true" focusgroupstart>Adaptive</button>
+          <button type="button" role="tab" id="tab-wide" aria-selected="false" tabindex="-1">Call Journal</button>
+          <button type="button" role="tab" id="tab-incoming" aria-selected="false" tabindex="-1">Incoming Call</button>
           <button type="button" role="tab" id="tab-call" aria-selected="false" tabindex="-1">Active Call</button>
           <button type="button" role="tab" id="tab-contacts" aria-selected="false" tabindex="-1">Contacts</button>
-          <button type="button" role="tab" id="tab-compact" aria-selected="false" tabindex="-1">Compact &amp; Dialpad</button>
+          <button type="button" role="tab" id="tab-mobile" aria-selected="false" tabindex="-1">Mobile</button>
         </div>
 
         <div class="tab-panels">
-          <div role="tabpanel" aria-labelledby="tab-wide" tabindex="0">
+          <div role="tabpanel" aria-labelledby="tab-adaptive" tabindex="0">
+            <figure class="gallery-figure gallery-figure--adaptive">
+              <video
+                id="adaptive-video"
+                class="adaptive-video"
+                width="1000"
+                height="590"
+                loading="lazy"
+                autoplay
+                loop
+                muted
+                playsinline
+                preload="metadata"
+                poster="screenshots/deskphone-wide-light.png"
+                aria-label="Animated preview of Deskphone adapting continuously from single-pane 360px mobile to two-pane and three-pane desktop layouts"
+              >
+                <source src="screenshots/deskphone-adaptive-light.webm?v=1" type="video/webm">
+                <source src="screenshots/deskphone-adaptive-light.mp4?v=1" type="video/mp4">
+                <picture>
+                  <source srcset="screenshots/deskphone-wide-dark.png" media="(prefers-color-scheme: dark)">
+                  <img src="screenshots/deskphone-wide-light.png" alt="Deskphone adaptive layout from mobile to three-pane desktop" width="960" height="540" loading="lazy">
+                </picture>
+              </video>
+              <div class="demo-controls">
+                <button type="button" id="adaptive-toggle" class="demo-toggle">Pause adaptive</button>
+              </div>
+            </figure>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-wide" hidden="until-found">
             <figure class="gallery-figure gallery-figure--wide">
               <picture>
                 <source srcset="screenshots/deskphone-wide-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="screenshots/deskphone-wide-light.png" alt="Deskphone three-pane wide desktop layout with expanded dialpad and dedicated speed dial column" width="960" height="540" loading="lazy">
+                <img src="screenshots/deskphone-wide-light.png" alt="Deskphone three-pane wide desktop layout with expanded dialpad and dedicated favorites column" width="960" height="540" loading="lazy">
               </picture>
-              <figcaption>Adaptive three-pane layout on wide screens with expanded dialpad and dedicated speed dial column.</figcaption>
+            </figure>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-incoming" hidden="until-found">
+            <figure class="gallery-figure">
+              <picture>
+                <source srcset="screenshots/deskphone-incoming-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="screenshots/deskphone-incoming-light.png" alt="Deskphone incoming call banner above the call journal with one-click answer and decline buttons" width="680" height="530" loading="lazy" fetchpriority="low">
+              </picture>
             </figure>
           </div>
 
@@ -178,9 +217,8 @@
             <figure class="gallery-figure">
               <picture>
                 <source srcset="screenshots/deskphone-call-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="screenshots/deskphone-call-light.png" alt="Deskphone active call screen with mute, keypad, transfer, and hold buttons" width="680" height="530" loading="lazy" fetchpriority="low">
+                <img src="screenshots/deskphone-call-light.png" alt="Deskphone active call screen with parallel held call, swap, merge, mute, keypad, transfer, and hold buttons" width="680" height="530" loading="lazy" fetchpriority="low">
               </picture>
-              <figcaption>Clean active-call view with mute, keypad, direct transfer, and hold controls.</figcaption>
             </figure>
           </div>
 
@@ -190,17 +228,25 @@
                 <source srcset="screenshots/deskphone-contacts-dark.png" media="(prefers-color-scheme: dark)">
                 <img src="screenshots/deskphone-contacts-light.png" alt="Deskphone searchable contacts directory with colleague extensions and GNOME Contacts entries" width="680" height="530" loading="lazy" fetchpriority="low">
               </picture>
-              <figcaption>Searchable colleague directory combined with read-only GNOME Contacts integration.</figcaption>
             </figure>
           </div>
 
-          <div role="tabpanel" aria-labelledby="tab-compact" hidden="until-found">
-            <figure class="gallery-figure gallery-figure--compact">
-              <picture>
-                <source srcset="screenshots/deskphone-compact-dark.png?v=2" media="(prefers-color-scheme: dark)">
-                <img src="screenshots/deskphone-compact-light.png?v=2" alt="Deskphone single-pane compact view for slim desktop strips or mobile screens with slide-out dialpad" width="300" height="520" loading="lazy" fetchpriority="low">
-              </picture>
-              <figcaption>Single-pane compact view for slim desktop strips or mobile screens with slide-out dialpad.</figcaption>
+          <div role="tabpanel" aria-labelledby="tab-mobile" hidden="until-found">
+            <figure class="gallery-figure gallery-figure--mobile-trio">
+              <div class="mobile-trio-grid">
+                <picture>
+                  <source srcset="screenshots/deskphone-compact-dark.png?v=4" media="(prefers-color-scheme: dark)">
+                  <img src="screenshots/deskphone-compact-light.png?v=4" alt="Deskphone 360 by 720 mobile home view with live favorites and expanded dialpad" width="360" height="720" loading="lazy" fetchpriority="low">
+                </picture>
+                <picture>
+                  <source srcset="screenshots/deskphone-mobile-journal-dark.png?v=1" media="(prefers-color-scheme: dark)">
+                  <img src="screenshots/deskphone-mobile-journal-light.png?v=1" alt="Deskphone 360 by 720 mobile call journal with icon filter pills and call history" width="360" height="720" loading="lazy" fetchpriority="low">
+                </picture>
+                <picture>
+                  <source srcset="screenshots/deskphone-mobile-call-dark.png?v=1" media="(prefers-color-scheme: dark)">
+                  <img src="screenshots/deskphone-mobile-call-light.png?v=1" alt="Deskphone 360 by 720 mobile active call view with held call actions and controls" width="360" height="720" loading="lazy" fetchpriority="low">
+                </picture>
+              </div>
             </figure>
           </div>
         </div>
@@ -227,9 +273,10 @@
         <article class="card">
           <h3>More Providers</h3>
           <p>
-            Built on a modular provider architecture so custom PBX integrations
-            can be added cleanly - see the
-            <a href="https://github.com/megawron/deskphone/blob/main/docs/PROVIDER_DEVELOPMENT.md" rel="noopener">Provider Guide</a> to start.
+            Built on a modular provider architecture for systems like 3CX, Starface,
+            or Pascom. Pull requests for additional PBX backends are very welcome -
+            see the
+            <a href="https://github.com/megawron/deskphone/blob/main/docs/PROVIDER_DEVELOPMENT.md" rel="noopener">Provider Guide</a> to get started.
           </p>
         </article>
       </div>

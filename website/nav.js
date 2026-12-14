@@ -89,65 +89,105 @@ if (header) {
   window.addEventListener("scroll", syncHeaderScrolled, { passive: true });
 }
 
-// Hero Demo Video: theme-aware sources + WCAG Pause/Play + reduced motion
-const demoVideo = document.getElementById("demo-video");
-const demoToggle = document.getElementById("demo-toggle");
+// Theme-aware demo videos + WCAG Pause/Play + reduced motion
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-if (demoVideo && demoToggle) {
-  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+function setupThemeVideo({ video, toggle, prefix, version, playLabel, pauseLabel, posterPrefix }) {
+  if (!video || !toggle) return null;
+
   let currentTheme = "";
+  let userPaused = false;
 
-  function updateToggleLabel(isPlaying) {
-    demoToggle.textContent = isPlaying ? "Pause demo" : "Play demo";
-  }
+  const updateLabel = (isPlaying) => {
+    toggle.textContent = isPlaying ? pauseLabel : playLabel;
+  };
 
-  function applyVideoTheme() {
+  const applyTheme = () => {
     const theme = darkQuery.matches ? "dark" : "light";
     if (theme === currentTheme) return;
     currentTheme = theme;
 
-    const wasPaused = demoVideo.paused;
-    const posterName = theme === "dark" ? "deskphone-dark.png" : "deskphone-light.png";
-    demoVideo.setAttribute("poster", `screenshots/${posterName}`);
+    const wasPaused = video.paused;
+    video.setAttribute("poster", `screenshots/${posterPrefix}-${theme}.png`);
 
-    const webm = demoVideo.querySelector('source[type="video/webm"]');
-    const mp4 = demoVideo.querySelector('source[type="video/mp4"]');
-    if (webm) webm.src = `screenshots/deskphone-demo-${theme}.webm?v=3`;
-    if (mp4) mp4.src = `screenshots/deskphone-demo-${theme}.mp4?v=3`;
+    const webm = video.querySelector('source[type="video/webm"]');
+    const mp4 = video.querySelector('source[type="video/mp4"]');
+    if (webm) webm.src = `screenshots/${prefix}-${theme}.webm?v=${version}`;
+    if (mp4) mp4.src = `screenshots/${prefix}-${theme}.mp4?v=${version}`;
 
-    demoVideo.load();
-    if (!wasPaused && !motionQuery.matches) {
-      demoVideo.play().catch(() => {});
+    video.load();
+    if (!wasPaused && !userPaused && !motionQuery.matches) {
+      video.play().catch(() => {});
     }
-  }
+  };
 
   if (motionQuery.matches) {
-    demoVideo.pause();
-    demoVideo.removeAttribute("autoplay");
-    updateToggleLabel(false);
+    video.pause();
+    video.removeAttribute("autoplay");
+    updateLabel(false);
   } else {
-    updateToggleLabel(!demoVideo.paused);
+    updateLabel(!video.paused);
   }
 
-  applyVideoTheme();
-  darkQuery.addEventListener("change", applyVideoTheme);
+  applyTheme();
+  darkQuery.addEventListener("change", applyTheme);
 
-  demoToggle.addEventListener("click", () => {
-    if (demoVideo.paused) {
-      demoVideo.play().then(
-        () => updateToggleLabel(true),
-        () => updateToggleLabel(false)
-      );
-    } else {
-      demoVideo.pause();
-      updateToggleLabel(false);
+  motionQuery.addEventListener("change", (event) => {
+    if (event.matches) {
+      video.pause();
+      video.removeAttribute("autoplay");
+      updateLabel(false);
     }
   });
 
-  demoVideo.addEventListener("play", () => updateToggleLabel(true));
-  demoVideo.addEventListener("pause", () => updateToggleLabel(false));
+  toggle.addEventListener("click", () => {
+    if (video.paused) {
+      userPaused = false;
+      video.play().then(
+        () => updateLabel(true),
+        () => updateLabel(false)
+      );
+    } else {
+      userPaused = true;
+      video.pause();
+      updateLabel(false);
+    }
+  });
+
+  video.addEventListener("play", () => updateLabel(true));
+  video.addEventListener("pause", () => updateLabel(false));
+
+  return {
+    setTabActive(active) {
+      if (!active) {
+        if (!video.paused) video.pause();
+      } else if (!userPaused && !motionQuery.matches && video.paused) {
+        video.play().catch(() => {});
+      }
+    },
+  };
 }
+
+setupThemeVideo({
+  video: document.getElementById("demo-video"),
+  toggle: document.getElementById("demo-toggle"),
+  prefix: "deskphone-demo",
+  posterPrefix: "deskphone",
+  version: 6,
+  playLabel: "Play demo",
+  pauseLabel: "Pause demo",
+});
+
+const adaptiveVideoCtrl = setupThemeVideo({
+  video: document.getElementById("adaptive-video"),
+  toggle: document.getElementById("adaptive-toggle"),
+  prefix: "deskphone-adaptive",
+  posterPrefix: "deskphone-wide",
+  version: 1,
+  playLabel: "Play loop",
+  pauseLabel: "Pause loop",
+});
 
 // Accessible Screenshot Gallery Tabs (selection follows focus + Find-in-Page beforematch)
 const tablist = document.querySelector('.gallery-tabs [role="tablist"]');
@@ -175,6 +215,10 @@ if (tabs.length && panels.length) {
         panel.removeAttribute("tabindex");
       }
     });
+
+    if (adaptiveVideoCtrl) {
+      adaptiveVideoCtrl.setTabActive(targetTab.id === "tab-adaptive");
+    }
 
     targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (moveFocus) {

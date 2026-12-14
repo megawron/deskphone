@@ -23,7 +23,7 @@
 ## Highlights
 
 - **Clear & Encrypted:** HD audio, call encryption, and separate ringtone output.
-- **Two Lines:** Hold, swap, merge, and transfer calls from the main window.
+- **Up to Four Lines:** Hold, swap, merge, and transfer up to four simultaneous calls from the main window.
 - **Live Status & Speed Dial:** Live colleague status and one-click call pickup.
 - **All in One Place:** Call history, contacts, and voicemail.
 
