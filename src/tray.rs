@@ -26,9 +26,17 @@ pub struct DeskphoneTray {
     pub icon_theme_path: String,
 }
 
+pub fn is_sandboxed() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some()
+        || std::env::var_os("SNAP").is_some()
+        || std::path::Path::new("/.flatpak-info").exists()
+}
+
 impl DeskphoneTray {
     pub fn new(tx: Sender<TrayAction>, presence: PresenceState) -> Self {
-        let icon_path = if std::path::Path::new("/app/share/icons").exists() {
+        let icon_path = if is_sandboxed() {
+            String::new()
+        } else if std::path::Path::new("/app/share/icons").exists() {
             "/app/share/icons".to_string()
         } else {
             format!("{}/icons", adw::glib::user_data_dir().to_string_lossy())
@@ -48,15 +56,19 @@ impl DeskphoneTray {
     ) -> (Option<Handle<Self>>, Receiver<TrayAction>) {
         let (tx, rx) = async_channel::unbounded();
         let tray = Self::new(tx, initial_presence);
-        let handle = match tray.spawn() {
+        let sandboxed = is_sandboxed();
+        let handle = match tray.disable_dbus_name(sandboxed).spawn() {
             Ok(h) => {
-                println!("[Deskphone] StatusNotifierItem / tray icon registered in system tray.");
+                println!(
+                    "[Deskphone] StatusNotifierItem / tray icon registered in system tray (sandboxed={}).",
+                    sandboxed
+                );
                 Some(h)
             }
             Err(e) => {
                 eprintln!(
-                    "[Deskphone] Notice: failed to start StatusNotifierItem ({:?}).",
-                    e
+                    "[Deskphone] Notice: failed to start StatusNotifierItem (sandboxed={}, err={:?}).",
+                    sandboxed, e
                 );
                 None
             }
