@@ -50,7 +50,7 @@ jobs:
           meson test -C _build-validate --print-errorlogs
 
       - name: Run workspace unit tests
-        run: xvfb-run -a env LC_ALL=C cargo test --workspace --lib --bins
+        run: xvfb-run -a env LC_ALL=C GSK_RENDERER=cairo cargo test --workspace --lib --bins
 
   flatpak:
     runs-on: ubuntu-latest

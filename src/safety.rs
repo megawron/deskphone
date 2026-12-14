@@ -449,16 +449,30 @@ mod tests {
         // Verify dial_box is pinned directly at the bottom of sidebar.container (no outer scroll wrapper)
         let last_child = sidebar.container.last_child().expect("dial_box should be pinned at bottom");
         assert!(last_child.is::<gtk::Box>(), "bottom pinned widget should be dial_box");
-        let sep_child = last_child.prev_sibling().expect("separator should precede dial_box");
-        assert!(sep_child.is::<gtk::Separator>(), "separator should divide middle area and dial_box");
+        let overlay_child = last_child.prev_sibling().expect("upper_overlay should precede dial_box");
+        let upper_overlay = overlay_child
+            .downcast_ref::<gtk::Overlay>()
+            .expect("upper_overlay should wrap upper sidebar and floating autocomplete card");
+        let hdr_child = overlay_child.prev_sibling().expect("header_bar should precede upper_overlay");
+        assert_eq!(hdr_child, *sidebar.header_bar.upcast_ref::<gtk::Widget>());
+
+        let upper_box = upper_overlay
+            .child()
+            .expect("upper_overlay should have upper_sidebar_box child")
+            .downcast::<gtk::Box>()
+            .expect("upper_overlay child should be a gtk::Box");
+        let dial_header_child = upper_box
+            .last_child()
+            .expect("dial_header should be at the bottom of upper_sidebar_box");
+        assert!(dial_header_child.is::<gtk::Box>(), "dial_header should be a gtk::Box");
+        let sep_child = dial_header_child.prev_sibling().expect("separator should precede dial_header");
+        assert!(sep_child.is::<gtk::Separator>(), "separator should divide middle area and dial section");
         let middle_child = sep_child.prev_sibling().expect("middle_box should precede separator");
         assert!(middle_child.is::<gtk::Box>(), "middle_box should hold inline speed dial");
         let list_child = middle_child.prev_sibling().expect("list_box should precede middle_box");
         assert_eq!(list_child, *sidebar.list_box.upcast_ref::<gtk::Widget>());
         let strip_child = list_child.prev_sibling().expect("mobile_call_btn should precede list_box");
         assert_eq!(strip_child, *sidebar.mobile_call_btn.upcast_ref::<gtk::Widget>());
-        let hdr_child = strip_child.prev_sibling().expect("header_bar should precede mobile_call_btn");
-        assert_eq!(hdr_child, *sidebar.header_bar.upcast_ref::<gtk::Widget>());
 
         // Verify mobile-only active-call strip visibility & single-line held state
         assert!(!sidebar.mobile_call_btn.is_visible());
@@ -569,9 +583,9 @@ mod tests {
             "Named avatar must not expand horizontally inside list rows"
         );
 
-        assert!(!sidebar.autocomplete_popover.is_visible());
-        sidebar.autocomplete_popover.popdown();
-        assert!(!sidebar.autocomplete_popover.is_visible());
+        assert!(!sidebar.autocomplete_card.is_visible());
+        (sidebar.dismiss_autocomplete)();
+        assert!(!sidebar.autocomplete_card.is_visible());
 
         // Verify Call button sensitivity & placeholder without "..."
         assert_eq!(
@@ -660,15 +674,18 @@ mod tests {
         assert!(child_banner.is_visible());
 
         let window = adw::ApplicationWindow::builder()
-            .default_width(860)
+            .default_width(360)
             .default_height(580)
-            .width_request(320)
-            .height_request(400)
+            .width_request(360)
+            .height_request(520)
             .build();
         window.add_breakpoint(bp);
-        assert_eq!(window.default_width(), 860);
+        assert_eq!(window.default_width(), 360);
         assert_eq!(window.default_height(), 580);
-        assert_eq!(window.width_request(), 320);
+        assert_eq!(window.width_request(), 360);
+        let about_probe = adw::AboutDialog::builder().application_name("Deskphone").build();
+        crate::ui::present_adaptive_dialog(&about_probe, &window);
+        let _ = about_probe.close();
 
         let win_title = adw::WindowTitle::new("Call Journal", "");
         assert_eq!(win_title.title(), "Call Journal");
@@ -701,6 +718,41 @@ mod tests {
             .downcast::<gtk::Box>()
             .expect("title line must be a Box");
         assert!(plain_line.last_child().unwrap().downcast::<gtk::Label>().is_ok());
+
+        let combo_model = gtk::StringList::new(&[
+            "Automatic (when using TLS)",
+            "Off",
+            "Required",
+        ]);
+        let row_sub = adw::ComboRow::builder()
+            .title("Call Encryption (SRTP)")
+            .model(&combo_model)
+            .selected(0)
+            .build();
+        crate::ui::settings_dialog::configure_combo_row_no_truncation(&row_sub, true);
+        assert!(row_sub.uses_subtitle());
+        assert_eq!(row_sub.subtitle_lines(), 0);
+        assert!(row_sub.list_factory().is_some());
+        assert_eq!(
+            row_sub.subtitle().as_deref(),
+            Some("Automatic (when using TLS)")
+        );
+        row_sub.set_selected(2);
+        assert_eq!(row_sub.subtitle().as_deref(), Some("Required"));
+        row_sub.set_selected(1);
+        assert_eq!(row_sub.subtitle().as_deref(), Some("Off"));
+
+        let row_val = adw::ComboRow::builder()
+            .title("Transport")
+            .subtitle("Explanatory subtitle")
+            .model(&combo_model)
+            .selected(0)
+            .build();
+        crate::ui::settings_dialog::configure_combo_row_no_truncation(&row_val, false);
+        assert!(!row_val.uses_subtitle());
+        assert_eq!(row_val.subtitle_lines(), 0);
+        assert!(row_val.factory().is_some());
+        assert!(row_val.list_factory().is_some());
     }
 
     #[test]
@@ -1887,49 +1939,6 @@ mod tests {
         assert_eq!(PresenceState::swyx_state_code_to_manual_presence(2), None);
         assert_eq!(PresenceState::swyx_state_code_to_manual_presence(3), None);
         assert_eq!(PresenceState::swyx_state_code_to_manual_presence(6), None);
-    }
-
-    #[test]
-    fn test_settings_combo_row_no_truncation() {
-        let Ok(_) = gtk4::init() else {
-            return;
-        };
-        let model = gtk4::StringList::new(&[
-            "Automatic (when using TLS)",
-            "Off",
-            "Required",
-        ]);
-
-        use libadwaita::prelude::{ActionRowExt, ComboRowExt};
-        let row_sub = libadwaita::ComboRow::builder()
-            .title("Call Encryption (SRTP)")
-            .model(&model)
-            .selected(0)
-            .build();
-        crate::ui::settings_dialog::configure_combo_row_no_truncation(&row_sub, true);
-        assert!(row_sub.uses_subtitle());
-        assert_eq!(row_sub.subtitle_lines(), 0);
-        assert!(row_sub.list_factory().is_some());
-        assert_eq!(
-            row_sub.subtitle().as_deref(),
-            Some("Automatic (when using TLS)")
-        );
-        row_sub.set_selected(2);
-        assert_eq!(row_sub.subtitle().as_deref(), Some("Required"));
-        row_sub.set_selected(1);
-        assert_eq!(row_sub.subtitle().as_deref(), Some("Off"));
-
-        let row_val = libadwaita::ComboRow::builder()
-            .title("Transport")
-            .subtitle("Explanatory subtitle")
-            .model(&model)
-            .selected(0)
-            .build();
-        crate::ui::settings_dialog::configure_combo_row_no_truncation(&row_val, false);
-        assert!(!row_val.uses_subtitle());
-        assert_eq!(row_val.subtitle_lines(), 0);
-        assert!(row_val.factory().is_some());
-        assert!(row_val.list_factory().is_some());
     }
 
     #[test]
