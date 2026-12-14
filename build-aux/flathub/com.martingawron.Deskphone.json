@@ -36,8 +36,8 @@
         {
           "type": "git",
           "url": "https://github.com/megawron/deskphone.git",
-          "tag": "v1.4.1",
-          "commit": "f024aa888fb189528a250c489e3b32894ae6cd2b",
+          "tag": "v1.4.2",
+          "commit": "e92cf47be994bf12039ccf4955b69811657debe3",
           "x-checker-data": {
             "type": "git",
             "tag-pattern": "^v([\\d.]+)$"
