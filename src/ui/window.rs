@@ -1243,6 +1243,7 @@ impl MainWindow {
         });
 
         let ringtone_vol_cache = Rc::new(std::cell::Cell::new(store.ringtone_volume.min(100)));
+        sidebar_comps.primary_menu_btn.set_menu_model(Some(&menu));
         sidebar_comps.ringtone_mute_btn.set_active(store.ringtone_muted);
         (sidebar_comps.update_ringtone_indicator)(store.ringtone_muted, store.ringtone_volume);
         {
@@ -3331,15 +3332,36 @@ impl MainWindow {
             let set_c2 = active_call_bar.set_compact_held_actions.clone();
             let sched_c = schedule_mobile_call_strip.clone();
             let sync_place = sync_banner_placement.clone();
+            let sb_menu_btn = sidebar_comps.primary_menu_btn.clone();
+            let ct_menu_btn = primary_menu_btn.clone();
+            let sv_menu = split_view.clone();
+            let sync_primary_menu = Rc::new(move || {
+                let collapsed = sv_menu.is_collapsed();
+                let on_sidebar = collapsed && !sv_menu.shows_content();
+                sb_menu_btn.set_visible(collapsed);
+                if on_sidebar {
+                    ct_menu_btn.set_primary(false);
+                    sb_menu_btn.set_primary(true);
+                } else {
+                    sb_menu_btn.set_primary(false);
+                    ct_menu_btn.set_primary(true);
+                }
+            });
+            let sync_menu_compact = sync_primary_menu.clone();
             let apply_compact = move |collapsed: bool| {
                 set_c1(collapsed);
                 set_c2(collapsed);
                 sync_place(collapsed);
+                sync_menu_compact();
                 sched_c();
             };
             apply_compact(split_view.is_collapsed());
             split_view.connect_collapsed_notify(move |sv| {
                 apply_compact(sv.is_collapsed());
+            });
+            let sync_menu_show = sync_primary_menu.clone();
+            split_view.connect_show_content_notify(move |_| {
+                sync_menu_show();
             });
 
             let s_vis = schedule_mobile_call_strip.clone();

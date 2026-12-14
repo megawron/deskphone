@@ -407,6 +407,8 @@ mod tests {
         (sidebar.update_ringtone_indicator)(false, 0);
         assert_eq!(sidebar.ringtone_mute_btn.icon_name().as_deref(), Some("audio-volume-muted-symbolic"));
         assert!(sidebar.ringtone_mute_btn.has_css_class("ringtone-muted"));
+        assert_eq!(sidebar.primary_menu_btn.icon_name().as_deref(), Some("open-menu-symbolic"));
+        assert!(!sidebar.primary_menu_btn.is_visible());
 
         // Verify inline speed dial list contains populated item & live in-place presence refresh works
         let scroll = sidebar

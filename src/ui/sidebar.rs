@@ -18,6 +18,7 @@ pub struct SidebarComponents {
     pub voicemail_badge: gtk::Label,
     pub device_button: gtk::Button,
     pub ringtone_mute_btn: gtk::ToggleButton,
+    pub primary_menu_btn: gtk::MenuButton,
     pub update_ringtone_indicator: Rc<dyn Fn(bool, u8)>,
     pub search_entry: gtk::SearchEntry,
     pub call_btn: gtk::Button,
@@ -954,6 +955,15 @@ where
         })
     };
 
+    let primary_menu_btn = gtk::MenuButton::new();
+    primary_menu_btn.set_icon_name("open-menu-symbolic");
+    primary_menu_btn.add_css_class("flat");
+    primary_menu_btn.set_valign(gtk::Align::Center);
+    primary_menu_btn.set_tooltip_text(Some(&crate::i18n::tr("Main Menu")));
+    primary_menu_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Main Menu"))]);
+    primary_menu_btn.set_visible(false);
+
+    header_bar.pack_end(&primary_menu_btn);
     header_bar.pack_end(&ringtone_mute_btn);
     header_bar.pack_end(&device_button);
     container.append(&header_bar);
@@ -2775,6 +2785,7 @@ where
         voicemail_badge: badge_vb,
         device_button,
         ringtone_mute_btn,
+        primary_menu_btn,
         update_ringtone_indicator,
         search_entry,
         call_btn,
