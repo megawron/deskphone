@@ -284,22 +284,65 @@ fn build_ui(app: &adw::Application) {
 
                 let steps: Vec<(u64, &'static str, Box<dyn Fn(&ui::window::MainWindow)>)> = vec![
                     (550, "01_journal.png", Box::new(|mw| {
+                        (mw.dismiss_demo_autocomplete)();
                         mw.dial_entry.set_text("");
                         (mw.show_demo_journal)();
+                        gtk4::prelude::GtkWindowExt::set_focus(&mw.window, gtk4::Widget::NONE);
+                        mw.window.set_focus_visible(false);
                     })),
-                    (350, "02_contacts.png", Box::new(|mw| {
+                    (420, "02_contacts.png", Box::new(|mw| {
                         (mw.show_demo_contacts)();
                     })),
-                    (180, "03_dial_1.png", Box::new(|mw| mw.dial_entry.set_text("2"))),
-                    (180, "04_dial_2.png", Box::new(|mw| mw.dial_entry.set_text("20"))),
-                    (240, "05_dial_3.png", Box::new(|mw| mw.dial_entry.set_text("201"))),
-                    (350, "06_call_1.png", Box::new(|mw| {
+                    (280, "03_dial_1.png", Box::new(|mw| {
+                        (mw.type_demo_dial)("2");
+                        mw.window.set_focus_visible(false);
+                    })),
+                    (260, "04_dial_2.png", Box::new(|mw| {
+                        (mw.type_demo_dial)("20");
+                        mw.window.set_focus_visible(false);
+                    })),
+                    (245, "05a_dial_morph.png", Box::new(|mw| {
+                        (mw.type_demo_dial)("201");
+                        mw.window.set_focus_visible(false);
+                    })),
+                    (200, "05_dial_3.png", Box::new(|_| {})),
+                    (450, "06_call_1.png", Box::new(|mw| {
+                        (mw.dismiss_demo_autocomplete)();
                         mw.dial_entry.set_text("");
+                        gtk4::prelude::GtkWindowExt::set_focus(&mw.window, gtk4::Widget::NONE);
+                        mw.window.set_focus_visible(false);
                         (mw.show_demo_call)();
                         (mw.set_demo_call_timer)("00:01");
                     })),
-                    (180, "07_call_2.png", Box::new(|mw| (mw.set_demo_call_timer)("00:02"))),
-                    (180, "08_call_3.png", Box::new(|mw| (mw.set_demo_call_timer)("00:03"))),
+                    (450, "07_incoming_2.png", Box::new(|mw| {
+                        (mw.set_demo_call_timer)("00:02");
+                        (mw.trigger_demo_incoming)();
+                    })),
+                    (480, "08_two_calls.png", Box::new(|mw| {
+                        (mw.trigger_demo_answer)();
+                        (mw.set_demo_call_timer)("00:01");
+                    })),
+                    (480, "09_incoming_3.png", Box::new(|mw| {
+                        (mw.trigger_demo_incoming)();
+                    })),
+                    (480, "10_three_calls.png", Box::new(|mw| {
+                        (mw.trigger_demo_answer)();
+                        (mw.set_demo_call_timer)("00:01");
+                    })),
+                    (650, "11_merged.png", Box::new(|mw| {
+                        (mw.trigger_demo_merge)();
+                    })),
+                    (850, "12_contacts_bar.png", Box::new(|mw| {
+                        (mw.show_demo_contacts)();
+                    })),
+                    (850, "13_journal_bar.png", Box::new(|mw| {
+                        (mw.show_demo_journal)();
+                    })),
+                    (1100, "14_ended_journal.png", Box::new(|mw| {
+                        (mw.trigger_demo_hangup)();
+                        gtk4::prelude::GtkWindowExt::set_focus(&mw.window, gtk4::Widget::NONE);
+                        mw.window.set_focus_visible(false);
+                    })),
                 ];
 
                 fn schedule_reel_step(
@@ -340,10 +383,69 @@ fn build_ui(app: &adw::Application) {
                 return;
             }
 
+            if std::env::var("DESKPHONE_CAPTURE_ADAPTIVE").as_deref() == Ok("1") {
+                let is_dark = std::env::var("DESKPHONE_CAPTURE_THEME").as_deref() == Ok("dark");
+                sm.set_color_scheme(if is_dark {
+                    adw::ColorScheme::ForceDark
+                } else {
+                    adw::ColorScheme::ForceLight
+                });
+                main_window.dial_entry.set_text("");
+                (main_window.show_demo_journal)();
+                gtk4::prelude::GtkWindowExt::set_focus(&main_window.window, gtk4::Widget::NONE);
+                main_window.window.set_focus_visible(false);
+
+                fn schedule_adaptive_step(
+                    idx: i32,
+                    mw: std::rc::Rc<ui::window::MainWindow>,
+                    dir: std::path::PathBuf,
+                    app: adw::Application,
+                    capture: std::rc::Rc<dyn Fn(&adw::ApplicationWindow, &std::path::Path)>,
+                ) {
+                    if idx > 30 {
+                        app.quit();
+                        return;
+                    }
+                    let w = 360 + idx * 20;
+                    gtk4::prelude::WidgetExt::set_size_request(&mw.window, w, 540);
+                    mw.window.set_default_size(w, 540);
+                    let delay = if idx == 0 { 550 } else { 140 };
+                    let mw_next = mw.clone();
+                    let dir_next = dir.clone();
+                    adw::glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(delay),
+                        move || {
+                            capture(&mw_next.window, &dir_next.join(format!("w_{idx:02}.png")));
+                            schedule_adaptive_step(idx + 1, mw_next, dir_next, app, capture);
+                        },
+                    );
+                }
+
+                schedule_adaptive_step(
+                    0,
+                    std::rc::Rc::new(main_window),
+                    dir,
+                    app_cap,
+                    std::rc::Rc::new(capture_frame),
+                );
+                return;
+            }
+
             main_window.dial_entry.set_text("+49 30 23125 100");
             let file_prefix = match std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref() {
+                Ok("wide") => "deskphone-wide",
+                Ok("compact") => "deskphone-compact",
+                Ok("mobile-journal") => "deskphone-mobile-journal",
+                Ok("mobile-call") => {
+                    (main_window.show_demo_multicall)();
+                    "deskphone-mobile-call"
+                }
+                Ok("incoming") => {
+                    (main_window.trigger_demo_incoming)();
+                    "deskphone-incoming"
+                }
                 Ok("call") => {
-                    (main_window.show_demo_call)();
+                    (main_window.show_demo_multicall)();
                     "deskphone-call"
                 }
                 Ok("contacts") => {

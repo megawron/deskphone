@@ -215,7 +215,6 @@ pub fn open_settings_dialog(
 
     let pick_avatar_btn = gtk::Button::with_label(&tr("Change…"));
     pick_avatar_btn.set_valign(gtk::Align::Center);
-    pick_avatar_btn.set_tooltip_text(Some(&tr("Change Profile Picture")));
 
     let remove_avatar_btn = gtk::Button::from_icon_name("user-trash-symbolic");
     remove_avatar_btn.add_css_class("flat");
@@ -614,13 +613,14 @@ pub fn open_settings_dialog(
     let initial_ring_vol = current_store.ringtone_volume.min(100);
     let row_ring_vol = adw::ActionRow::builder()
         .title(&tr("Ringtone Volume"))
+        .title_lines(0)
         .build();
     let ring_vol_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     ring_vol_box.set_valign(gtk::Align::Center);
     let ring_vol_scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
     ring_vol_scale.set_value(initial_ring_vol as f64);
     ring_vol_scale.set_draw_value(false);
-    ring_vol_scale.set_size_request(140, -1);
+    ring_vol_scale.set_size_request(110, -1);
     ring_vol_scale.set_valign(gtk::Align::Center);
     let ring_vol_lbl = gtk::Label::new(Some(&format!("{}%", initial_ring_vol)));
     ring_vol_lbl.add_css_class("dim-label");
@@ -941,5 +941,5 @@ pub fn open_settings_dialog(
     page.add(&general_group);
     dialog.add(&page);
 
-    dialog.present(Some(parent));
+    crate::ui::present_adaptive_dialog(&dialog, parent);
 }

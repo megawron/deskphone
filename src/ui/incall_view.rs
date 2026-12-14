@@ -16,18 +16,22 @@ fn apply_held_action_style(swap_btn: &gtk::Button, merge_btn: &gtk::Button, comp
         swap_btn.set_icon_name("object-flip-vertical-symbolic");
         swap_btn.add_css_class("circular");
         swap_btn.add_css_class("held-action-icon");
+        swap_btn.set_tooltip_text(Some(&crate::i18n::tr("Swap Calls")));
 
         merge_btn.set_icon_name("mail-forward-symbolic");
         merge_btn.add_css_class("circular");
         merge_btn.add_css_class("held-action-icon");
+        merge_btn.set_tooltip_text(Some(&crate::i18n::tr("Merge Calls")));
     } else {
         swap_btn.remove_css_class("circular");
         swap_btn.remove_css_class("held-action-icon");
         swap_btn.set_label(&crate::i18n::tr("Swap"));
+        swap_btn.set_tooltip_text(None);
 
         merge_btn.remove_css_class("circular");
         merge_btn.remove_css_class("held-action-icon");
         merge_btn.set_label(&crate::i18n::tr("Merge"));
+        merge_btn.set_tooltip_text(None);
     }
 }
 
@@ -154,7 +158,6 @@ where
                 let swap_btn = gtk::Button::with_label(&crate::i18n::tr("Swap"));
                 swap_btn.add_css_class("swap-btn-minimal");
                 swap_btn.set_valign(gtk::Align::Center);
-                swap_btn.set_tooltip_text(Some(&crate::i18n::tr("Swap Calls")));
                 swap_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Swap"))]);
                 let id_swap = held.id.clone();
                 let fn_swap = cb_swap.clone();
@@ -166,7 +169,6 @@ where
                 let merge_btn = gtk::Button::with_label(&crate::i18n::tr("Merge"));
                 merge_btn.add_css_class("connect-transfer-btn");
                 merge_btn.set_valign(gtk::Align::Center);
-                merge_btn.set_tooltip_text(Some(&crate::i18n::tr("Merge Calls")));
                 merge_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Merge"))]);
                 let id_merge = held.id.clone();
                 let fn_merge = cb_merge.clone();
@@ -330,14 +332,14 @@ where
 
     let keypad_button = call_action_button(
         "input-dialpad-symbolic",
-        &tr("Show or hide keypad (DTMF for voice menus)"),
+        &tr("Keypad"),
         &tr("Keypad"),
     );
     actions_box.append(&keypad_button);
 
     let transfer_button = call_action_button(
         "edit-redo-symbolic",
-        &tr("Transfer (Opens contacts or drag line onto contact)"),
+        &tr("Transfer Call"),
         &tr("Transfer Call"),
     );
     actions_box.append(&transfer_button);
@@ -643,7 +645,6 @@ where
 
     let swap_btn = gtk::Button::with_label(&crate::i18n::tr("Swap"));
     swap_btn.add_css_class("swap-btn-minimal");
-    swap_btn.set_tooltip_text(Some(&crate::i18n::tr("Swap Calls")));
     swap_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Swap"))]);
     let id_swap = held.id.clone();
     let cb_swap = on_swap_held.clone();
@@ -654,7 +655,6 @@ where
 
     let transfer_held_btn = gtk::Button::with_label(&crate::i18n::tr("Merge"));
     transfer_held_btn.add_css_class("connect-transfer-btn");
-    transfer_held_btn.set_tooltip_text(Some(&crate::i18n::tr("Merge Calls")));
     transfer_held_btn.update_property(&[gtk::accessible::Property::Label(&crate::i18n::tr("Merge"))]);
     let id_merge = held.id.clone();
     let cb_merge = on_merge_held.clone();

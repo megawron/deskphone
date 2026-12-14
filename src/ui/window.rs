@@ -370,10 +370,27 @@ use crate::ui::sidebar::create_sidebar;
 pub struct MainWindow {
     pub window: adw::ApplicationWindow,
     pub dial_entry: gtk::SearchEntry,
+    /// Types text into the quick-dial search entry in `--demo` capture mode so autocomplete opens.
+    pub type_demo_dial: Rc<dyn Fn(&str)>,
+    /// Dismisses any visible quick-dial autocomplete card during `--demo` captures.
+    pub dismiss_demo_autocomplete: Rc<dyn Fn()>,
     /// Shows the call journal page (used for `--demo` screenshots/reels).
     pub show_demo_journal: Rc<dyn Fn()>,
     /// Shows the in-call page with sample data (used for `--demo` screenshots/reels).
     pub show_demo_call: Rc<dyn Fn()>,
+    /// Shows the in-call page with an active call and a parallel held call (used for `--demo`).
+    pub show_demo_multicall: Rc<dyn Fn()>,
+    /// Triggers the sample incoming / call-waiting banner in `--demo` mode.
+    pub trigger_demo_incoming: Rc<dyn Fn()>,
+    /// Answers the active `--demo` incoming / call-waiting banner.
+    pub trigger_demo_answer: Rc<dyn Fn()>,
+    /// Swaps the active `--demo` call with the first held call.
+    #[allow(dead_code)]
+    pub trigger_demo_swap: Rc<dyn Fn()>,
+    /// Merges the active `--demo` call with the first held call.
+    pub trigger_demo_merge: Rc<dyn Fn()>,
+    /// Hangs up the active `--demo` call (ends call & hides Active Call Bar).
+    pub trigger_demo_hangup: Rc<dyn Fn()>,
     /// Updates the in-call timer text (used for `--demo` reel captures).
     pub set_demo_call_timer: Rc<dyn Fn(&str)>,
     /// Shows the contacts page (used for `--demo` screenshots/reels).
@@ -418,10 +435,19 @@ impl MainWindow {
         let ringtone_player = RingtonePlayer::new();
 
         let (initial_width, initial_height, initial_maximized) = if is_demo {
-            (680, 620, false)
+            let capture_size = std::env::var("DESKPHONE_CAPTURE_SIZE")
+                .ok()
+                .and_then(|s| {
+                    let (w, h) = s.split_once('x')?;
+                    Some((w.trim().parse::<i32>().ok()?, h.trim().parse::<i32>().ok()?))
+                });
+            match capture_size {
+                Some((w, h)) => (w.clamp(360, 3840), h.clamp(520, 2160), false),
+                None => (680, 620, false),
+            }
         } else {
             (
-                store.window_width.clamp(300, 3840),
+                store.window_width.clamp(360, 3840),
                 store.window_height.clamp(520, 2160),
                 store.window_maximized,
             )
@@ -433,7 +459,7 @@ impl MainWindow {
             .icon_name(crate::APP_ID)
             .default_width(initial_width)
             .default_height(initial_height)
-            .width_request(300)
+            .width_request(360)
             .height_request(520)
             .build();
         if initial_maximized {
@@ -628,7 +654,7 @@ impl MainWindow {
         let answer_btn = gtk::Button::builder()
             .icon_name("call-start-symbolic")
             .css_classes(["circular", "call-banner-answer"])
-            .tooltip_text(crate::i18n::tr("Answer call"))
+            .tooltip_text(crate::i18n::tr("Answer"))
             .build();
         banner_actions.append(&answer_btn);
 
@@ -649,7 +675,7 @@ impl MainWindow {
         let reject_btn = gtk::Button::builder()
             .icon_name("call-stop-symbolic")
             .css_classes(["circular", "call-banner-reject"])
-            .tooltip_text(crate::i18n::tr("Reject call"))
+            .tooltip_text(crate::i18n::tr("Reject"))
             .build();
         banner_actions.append(&reject_btn);
 
@@ -842,14 +868,14 @@ impl MainWindow {
         let win_clone = window.clone();
         let cur_page = Rc::new(RefCell::new(String::from("journal")));
         let cur_page_sel = cur_page.clone();
-        let auto_popover_holder: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
-        let auto_pop_sel = auto_popover_holder.clone();
+        let auto_dismiss_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let auto_dismiss_sel = auto_dismiss_holder.clone();
         let sv_select = split_view.clone();
         let c_page_sel = content_nav_page.clone();
 
         let on_select = Rc::new(move |page: &str| {
-            if let Some(p) = auto_pop_sel.borrow().as_ref() {
-                p.popdown();
+            if let Some(d) = auto_dismiss_sel.borrow().as_ref() {
+                d();
             }
             if let Some(lb) = sb_list_sel.borrow().as_ref() {
                 let target_idx = match page {
@@ -1191,7 +1217,7 @@ impl MainWindow {
         (sidebar_comps.set_backend_ready)(false);
         *sidebar_list_holder.borrow_mut() = Some(sidebar_comps.list_box.clone());
         *badge_journal_holder.borrow_mut() = Some(sidebar_comps.journal_badge.clone());
-        *auto_popover_holder.borrow_mut() = Some(sidebar_comps.autocomplete_popover.clone());
+        *auto_dismiss_holder.borrow_mut() = Some(sidebar_comps.dismiss_autocomplete.clone());
         let reload_hk_inner = sidebar_comps.reload_hotkeys.clone();
         let rw_for_hk = refresh_wide_speed_dial_holder.clone();
         *sidebar_reload_hotkeys_holder.borrow_mut() = Some(Rc::new(move || {
@@ -1342,7 +1368,7 @@ impl MainWindow {
             sec_call.add(adw::ShortcutsItem::new(&tr("Close search"), "Escape"));
             dlg.add(sec_call);
 
-            dlg.present(Some(&win_short));
+            crate::ui::present_adaptive_dialog(&dlg, &win_short);
         });
         window.add_action(&act_shortcuts);
         app.set_accels_for_action("win.preferences", &["<Primary>comma"]);
@@ -1397,7 +1423,7 @@ impl MainWindow {
         let act_about = gtk::gio::SimpleAction::new("about", None);
         let win_about = window.clone();
         act_about.connect_activate(move |_, _| {
-            adw::AboutDialog::builder()
+            let about_dlg = adw::AboutDialog::builder()
                 .application_name("Deskphone")
                 .application_icon(crate::APP_ID)
                 .version(env!("CARGO_PKG_VERSION"))
@@ -1406,8 +1432,8 @@ impl MainWindow {
                 .website("https://deskphone.martingawron.com")
                 .issue_url("https://github.com/megawron/deskphone/issues")
                 .license_type(gtk::License::Gpl30)
-                .build()
-                .present(Some(&win_about));
+                .build();
+            crate::ui::present_adaptive_dialog(&about_dlg, &win_about);
         });
         window.add_action(&act_about);
 
@@ -2645,10 +2671,10 @@ impl MainWindow {
         // 3) Show subtle GNOME Adwaita toast notification
         let s_entry_sel = sidebar_comps.search_entry.clone();
         let toast_sel = toast_overlay.clone();
-        let auto_pop_num = auto_popover_holder.clone();
+        let auto_dismiss_num = auto_dismiss_holder.clone();
         let on_select_number = move |number: String| {
-            if let Some(p) = auto_pop_num.borrow().as_ref() {
-                p.popdown();
+            if let Some(d) = auto_dismiss_num.borrow().as_ref() {
+                d();
             }
             s_entry_sel.set_text(&number);
             s_entry_sel.grab_focus();
@@ -3017,7 +3043,6 @@ impl MainWindow {
             .margin_top(4)
             .halign(gtk::Align::Center)
             .css_classes(["suggested-action", "pill"])
-            .tooltip_text(&crate::i18n::tr("Call voicemail to listen to messages"))
             .build();
         let vb_btn_content = adw::ButtonContent::builder()
             .icon_name("call-start-symbolic")
@@ -3099,10 +3124,10 @@ impl MainWindow {
 
         let content_click = gtk::GestureClick::new();
         content_click.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let auto_pop_content = auto_popover_holder.clone();
+        let auto_dismiss_content = auto_dismiss_holder.clone();
         content_click.connect_pressed(move |_, _, _, _| {
-            if let Some(p) = auto_pop_content.borrow().as_ref() {
-                p.popdown();
+            if let Some(d) = auto_dismiss_content.borrow().as_ref() {
+                d();
             }
         });
         content_box.add_controller(content_click);
@@ -3377,9 +3402,9 @@ impl MainWindow {
         bp_mobile.add_setter(&passive_badge, "visible", Some(&false.to_value()));
         window.add_breakpoint(bp_mobile);
 
-        // Breakpoint 2: Very narrow window (<= 350px, e.g. slim desktop phone strip):
+        // Breakpoint 2: Very narrow / mobile window (<= 400px, including 360px phones & scaled views):
         // switch journal filter pills to crisp symbolic icons with tooltips so nothing ellipsizes.
-        let bp_narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 350px").unwrap());
+        let bp_narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 400px").unwrap());
         bp_narrow.add_setter(&split_view, "collapsed", Some(&true.to_value()));
         bp_narrow.add_setter(&passive_badge, "visible", Some(&false.to_value()));
         let set_compact_apply = journal_view_comps.set_compact_filters.clone();
@@ -3388,7 +3413,12 @@ impl MainWindow {
         bp_narrow.connect_unapply(move |_| set_compact_unapply(false));
         window.add_breakpoint(bp_narrow);
 
-        if is_demo && std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref() == Ok("journal") {
+        if is_demo
+            && matches!(
+                std::env::var("DESKPHONE_CAPTURE_VIEW").as_deref(),
+                Ok("journal" | "mobile-journal" | "adaptive")
+            )
+        {
             split_view.set_show_content(true);
         }
 
@@ -3411,8 +3441,8 @@ impl MainWindow {
                     st.window_maximized = maximized;
                     changed = true;
                 }
-                if !maximized && width >= 300 && height >= 520 {
-                    let clamped_w = width.clamp(300, 3840);
+                if !maximized && width >= 360 && height >= 520 {
+                    let clamped_w = width.clamp(360, 3840);
                     let clamped_h = height.clamp(520, 2160);
                     if st.window_width != clamped_w || st.window_height != clamped_h {
                         st.window_width = clamped_w;
@@ -5410,23 +5440,111 @@ impl MainWindow {
             })
         };
 
-        let show_demo_call: Rc<dyn Fn()> = {
-            let sel = on_select.clone();
+        let populate_demo_call_state: Rc<dyn Fn(bool)> = {
+            let act_c = active_call.clone();
+            let hld_c = held_calls.clone();
+            let sync_h = sync_held_ui.clone();
+            let bar_dock = active_call_bar.container.clone();
+            let bar_caller = active_call_bar.caller_label.clone();
+            let bar_ext = active_call_bar.ext_label.clone();
+            let bar_timer = active_call_bar.timer_label.clone();
             let name_lbl = incall_comps.caller_name_label.clone();
             let ext_lbl = incall_comps.caller_ext_label.clone();
             let timer_lbl = incall_comps.timer_label.clone();
-            Rc::new(move || {
+            let sel = on_select.clone();
+            Rc::new(move |with_held: bool| {
+                let init_secs = if with_held { 252 } else { 1 };
+                let init_timer = if with_held { "04:12" } else { "00:01" };
+                *act_c.borrow_mut() = Some(ActiveCall {
+                    id: "demo-call-1".into(),
+                    caller_name: "Clara Weber".into(),
+                    extension: "201".into(),
+                    full_number: "201".into(),
+                    duration_secs: init_secs,
+                    is_muted: false,
+                    is_held: false,
+                    is_connected: true,
+                });
+                let held_list = if with_held {
+                    vec![HeldCall {
+                        id: "demo-call-2".into(),
+                        caller_name: "Lukas Berger".into(),
+                        extension: "205".into(),
+                        duration_secs: 88,
+                    }]
+                } else {
+                    Vec::new()
+                };
+                *hld_c.borrow_mut() = held_list.clone();
+                sync_h(&held_list);
+                bar_caller.set_text("Clara Weber (201)");
+                bar_ext.set_text("");
+                bar_timer.set_text(init_timer);
+                bar_dock.set_visible(true);
                 name_lbl.set_text("Clara Weber");
                 ext_lbl.set_text("201");
-                timer_lbl.set_text("04:12");
+                timer_lbl.set_text(init_timer);
                 sel("incall");
+            })
+        };
+
+        let show_demo_call: Rc<dyn Fn()> = {
+            let pop = populate_demo_call_state.clone();
+            Rc::new(move || pop(false))
+        };
+
+        let show_demo_multicall: Rc<dyn Fn()> = {
+            let pop = populate_demo_call_state;
+            Rc::new(move || pop(true))
+        };
+
+        let trigger_demo_incoming: Rc<dyn Fn()> = {
+            let win_d = window.clone();
+            Rc::new(move || {
+                gtk::prelude::ActionGroupExt::activate_action(
+                    &win_d,
+                    "demo-incoming-call",
+                    None,
+                );
+            })
+        };
+
+        let trigger_demo_answer: Rc<dyn Fn()> = {
+            let ans_d = answer_btn.clone();
+            Rc::new(move || {
+                ans_d.emit_clicked();
+            })
+        };
+
+        let trigger_demo_swap: Rc<dyn Fn()> = {
+            let sw_d = do_swap;
+            Rc::new(move || {
+                sw_d(None);
+            })
+        };
+
+        let trigger_demo_merge: Rc<dyn Fn()> = {
+            let mh_d = merge_held_holder;
+            Rc::new(move || {
+                if let Some(ref f) = *mh_d.borrow() {
+                    f(None);
+                }
+            })
+        };
+
+        let trigger_demo_hangup: Rc<dyn Fn()> = {
+            let hb_d = active_call_bar.hangup_btn.clone();
+            Rc::new(move || {
+                hb_d.emit_clicked();
             })
         };
 
         let set_demo_call_timer: Rc<dyn Fn(&str)> = {
             let timer_lbl = incall_comps.timer_label.clone();
+            let bar_timer_lbl = active_call_bar.timer_label.clone();
             Rc::new(move |text: &str| {
                 timer_lbl.set_text(text);
+                bar_timer_lbl.set_text(text);
             })
         };
 
@@ -5444,8 +5562,16 @@ impl MainWindow {
         MainWindow {
             window,
             dial_entry: sidebar_comps.search_entry.clone(),
+            type_demo_dial: sidebar_comps.type_demo_dial.clone(),
+            dismiss_demo_autocomplete: sidebar_comps.dismiss_autocomplete.clone(),
             show_demo_journal,
             show_demo_call,
+            show_demo_multicall,
+            trigger_demo_incoming,
+            trigger_demo_answer,
+            trigger_demo_swap,
+            trigger_demo_merge,
+            trigger_demo_hangup,
             set_demo_call_timer,
             show_demo_contacts,
         }

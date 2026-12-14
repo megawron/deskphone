@@ -85,22 +85,18 @@ where
     let t_all = adw::Toggle::builder()
         .name("all")
         .label(&crate::i18n::tr("All"))
-        .tooltip(&crate::i18n::tr("All"))
         .build();
     let t_missed = adw::Toggle::builder()
         .name("missed")
         .label(&crate::i18n::tr("Missed"))
-        .tooltip(&crate::i18n::tr("Missed"))
         .build();
     let t_incoming = adw::Toggle::builder()
         .name("incoming")
         .label(&crate::i18n::tr("Incoming"))
-        .tooltip(&crate::i18n::tr("Incoming"))
         .build();
     let t_outgoing = adw::Toggle::builder()
         .name("outgoing")
         .label(&crate::i18n::tr("Outgoing"))
-        .tooltip(&crate::i18n::tr("Outgoing"))
         .build();
     filter_group.add(t_all.clone());
     filter_group.add(t_missed.clone());
@@ -123,9 +119,11 @@ where
                 if compact {
                     toggle.set_label(None);
                     toggle.set_icon_name(Some(*icon));
+                    toggle.set_tooltip(label);
                 } else {
                     toggle.set_icon_name(None);
                     toggle.set_label(Some(label));
+                    toggle.set_tooltip("");
                 }
             }
         })

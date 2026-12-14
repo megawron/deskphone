@@ -723,4 +723,21 @@ pub fn build_starred_row_title_box(title: &str, subtitle: &str, is_fav: bool) ->
     vbox
 }
 
+/// Presents a Libadwaita dialog attached to `parent` whenever the parent meets
+/// Libadwaita's 360px minimum sheet width; falls back to an unattached dialog
+/// window if a narrow viewport forces `parent` below 360px so sheets (About,
+/// Preferences, Shortcuts) never clip horizontally.
+pub fn present_adaptive_dialog<D: adw::prelude::AdwDialogExt>(
+    dialog: &D,
+    parent: &adw::ApplicationWindow,
+) {
+    use gtk4::prelude::WidgetExt;
+    if parent.width() >= 360 || parent.width() == 0 {
+        dialog.present(Some(parent));
+    } else {
+        dialog.present(gtk::Widget::NONE);
+    }
+}
+
+
 

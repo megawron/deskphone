@@ -27,7 +27,9 @@ pub struct SidebarComponents {
     pub update_user_identity: Rc<dyn Fn(Option<&str>, Option<&str>)>,
     pub sync_own_presence: Rc<dyn Fn(PresenceState, Option<&str>)>,
     pub sync_call_forwarding: Rc<dyn Fn(bool, Option<&str>)>,
-    pub autocomplete_popover: gtk::Popover,
+    pub autocomplete_card: gtk::Box,
+    pub dismiss_autocomplete: Rc<dyn Fn()>,
+    pub type_demo_dial: Rc<dyn Fn(&str)>,
     pub hotkeys_revealer: gtk::Revealer,
     pub hotkeys_toggle_btn: gtk::ToggleButton,
     pub speed_dial_pane: adw::ToolbarView,
@@ -364,7 +366,8 @@ where
     container.set_size_request(200, -1);
 
     let is_user_typing = Rc::new(Cell::new(false));
-    let popover_holder: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
+    let dismiss_autocomplete_holder: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
+        Rc::new(RefCell::new(None));
     let sidebar_caps = Rc::new(Cell::new(
         crate::swyx_bridge::ProviderKind::Swyx.capabilities(),
     ));
@@ -899,13 +902,11 @@ where
         on_cti(new_mode);
     });
 
-    let p_hdr = popover_holder.clone();
-    let is_typing_hdr = is_user_typing.clone();
+    let d_hdr = dismiss_autocomplete_holder.clone();
     let hdr_click = gtk::GestureClick::new();
     hdr_click.connect_pressed(move |_, _, _, _| {
-        is_typing_hdr.set(false);
-        if let Some(p) = p_hdr.borrow().as_ref() {
-            p.popdown();
+        if let Some(d) = d_hdr.borrow().as_ref() {
+            d();
         }
     });
     header_bar.add_controller(hdr_click);
@@ -957,6 +958,16 @@ where
     header_bar.pack_end(&device_button);
     container.append(&header_bar);
 
+    let upper_overlay = gtk::Overlay::new();
+    upper_overlay.set_vexpand(true);
+    upper_overlay.set_hexpand(true);
+
+    let upper_sidebar_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    upper_sidebar_box.set_vexpand(true);
+    upper_sidebar_box.set_hexpand(true);
+    upper_overlay.set_child(Some(&upper_sidebar_box));
+    container.append(&upper_overlay);
+
     // 1b. Mobile-only single-line active-call return strip (collapsed 1-pane root menu)
     let mobile_call_btn = gtk::Button::new();
     mobile_call_btn.add_css_class("flat");
@@ -1001,17 +1012,15 @@ where
     mobile_call_btn.set_child(Some(&mobile_call_box));
     {
         let on_sel_mobile = on_select_page.clone();
-        let p_mobile = popover_holder.clone();
-        let is_typing_mobile = is_user_typing.clone();
+        let d_mobile = dismiss_autocomplete_holder.clone();
         mobile_call_btn.connect_clicked(move |_| {
-            is_typing_mobile.set(false);
-            if let Some(p) = p_mobile.borrow().as_ref() {
-                p.popdown();
+            if let Some(d) = d_mobile.borrow().as_ref() {
+                d();
             }
             on_sel_mobile("incall");
         });
     }
-    container.append(&mobile_call_btn);
+    upper_sidebar_box.append(&mobile_call_btn);
 
     let update_mobile_call_strip: Rc<dyn Fn(bool, Option<(&str, &str, bool, usize)>)> = {
         let btn = mobile_call_btn.clone();
@@ -1118,12 +1127,10 @@ where
 
     let b_gesture = badge_j.clone();
     let gesture_j = gtk::GestureClick::new();
-    let p_gj = popover_holder.clone();
-    let is_typing_gj = is_user_typing.clone();
+    let d_gj = dismiss_autocomplete_holder.clone();
     gesture_j.connect_released(move |_, _, _, _| {
-        is_typing_gj.set(false);
-        if let Some(p) = p_gj.borrow().as_ref() {
-            p.popdown();
+        if let Some(d) = d_gj.borrow().as_ref() {
+            d();
         }
         b_gesture.set_visible(false);
     });
@@ -1131,12 +1138,10 @@ where
 
     let on_sel_clone = on_select_page.clone();
     let b_act = badge_j.clone();
-    let p_list = popover_holder.clone();
-    let is_typing_nav = is_user_typing.clone();
+    let d_list = dismiss_autocomplete_holder.clone();
     list_box.connect_row_activated(move |_, row| {
-        is_typing_nav.set(false);
-        if let Some(p) = p_list.borrow().as_ref() {
-            p.popdown();
+        if let Some(d) = d_list.borrow().as_ref() {
+            d();
         }
         let idx = row.index();
         match idx {
@@ -1155,18 +1160,16 @@ where
     });
 
     let list_click = gtk::GestureClick::new();
-    let p_lc = popover_holder.clone();
-    let is_typing_lc = is_user_typing.clone();
+    let d_lc = dismiss_autocomplete_holder.clone();
     list_click.connect_pressed(move |_, _, _, _| {
-        is_typing_lc.set(false);
-        if let Some(p) = p_lc.borrow().as_ref() {
-            p.popdown();
+        if let Some(d) = d_lc.borrow().as_ref() {
+            d();
         }
     });
     list_box.add_controller(list_click);
 
     list_box.select_row(Some(&row_journal));
-    container.append(&list_box);
+    upper_sidebar_box.append(&list_box);
 
     // Middle area between pinned navigation and pinned bottom Dialer:
     // holds inline Speed Dial (in 1- and 2-pane modes) or an expanding spacer
@@ -1174,7 +1177,7 @@ where
     let middle_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     middle_box.set_vexpand(true);
     middle_box.set_hexpand(true);
-    container.append(&middle_box);
+    upper_sidebar_box.append(&middle_box);
 
     let inline_speed_dial_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     inline_speed_dial_box.set_vexpand(true);
@@ -1265,13 +1268,11 @@ where
     hotkey_list_box.set_valign(gtk::Align::Start);
     hotkey_list_box.set_hexpand(true);
 
-    let p_space = popover_holder.clone();
-    let is_typing_space = is_user_typing.clone();
+    let d_space = dismiss_autocomplete_holder.clone();
     let space_click = gtk::GestureClick::new();
     space_click.connect_pressed(move |_, _, _, _| {
-        is_typing_space.set(false);
-        if let Some(p) = p_space.borrow().as_ref() {
-            p.popdown();
+        if let Some(d) = d_space.borrow().as_ref() {
+            d();
         }
     });
     inline_hotkeys_scroll.add_controller(space_click);
@@ -1284,6 +1285,14 @@ where
     let detached_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
     detached_spacer.set_vexpand(true);
     detached_spacer.set_visible(false);
+    let d_detached = dismiss_autocomplete_holder.clone();
+    let detached_click = gtk::GestureClick::new();
+    detached_click.connect_pressed(move |_, _, _, _| {
+        if let Some(d) = d_detached.borrow().as_ref() {
+            d();
+        }
+    });
+    detached_spacer.add_controller(detached_click);
     middle_box.append(&detached_spacer);
 
     // 2c. Dedicated right-hand Speed Dial utility pane (shown on wide windows >= 850px)
@@ -1310,13 +1319,11 @@ where
         .has_frame(false)
         .build();
     right_hotkeys_scroll.add_css_class("hotkeys-scroller");
-    let p_space_r = popover_holder.clone();
-    let is_typing_space_r = is_user_typing.clone();
+    let d_space_r = dismiss_autocomplete_holder.clone();
     let space_click_r = gtk::GestureClick::new();
     space_click_r.connect_pressed(move |_, _, _, _| {
-        is_typing_space_r.set(false);
-        if let Some(p) = p_space_r.borrow().as_ref() {
-            p.popdown();
+        if let Some(d) = d_space_r.borrow().as_ref() {
+            d();
         }
     });
     right_hotkeys_scroll.add_controller(space_click_r);
@@ -1830,14 +1837,17 @@ where
     };
 
     // 3. Universal quick dialer (compact, anchored at bottom)
-    let dial_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    dial_box.set_margin_start(12);
-    dial_box.set_margin_end(12);
-    dial_box.set_margin_top(8);
-    dial_box.set_margin_bottom(12);
+    let dial_sep = gtk::Separator::new(gtk::Orientation::Horizontal);
+    upper_sidebar_box.append(&dial_sep);
 
-    // A. "Dial" header with expandable keypad toggle
+    // A. "Dial" header with expandable keypad toggle (lives inside upper_sidebar_box so the
+    // floating autocomplete card overlays cleanly directly above search_entry)
     let dial_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    dial_header.set_margin_start(12);
+    dial_header.set_margin_end(12);
+    dial_header.set_margin_top(8);
+    dial_header.set_margin_bottom(6);
+
     let dial_title = gtk::Label::new(Some(&crate::i18n::tr("Dial")));
     dial_title.add_css_class("caption-heading");
     dial_title.add_css_class("dim-label");
@@ -1860,7 +1870,13 @@ where
 
     dial_header.append(&dial_title);
     dial_header.append(&dialpad_toggle);
-    dial_box.append(&dial_header);
+    upper_sidebar_box.append(&dial_header);
+
+    let dial_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    dial_box.set_margin_start(12);
+    dial_box.set_margin_end(12);
+    dial_box.set_margin_top(0);
+    dial_box.set_margin_bottom(12);
 
     // B. Input field "Number or name"
     let search_entry = gtk::SearchEntry::new();
@@ -1870,33 +1886,53 @@ where
     search_entry.set_halign(gtk::Align::Fill);
     search_entry.add_css_class("search-dial-entry");
 
-    // Autocomplete Popover (opens ABOVE the entry)
-    let popover = gtk::Popover::new();
-    popover.set_parent(&search_entry);
-    popover.set_position(gtk::PositionType::Top);
-    popover.set_autohide(false); // false prevents Wayland compositor seat-grab lockups
-    popover.set_focusable(false);
-    popover.add_css_class("autocomplete-popover");
-    *popover_holder.borrow_mut() = Some(popover.clone());
+    // Autocomplete Floating Card (in-window overlay pinned above search_entry so the
+    // bottom edge stays stationary and only the top edge morphs smoothly without OS popup bounce)
+    let autocomplete_card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    autocomplete_card.add_css_class("autocomplete-card");
+    autocomplete_card.set_valign(gtk::Align::End);
+    autocomplete_card.set_halign(gtk::Align::Fill);
+    autocomplete_card.set_margin_start(12);
+    autocomplete_card.set_margin_end(12);
+    autocomplete_card.set_margin_top(6);
+    autocomplete_card.set_margin_bottom(6);
+    autocomplete_card.set_focusable(false);
+    autocomplete_card.set_focus_on_click(false);
+    autocomplete_card.set_visible(false);
 
-    let pop_list = gtk::ListBox::new();
+    let pop_list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     pop_list.add_css_class("autocomplete-list");
-    pop_list.set_selection_mode(gtk::SelectionMode::None);
+    pop_list.set_valign(gtk::Align::Start);
+    pop_list.set_focusable(false);
+    pop_list.set_focus_on_click(false);
 
-    let pop_scroll = gtk::ScrolledWindow::builder()
+    let pop_clip = gtk::ScrolledWindow::builder()
         .child(&pop_list)
-        .max_content_height(260)
-        .propagate_natural_height(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
-        .vscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::External)
+        .min_content_width(0)
+        .min_content_height(0)
+        .propagate_natural_height(false)
         .has_frame(false)
+        .hexpand(true)
         .build();
-    pop_scroll.set_size_request(230, -1);
-    popover.set_child(Some(&pop_scroll));
+    pop_clip.add_css_class("autocomplete-clip");
+    pop_clip.set_focusable(false);
+    pop_clip.set_focus_on_click(false);
+    autocomplete_card.append(&pop_clip);
+    upper_overlay.add_overlay(&autocomplete_card);
 
-    // Pre-allocated slot pool (up to 4 items) for 0ms lag-free typing
+    let pop_current_h: Rc<Cell<f64>> = Rc::new(Cell::new(0.0));
+    let pop_height_anim: Rc<RefCell<Option<adw::TimedAnimation>>> = Rc::new(RefCell::new(None));
+    let anim_gen: Rc<Cell<u64>> = Rc::new(Cell::new(0));
+    let shown_slot_count: Rc<Cell<usize>> = Rc::new(Cell::new(0));
+    let debounce_source: Rc<RefCell<Option<gtk::glib::SourceId>>> = Rc::new(RefCell::new(None));
+
+    // Pre-allocated slot pool (up to 4 items) for 0ms lag-free updates; pop_clip morphs the box height
     struct AutocompleteSlot {
-        row: adw::ActionRow,
+        btn: gtk::Button,
+        title_lbl: gtk::Label,
+        sub_lbl: gtk::Label,
         avatar: adw::Avatar,
         dot: gtk::Box,
         ext_target: Rc<RefCell<String>>,
@@ -1940,12 +1976,16 @@ where
     let mut slots = Vec::new();
     for _ in 0..4 {
         let ext_target = Rc::new(RefCell::new(String::new()));
-        let row = adw::ActionRow::new();
-        row.set_activatable(true);
-        row.set_focusable(false);
-        row.set_visible(false);
-        row.set_title_lines(1);
-        row.set_subtitle_lines(1);
+        let btn = gtk::Button::new();
+        btn.add_css_class("flat");
+        btn.add_css_class("autocomplete-item");
+        btn.set_focusable(false);
+        btn.set_focus_on_click(false);
+        btn.set_hexpand(true);
+
+        let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row_box.set_valign(gtk::Align::Center);
+        row_box.set_hexpand(true);
 
         let avatar = adw::Avatar::new(30, Some(""), true);
         avatar.set_size_request(30, 30);
@@ -1965,26 +2005,53 @@ where
         dot.set_valign(gtk::Align::End);
         overlay.add_overlay(&dot);
 
-        row.add_prefix(&overlay);
+        row_box.append(&overlay);
+
+        let text_box = gtk::Box::new(gtk::Orientation::Vertical, 1);
+        text_box.set_valign(gtk::Align::Center);
+        text_box.set_hexpand(true);
+
+        let title_lbl = gtk::Label::new(None);
+        title_lbl.add_css_class("autocomplete-title");
+        title_lbl.set_halign(gtk::Align::Start);
+        title_lbl.set_xalign(0.0);
+        title_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        title_lbl.set_single_line_mode(true);
+        text_box.append(&title_lbl);
+
+        let sub_lbl = gtk::Label::new(None);
+        sub_lbl.add_css_class("caption");
+        sub_lbl.add_css_class("dim-label");
+        sub_lbl.set_halign(gtk::Align::Start);
+        sub_lbl.set_xalign(0.0);
+        sub_lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        sub_lbl.set_single_line_mode(true);
+        text_box.append(&sub_lbl);
+
+        row_box.append(&text_box);
+        btn.set_child(Some(&row_box));
 
         let se_clone = search_entry.clone();
-        let p_clone = popover.clone();
+        let d_slot = dismiss_autocomplete_holder.clone();
         let ext_ref = ext_target.clone();
-        let is_typing_act = is_user_typing.clone();
-        row.connect_activated(move |_| {
-            is_typing_act.set(false);
+        btn.connect_clicked(move |_| {
             let num = ext_ref.borrow().clone();
             if !num.is_empty() {
+                if let Some(d) = d_slot.borrow().as_ref() {
+                    d();
+                }
                 se_clone.set_text(&num);
                 se_clone.grab_focus();
                 se_clone.set_position(-1);
-                p_clone.popdown();
             }
         });
 
-        pop_list.append(&row);
+        btn.set_visible(false);
+        pop_list.append(&btn);
         slots.push(AutocompleteSlot {
-            row,
+            btn,
+            title_lbl,
+            sub_lbl,
             avatar,
             dot,
             ext_target,
@@ -2002,18 +2069,87 @@ where
             sel.set(next_idx);
             for (i, slot) in sr.iter().enumerate() {
                 if next_idx == Some(i) {
-                    slot.row.add_css_class("autocomplete-row-selected");
+                    slot.btn.add_css_class("autocomplete-row-selected");
                 } else {
-                    slot.row.remove_css_class("autocomplete-row-selected");
+                    slot.btn.remove_css_class("autocomplete-row-selected");
                 }
             }
         })
     };
 
-    // A. Key Controller: Up/Down/Enter/Esc navigation when autocomplete is open, plus typing detection
+    let hide_autocomplete_card: Rc<dyn Fn()> = {
+        let anim_gen_h = anim_gen.clone();
+        let anim_h = pop_height_anim.clone();
+        let apply_sel_h = apply_selection.clone();
+        let vis_h = visible_count.clone();
+        let shown_h = shown_slot_count.clone();
+        let cur_h = pop_current_h.clone();
+        let card_h = autocomplete_card.clone();
+        let sr_h = slots_ref.clone();
+        Rc::new(move || {
+            anim_gen_h.set(anim_gen_h.get().wrapping_add(1));
+            if let Some(a) = anim_h.borrow_mut().take() {
+                a.pause();
+            }
+            apply_sel_h(None);
+            vis_h.set(0);
+            shown_h.set(0);
+            cur_h.set(0.0);
+            card_h.set_visible(false);
+            for s in sr_h.iter() {
+                s.btn.set_visible(false);
+                s.btn.set_can_target(true);
+            }
+        })
+    };
+
+    let dismiss_autocomplete: Rc<dyn Fn()> = {
+        let is_typing_d = is_user_typing.clone();
+        let db_d = debounce_source.clone();
+        let hide_d = hide_autocomplete_card.clone();
+        Rc::new(move || {
+            is_typing_d.set(false);
+            if let Some(src) = db_d.borrow_mut().take() {
+                src.remove();
+            }
+            hide_d();
+        })
+    };
+    *dismiss_autocomplete_holder.borrow_mut() = Some(dismiss_autocomplete.clone());
+
+    let type_demo_dial: Rc<dyn Fn(&str)> = {
+        let is_typing_td = is_user_typing.clone();
+        let se_td = search_entry.clone();
+        let dismiss_td = dismiss_autocomplete.clone();
+        Rc::new(move |text: &str| {
+            if text.is_empty() {
+                dismiss_td();
+                se_td.set_text("");
+            } else {
+                is_typing_td.set(true);
+                if !se_td.has_focus() {
+                    se_td.grab_focus();
+                }
+                let cur = se_td.text().to_string();
+                if let Some(suffix) = text.strip_prefix(&cur) {
+                    if !suffix.is_empty() {
+                        let mut pos = -1;
+                        se_td.insert_text(suffix, &mut pos);
+                    }
+                } else {
+                    se_td.set_text(text);
+                }
+                se_td.set_position(-1);
+            }
+        })
+    };
+
+    // A. Key Controller (Capture phase so events arrive before GtkSearchEntry's internal GtkText)
     let key_ctrl = gtk::EventControllerKey::new();
+    key_ctrl.set_propagation_phase(gtk::PropagationPhase::Capture);
     let is_typing_key = is_user_typing.clone();
-    let p_nav = popover.clone();
+    let card_nav = autocomplete_card.clone();
+    let dismiss_nav = dismiss_autocomplete.clone();
     let sel_nav = selected_idx.clone();
     let vis_nav = visible_count.clone();
     let apply_sel_nav = apply_selection.clone();
@@ -2021,7 +2157,7 @@ where
     let se_nav = search_entry.clone();
     key_ctrl.connect_key_pressed(move |_, keyval, _keycode, _state| {
         let count = vis_nav.get();
-        if p_nav.is_visible() && count > 0 {
+        if card_nav.is_visible() && count > 0 {
             match keyval {
                 gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => {
                     let next = match sel_nav.get() {
@@ -2041,10 +2177,8 @@ where
                 }
                 gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter => {
                     if let Some(idx) = sel_nav.get().filter(|&i| i < count) {
-                        is_typing_key.set(false);
                         let num = sr_nav[idx].ext_target.borrow().clone();
-                        apply_sel_nav(None);
-                        p_nav.popdown();
+                        dismiss_nav();
                         if !num.is_empty() {
                             se_nav.set_text(&num);
                             se_nav.set_position(-1);
@@ -2053,63 +2187,76 @@ where
                     }
                 }
                 gtk::gdk::Key::Escape => {
-                    is_typing_key.set(false);
-                    apply_sel_nav(None);
-                    p_nav.popdown();
+                    dismiss_nav();
                     return gtk::glib::Propagation::Stop;
                 }
                 _ => {}
             }
         }
-        is_typing_key.set(true);
+        let is_non_typing = matches!(
+            keyval,
+            gtk::gdk::Key::Shift_L
+                | gtk::gdk::Key::Shift_R
+                | gtk::gdk::Key::Control_L
+                | gtk::gdk::Key::Control_R
+                | gtk::gdk::Key::Alt_L
+                | gtk::gdk::Key::Alt_R
+                | gtk::gdk::Key::Super_L
+                | gtk::gdk::Key::Super_R
+                | gtk::gdk::Key::Meta_L
+                | gtk::gdk::Key::Meta_R
+                | gtk::gdk::Key::ISO_Level3_Shift
+                | gtk::gdk::Key::Tab
+                | gtk::gdk::Key::ISO_Left_Tab
+                | gtk::gdk::Key::Escape
+                | gtk::gdk::Key::Return
+                | gtk::gdk::Key::KP_Enter
+        );
+        if !is_non_typing {
+            is_typing_key.set(true);
+        }
         gtk::glib::Propagation::Proceed
     });
     search_entry.add_controller(key_ctrl);
 
-    {
-        let apply_sel_closed = apply_selection.clone();
-        popover.connect_closed(move |_| {
-            apply_sel_closed(None);
-        });
-    }
-
-    // B. Focus Controller: Dismiss popover when focus leaves search entry
+    // B. Focus Controller: Dismiss card when focus leaves search entry
     let focus_ctrl = gtk::EventControllerFocus::new();
-    let p_focus = popover.clone();
-    let is_typing_focus = is_user_typing.clone();
+    let dismiss_focus = dismiss_autocomplete.clone();
     focus_ctrl.connect_leave(move |_| {
-        is_typing_focus.set(false);
-        p_focus.popdown();
+        dismiss_focus();
     });
 
     // C. Contains-focus notify on FocusController
-    let p_cf = popover.clone();
-    let is_typing_cf = is_user_typing.clone();
+    let dismiss_cf = dismiss_autocomplete.clone();
     focus_ctrl.connect_contains_focus_notify(move |ctrl| {
         if !ctrl.contains_focus() {
-            is_typing_cf.set(false);
-            p_cf.popdown();
+            dismiss_cf();
         }
     });
     search_entry.add_controller(focus_ctrl);
 
     // D. Escape key / stop search cancels autocomplete
-    let p_esc = popover.clone();
-    let is_typing_esc = is_user_typing.clone();
+    let dismiss_esc = dismiss_autocomplete.clone();
     search_entry.connect_stop_search(move |_| {
-        is_typing_esc.set(false);
-        p_esc.popdown();
+        dismiss_esc();
     });
 
     let contacts_search = contacts.clone();
     let speed_dials_search = speed_dials.clone();
-    let pop_ref = popover.clone();
     let search_cache: Rc<RefCell<Vec<CachedSearchEntry>>> = Rc::new(RefCell::new(Vec::new()));
-    let debounce_source: Rc<RefCell<Option<gtk::glib::SourceId>>> = Rc::new(RefCell::new(None));
     let db_ref = debounce_source.clone();
     let is_typing_sc = is_user_typing.clone();
     let vis_sc = visible_count.clone();
+    let shown_sc = shown_slot_count.clone();
     let apply_sel_sc = apply_selection.clone();
+    let card_ref = autocomplete_card.clone();
+    let hide_card_ref = hide_autocomplete_card.clone();
+    let overlay_ref = upper_overlay.clone();
+    let pop_list_ref = pop_list.clone();
+    let pop_clip_ref = pop_clip.clone();
+    let pop_cur_h_ref = pop_current_h.clone();
+    let pop_anim_ref = pop_height_anim.clone();
+    let anim_gen_ref = anim_gen.clone();
 
     search_entry.connect_search_changed(move |entry| {
         if let Some(src) = db_ref.borrow_mut().take() {
@@ -2117,7 +2264,7 @@ where
         }
 
         let query = entry.text().trim().to_lowercase();
-        let p_pop = pop_ref.clone();
+        let entry_sc = entry.clone();
         let s_slots = slots_ref.clone();
         let c_search = contacts_search.clone();
         let sd_search = speed_dials_search.clone();
@@ -2125,25 +2272,28 @@ where
         let db_inner = db_ref.clone();
         let is_typing_inner = is_typing_sc.clone();
         let vis_inner = vis_sc.clone();
+        let shown_inner = shown_sc.clone();
         let apply_sel_inner = apply_sel_sc.clone();
+        let card_sc = card_ref.clone();
+        let hide_card_sc = hide_card_ref.clone();
+        let upper_overlay_sc = overlay_ref.clone();
+        let pop_list_sc = pop_list_ref.clone();
+        let pop_clip_sc = pop_clip_ref.clone();
+        let pop_current_h_sc = pop_cur_h_ref.clone();
+        let pop_height_anim_sc = pop_anim_ref.clone();
+        let anim_gen_sc = anim_gen_ref.clone();
 
         let src = gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(30), move || {
             db_inner.borrow_mut().take();
-            apply_sel_inner(None);
 
-            if query.is_empty() {
-                vis_inner.set(0);
-                for s in s_slots.iter() {
-                    s.row.set_visible(false);
-                }
-                p_pop.popdown();
-                return;
-            }
-
-            // Only show suggestions when actively typing
-            if !is_typing_inner.get() {
-                vis_inner.set(0);
-                p_pop.popdown();
+            let live_query = entry_sc.text().trim().to_lowercase();
+            let query = if !live_query.is_empty() {
+                live_query
+            } else {
+                query
+            };
+            if query.is_empty() || !is_typing_inner.get() {
+                hide_card_sc();
                 return;
             }
 
@@ -2222,11 +2372,18 @@ where
             });
 
             let count = ranked.len().min(4);
+            if count == 0 {
+                hide_card_sc();
+                return;
+            }
+
+            apply_sel_inner(None);
+            let prev_shown = shown_inner.get();
             vis_inner.set(count);
             for (slot_idx, (_, cache_idx)) in ranked.into_iter().take(4).enumerate() {
                 let c = &cache[cache_idx];
                 let slot = &s_slots[slot_idx];
-                slot.row.set_title(&gtk::glib::markup_escape_text(&c.name));
+                slot.title_lbl.set_text(&c.name);
                 let primary_num = if !c.extension.is_empty() {
                     &c.extension
                 } else {
@@ -2237,7 +2394,7 @@ where
                 } else {
                     format!("{} • {}", primary_num, c.department.trim())
                 };
-                slot.row.set_subtitle(&gtk::glib::markup_escape_text(&subtitle));
+                slot.sub_lbl.set_text(&subtitle);
 
                 let clean = crate::ui::clean_name_for_avatar(&c.name);
                 slot.avatar.set_text(Some(&clean));
@@ -2260,20 +2417,87 @@ where
                 } else {
                     c.phone.clone()
                 };
-
-                slot.row.set_visible(true);
             }
 
-            for i in count..4 {
-                s_slots[i].row.set_visible(false);
+            // Measure target height synchronously before returning to the GTK loop (zero frame flash)
+            for (i, slot) in s_slots.iter().enumerate() {
+                slot.btn.set_visible(i < count);
+                slot.btn.set_can_target(i < count);
+            }
+            let avail_w = (upper_overlay_sc.width() - 34).max(160);
+            let (_, nat_h, _, _) = pop_list_sc.measure(gtk::Orientation::Vertical, avail_w);
+            let max_h = if upper_overlay_sc.height() > 80 {
+                (upper_overlay_sc.height() - 16).clamp(52, 260)
+            } else {
+                260
+            };
+            let target_h = nat_h.clamp(46, max_h) as f64;
+
+            let my_gen = anim_gen_sc.get().wrapping_add(1);
+            anim_gen_sc.set(my_gen);
+            if let Some(a) = pop_height_anim_sc.borrow_mut().take() {
+                a.pause();
             }
 
-            if count > 0 && is_typing_inner.get() {
-                if !p_pop.is_visible() {
-                    p_pop.popup();
+            if !card_sc.is_visible() {
+                shown_inner.set(count);
+                pop_clip_sc.vadjustment().set_value(0.0);
+                pop_clip_sc.set_size_request(-1, target_h.round() as i32);
+                pop_current_h_sc.set(target_h);
+                card_sc.set_visible(true);
+            } else {
+                let from_h = pop_current_h_sc.get().max(46.0);
+                if (from_h - target_h).abs() > 1.0 {
+                    if target_h < from_h && prev_shown > count {
+                        // Keep trailing old slots visible while clipping downward so zero blank gap flashes
+                        for slot in s_slots.iter().take(prev_shown.min(s_slots.len())).skip(count) {
+                            slot.btn.set_visible(true);
+                            slot.btn.set_can_target(false);
+                        }
+                        shown_inner.set(prev_shown);
+                    } else {
+                        shown_inner.set(count);
+                    }
+                    pop_clip_sc.vadjustment().set_value(0.0);
+
+                    let h_cell = pop_current_h_sc.clone();
+                    let clip_anim = pop_clip_sc.clone();
+                    let target = adw::CallbackAnimationTarget::new(move |val| {
+                        h_cell.set(val);
+                        clip_anim.set_size_request(-1, val.round() as i32);
+                    });
+                    let anim = adw::TimedAnimation::new(
+                        &pop_clip_sc,
+                        from_h,
+                        target_h,
+                        140,
+                        target,
+                    );
+                    anim.set_easing(adw::Easing::EaseOutCubic);
+                    let anim_gen_done = anim_gen_sc.clone();
+                    let h_done = pop_current_h_sc.clone();
+                    let clip_done = pop_clip_sc.clone();
+                    let slots_done = s_slots.clone();
+                    let shown_done = shown_inner.clone();
+                    anim.connect_done(move |_| {
+                        if anim_gen_done.get() != my_gen {
+                            return;
+                        }
+                        h_done.set(target_h);
+                        clip_done.set_size_request(-1, target_h.round() as i32);
+                        for (i, slot) in slots_done.iter().enumerate() {
+                            slot.btn.set_visible(i < count);
+                            slot.btn.set_can_target(i < count);
+                        }
+                        shown_done.set(count);
+                    });
+                    anim.play();
+                    *pop_height_anim_sc.borrow_mut() = Some(anim);
+                } else {
+                    shown_inner.set(count);
+                    pop_clip_sc.set_size_request(-1, target_h.round() as i32);
+                    pop_current_h_sc.set(target_h);
                 }
-            } else if p_pop.is_visible() {
-                p_pop.popdown();
             }
         });
 
@@ -2303,8 +2527,7 @@ where
         // Fold inline Speed Dial smoothly when opening the keypad on short windows
         // so the sidebar stays compact and nothing overflows.
         let need_fold = short_dp.get()
-            || container_dp.height() == 0
-            || container_dp.height() <= 595;
+            || (container_dp.height() > 0 && container_dp.height() <= 595);
         if is_active {
             if !detached_dp.get() && need_fold && hk_btn_for_dp.is_active() {
                 was_open_dp.set(true);
@@ -2330,8 +2553,7 @@ where
     let container_hk = container.clone();
     hotkeys_toggle_btn.connect_toggled(move |btn| {
         let need_fold_dp = short_hk.get()
-            || container_hk.height() == 0
-            || container_hk.height() <= 595;
+            || (container_hk.height() > 0 && container_hk.height() <= 595);
         if btn.is_active() && !detached_hk.get() && need_fold_dp && dp_btn_for_hk.is_active() {
             was_open_hk.set(false);
             dp_btn_for_hk.set_active(false);
@@ -2460,11 +2682,9 @@ where
     let contacts_call = contacts.clone();
     let sds_call = speed_dials.clone();
     let br_call = backend_ready.clone();
-    let p_call = popover.clone();
-    let is_typing_call = is_user_typing.clone();
+    let dismiss_call = dismiss_autocomplete.clone();
     call_btn.connect_clicked(move |_| {
-        is_typing_call.set(false);
-        p_call.popdown();
+        dismiss_call();
         if !br_call.get() {
             return;
         }
@@ -2481,11 +2701,9 @@ where
     let contacts_enter = contacts.clone();
     let sds_enter = speed_dials.clone();
     let br_enter = backend_ready.clone();
-    let p_enter = popover.clone();
-    let is_typing_enter = is_user_typing.clone();
+    let dismiss_enter = dismiss_autocomplete.clone();
     search_entry.connect_activate(move |_| {
-        is_typing_enter.set(false);
-        p_enter.popdown();
+        dismiss_enter();
         if !br_enter.get() {
             return;
         }
@@ -2498,10 +2716,8 @@ where
     });
     dial_box.append(&call_btn);
 
-    // Pin dial_box at the bottom of the sidebar outside inline Speed Dial so the dialer,
-    // keypad, and Call button stay permanently accessible with no scrolling jumps.
-    let dial_sep = gtk::Separator::new(gtk::Orientation::Horizontal);
-    container.append(&dial_sep);
+    // Pin dial_box at the bottom of the sidebar outside upper_overlay so the entry,
+    // keypad, and Call button stay permanently anchored below the floating autocomplete card.
     container.append(&dial_box);
 
     // Independent height BreakpointBin: automatically folds inline Speed Dial whenever
@@ -2568,7 +2784,9 @@ where
         update_user_identity,
         sync_own_presence,
         sync_call_forwarding,
-        autocomplete_popover: popover,
+        autocomplete_card,
+        dismiss_autocomplete,
+        type_demo_dial,
         hotkeys_revealer,
         hotkeys_toggle_btn,
         speed_dial_pane,

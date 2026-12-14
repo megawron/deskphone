@@ -175,14 +175,19 @@ avatar.avatar-neutral-number {
     padding: 2px 8px;
 }
 
-/* Autocomplete Popover (Oberhalb des Eingabefelds) */
-.autocomplete-popover {
+/* Autocomplete Floating Card (pinned above the quick-dial entry) */
+.autocomplete-card {
+    background-color: var(--popover-bg-color, var(--view-bg-color));
+    color: var(--popover-fg-color, var(--window-fg-color));
+    border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
     border-radius: 12px;
+    padding: 4px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-.autocomplete-popover > contents {
-    padding: 4px;
-    border-radius: 12px;
+.autocomplete-clip {
+    background-color: transparent;
+    border-radius: 8px;
 }
 
 .autocomplete-list {
@@ -192,26 +197,28 @@ avatar.avatar-neutral-number {
     padding: 0;
 }
 
-.autocomplete-list row,
-.autocomplete-list .activatable,
-.autocomplete-popover row {
+button.autocomplete-item {
     border: none;
     border-bottom: none;
     box-shadow: none;
     border-radius: 8px;
     min-height: 44px;
-    padding: 2px 6px;
+    padding: 4px 8px;
     margin: 1px 0;
+    font-weight: 400;
     transition: background-color 120ms ease;
 }
 
-.autocomplete-list row:hover,
-.autocomplete-popover row:hover {
+.autocomplete-title {
+    font-weight: 400;
+}
+
+button.autocomplete-item:hover {
     background-color: color-mix(in srgb, var(--window-fg-color) 8%, transparent);
 }
 
-.autocomplete-list row.autocomplete-row-selected,
-.autocomplete-popover row.autocomplete-row-selected {
+button.autocomplete-item.autocomplete-row-selected,
+button.autocomplete-item.autocomplete-row-selected:hover {
     background-color: color-mix(in srgb, var(--window-fg-color) 11%, transparent);
 }
 
@@ -924,15 +931,17 @@ button.drop-target-transfer {
 
 /* Elevated opaque surface when incoming/pickup call banners float over mobile single-pane views */
 .incoming-call-banner.mobile-floating-banner {
-    margin: 4px 6px;
-    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 22%, var(--window-bg-color));
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32), 0 0 0 1px color-mix(in srgb, var(--success-bg-color, #2ec27e) 30%, transparent);
+    margin: 6px 12px;
+    background-color: color-mix(in srgb, var(--success-bg-color, #2ec27e) 14%, var(--card-bg-color, var(--window-bg-color)));
+    border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .pickup-call-banner.mobile-floating-banner {
-    margin: 4px 6px;
-    background-color: color-mix(in srgb, var(--warning-bg-color, #e5a50a) 22%, var(--window-bg-color));
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32), 0 0 0 1px color-mix(in srgb, var(--warning-bg-color, #e5a50a) 30%, transparent);
+    margin: 6px 12px;
+    background-color: color-mix(in srgb, var(--warning-bg-color, #e5a50a) 14%, var(--card-bg-color, var(--window-bg-color)));
+    border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 @media (prefers-contrast: more) {
@@ -940,7 +949,8 @@ button.drop-target-transfer {
     .flush-held-banner,
     .incoming-call-banner,
     .pickup-call-banner,
-    .mobile-active-call-strip {
+    .mobile-active-call-strip,
+    .autocomplete-card {
         border: 2px solid color-mix(in srgb, var(--window-fg-color) 40%, transparent);
     }
 }
