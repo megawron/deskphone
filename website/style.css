@@ -50,6 +50,8 @@
   /* Touch-friendly target size (WCAG 2.5.8 / 2.5.5) */
   --target-size: 24px;
   --header-height: 3.75rem;
+  --gutter-start: max(1rem, calc(env(safe-area-inset-left, 0px) + 0.75rem));
+  --gutter-end: max(1rem, calc(env(safe-area-inset-right, 0px) + 0.75rem));
 
   /* Fallback for browsers without CSS light-dark() support */
   @media (prefers-color-scheme: dark) {
@@ -171,7 +173,7 @@ a:hover {
 }
 
 .container {
-  inline-size: min(960px, 100% - max(2rem, env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px) + 1.5rem));
+  inline-size: min(960px, calc(100% - var(--gutter-start) - var(--gutter-end)));
   margin-inline: auto;
 }
 
@@ -662,13 +664,11 @@ pre code {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
-@container section (inline-size < 34rem) {
-  .tablist {
-    justify-content: flex-start;
-  }
+.tablist::-webkit-scrollbar {
+  display: none;
 }
 
 .tablist [role="tab"] {
@@ -700,6 +700,58 @@ pre code {
   position: absolute;
   inset: auto 0 0;
   border-block-end: 3px solid var(--accent);
+}
+
+@container section (inline-size < 41rem) {
+  .tablist {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+    padding-inline: 0;
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+
+  .tablist [role="tab"] {
+    min-block-size: 2.15rem;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
+    background-color: var(--surface-subtle);
+    color: var(--muted);
+    padding-block: 0.4rem;
+    padding-inline: 0.78rem;
+    font-size: 0.84rem;
+    line-height: 1.2;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .tablist [role="tab"]:hover {
+    background-color: var(--hover-bg);
+    color: var(--text);
+  }
+
+  .tablist [role="tab"][aria-selected="true"],
+  .tablist [role="tab"][aria-selected="true"]:hover {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
+
+  .tablist [role="tab"][aria-selected="true"]::after {
+    content: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tablist [role="tab"] {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .tablist [role="tab"][aria-selected="true"] {
+    border-color: Highlight;
+  }
 }
 
 .tab-panels {
@@ -755,20 +807,75 @@ pre code {
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.16);
 }
 
+.mobile-trio-dots {
+  display: none;
+}
+
 @container section (inline-size < 38rem) {
   .mobile-trio-grid {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
-    gap: 1rem;
-    padding-block-end: 0.75rem;
-    padding-inline: 0.5rem;
+    overscroll-behavior-x: contain;
+    gap: 0.85rem;
+    margin-inline: calc(-1 * var(--gutter-start)) calc(-1 * var(--gutter-end));
+    padding-block: 0.25rem 0.85rem;
+    padding-inline: var(--gutter-start) var(--gutter-end);
+    scroll-padding-inline: var(--gutter-start) var(--gutter-end);
+    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
 
+  .mobile-trio-grid::-webkit-scrollbar {
+    display: none;
+  }
+
   .mobile-trio-grid > picture {
-    flex: 0 0 min(220px, 72cqi);
+    flex: 0 0 min(244px, 74vw);
     scroll-snap-align: center;
+  }
+
+  .mobile-trio-dots {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.15rem;
+    margin-block-start: 0.15rem;
+  }
+
+  .mobile-trio-dots button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: max(24px, var(--target-size));
+    block-size: max(24px, var(--target-size));
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .mobile-trio-dots button::before {
+    content: "";
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 999px;
+    background-color: var(--muted);
+    opacity: 0.4;
+    transition: inline-size 0.2s ease, opacity 0.2s ease, background-color 0.2s ease;
+  }
+
+  .mobile-trio-dots button[aria-current="true"]::before {
+    inline-size: 20px;
+    background-color: var(--accent);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-trio-dots button::before {
+    transition: none;
   }
 }
 

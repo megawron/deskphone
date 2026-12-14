@@ -220,7 +220,9 @@ if (tabs.length && panels.length) {
       adaptiveVideoCtrl.setTabActive(targetTab.id === "tab-adaptive");
     }
 
-    targetTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (tablist.scrollWidth > tablist.clientWidth + 1) {
+      targetTab.scrollIntoView({ block: "nearest", inline: "nearest", container: "nearest" });
+    }
     if (moveFocus) {
       targetTab.focus();
     }
@@ -246,6 +248,67 @@ if (tabs.length && panels.length) {
   panels.forEach((panel, idx) => {
     panel.addEventListener("beforematch", () => {
       selectTab(tabs[idx], false);
+    });
+  });
+}
+
+// Mobile Screenshot Carousel Indicator Dots
+const mobileTrioTrack = document.querySelector(".mobile-trio-grid");
+const mobileTrioDots = Array.from(document.querySelectorAll(".mobile-trio-dots button"));
+
+if (mobileTrioTrack && mobileTrioDots.length) {
+  const slides = Array.from(mobileTrioTrack.querySelectorAll("picture"));
+  let scrollRaf = null;
+
+  function setActiveDot(activeIdx) {
+    mobileTrioDots.forEach((dot, i) => {
+      dot.setAttribute("aria-current", i === activeIdx ? "true" : "false");
+    });
+  }
+
+  function syncActiveDot() {
+    scrollRaf = null;
+    if (!slides.length) return;
+    const center = mobileTrioTrack.scrollLeft + mobileTrioTrack.clientWidth / 2;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+
+    slides.forEach((slide, i) => {
+      const slideCenter = slide.offsetLeft + slide.offsetWidth / 2;
+      const dist = Math.abs(slideCenter - center);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    });
+
+    setActiveDot(bestIdx);
+  }
+
+  mobileTrioTrack.addEventListener(
+    "scroll",
+    () => {
+      if (scrollRaf === null) {
+        scrollRaf = requestAnimationFrame(syncActiveDot);
+      }
+    },
+    { passive: true }
+  );
+
+  mobileTrioDots.forEach((dot, idx) => {
+    dot.addEventListener("click", () => {
+      const slide = slides[idx];
+      if (!slide) return;
+      const targetLeft = slide.offsetLeft - (mobileTrioTrack.clientWidth - slide.offsetWidth) / 2;
+      const maxLeft = mobileTrioTrack.scrollWidth - mobileTrioTrack.clientWidth;
+      const clamped = Math.max(0, Math.min(targetLeft, maxLeft));
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      mobileTrioTrack.scrollTo({
+        left: clamped,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+      setActiveDot(idx);
     });
   });
 }
