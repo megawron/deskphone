@@ -604,7 +604,7 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "deskphone"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "deskphone-cli"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "deskphone-core"
-version = "1.4.2"
+version = "1.4.3"
 dependencies = [
  "aes",
  "anyhow",

@@ -33,35 +33,35 @@
 
   <screenshots>
     <screenshot type="default" environment="gnome">
-      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-wide-light.png</image>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-wide-light.png</image>
       <caption>Three-pane desktop layout with call journal, dialpad, and live colleague status</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-wide-dark.png</image>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-wide-dark.png</image>
       <caption>Three-pane desktop layout with call journal, dialpad, and live colleague status</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-call-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-call-light.png</image>
       <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-call-dark.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-call-dark.png</image>
       <caption>Active phone call with mute, keypad, transfer, and hold controls</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-contacts-light.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-contacts-light.png</image>
       <caption>Searchable colleague directory and GNOME Contacts integration</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-contacts-dark.png</image>
+      <image type="source" width="1360" height="1060">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-contacts-dark.png</image>
       <caption>Searchable colleague directory and GNOME Contacts integration</caption>
     </screenshot>
     <screenshot environment="gnome">
-      <image type="source" width="720" height="1440">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-compact-light.png</image>
+      <image type="source" width="720" height="1440">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-compact-light.png</image>
       <caption>Compact single-pane view with slide-out dialpad for slim desktop strips or mobile</caption>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <image type="source" width="720" height="1440">https://raw.githubusercontent.com/megawron/deskphone/v1.4.2/website/screenshots/deskphone-compact-dark.png</image>
+      <image type="source" width="720" height="1440">https://raw.githubusercontent.com/megawron/deskphone/v1.4.3/website/screenshots/deskphone-compact-dark.png</image>
       <caption>Compact single-pane view with slide-out dialpad for slim desktop strips or mobile</caption>
     </screenshot>
   </screenshots>
@@ -90,6 +90,18 @@
   </branding>
 
   <releases>
+    <release version="1.4.3" date="2026-12-17">
+      <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.4.3</url>
+      <description>
+        <ul>
+          <li>Sync GNOME Do Not Disturb automatically inside Flatpak via read-only dconf access</li>
+          <li>Switch presence to Away automatically when the screen is locked via the XDG Inhibit Portal</li>
+          <li>Inhibit system suspend and idle while a call is active and reconnect cleanly after system resume</li>
+          <li>Add 3-way Start on Login preference (Off, In Background, Open Window) via the XDG Background Portal</li>
+          <li>Share a persistent Tokio runtime across keyring and portal calls so Flatpak portals stay reliable</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.4.2" date="2026-12-14">
       <url type="details">https://github.com/megawron/deskphone/releases/tag/v1.4.2</url>
       <description>
