@@ -1079,11 +1079,20 @@ msgstr "Statusnachricht"
 msgid "Clear status note"
 msgstr "Statusnachricht löschen"
 
-msgid "Sync with system Do Not Disturb"
-msgstr "Mit System-„Bitte nicht stören“ synchronisieren"
+msgid "Start on Login"
+msgstr "Beim Anmelden starten"
 
-msgid "Activate when system notifications are paused"
-msgstr "Aktivieren, wenn Systembenachrichtigungen pausiert sind"
+msgid "Launch automatically when you sign in"
+msgstr "Bei der Anmeldung automatisch starten"
+
+msgid "In Background"
+msgstr "Im Hintergrund"
+
+msgid "Open Window"
+msgstr "Mit Fenster"
+
+msgid "Active phone call"
+msgstr "Aktiver Telefonanruf"
 
 msgid "Favorite contacts to see them here"
 msgstr "Kontakte favorisieren, um sie hier zu sehen"

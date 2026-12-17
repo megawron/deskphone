@@ -1171,7 +1171,7 @@ mod tests {
 
     #[test]
     fn test_audio_devices_and_window_behavior_settings() {
-        use crate::swyx_bridge::SwyxDataStore;
+        use crate::swyx_bridge::{AutostartMode, SwyxDataStore};
         use crate::engine_bridge::EngineBridge;
 
         let store = SwyxDataStore::default();
@@ -1187,14 +1187,27 @@ mod tests {
         assert_eq!(store.window_width, 680);
         assert_eq!(store.window_height, 620);
         assert!(!store.window_maximized);
+        assert_eq!(store.autostart_on_login, AutostartMode::Off);
 
-        // Legacy data.json without window/ringtone fields must deserialize with safe defaults
-        let legacy: SwyxDataStore = serde_json::from_str("{}").expect("legacy JSON should deserialize");
+        // Legacy data.json without window/ringtone fields or with removed toggle keys must deserialize cleanly
+        let legacy: SwyxDataStore = serde_json::from_str(
+            r#"{"sync_system_dnd":false,"auto_away_on_lock":false}"#,
+        )
+        .expect("legacy JSON should deserialize");
         assert_eq!(legacy.window_width, 680);
         assert_eq!(legacy.window_height, 620);
         assert!(!legacy.window_maximized);
         assert!(!legacy.ringtone_muted);
         assert_eq!(legacy.ringtone_volume, 80);
+        assert_eq!(legacy.autostart_on_login, AutostartMode::Off);
+
+        // Legacy boolean autostart_on_login migrates cleanly to Background/Off
+        let legacy_true: SwyxDataStore =
+            serde_json::from_str(r#"{"autostart_on_login":true}"#).unwrap();
+        assert_eq!(legacy_true.autostart_on_login, AutostartMode::Background);
+        let legacy_false: SwyxDataStore =
+            serde_json::from_str(r#"{"autostart_on_login":false}"#).unwrap();
+        assert_eq!(legacy_false.autostart_on_login, AutostartMode::Off);
 
         // Zero-volume ringtone playback must stay completely silent
         assert!(!crate::ui::window::play_ringtone_once("default", 0, None));
@@ -1206,6 +1219,7 @@ mod tests {
         custom.window_maximized = true;
         custom.ringtone_muted = true;
         custom.ringtone_volume = 35;
+        custom.autostart_on_login = AutostartMode::Window;
         let json = serde_json::to_string(&custom).unwrap();
         let decoded: SwyxDataStore = serde_json::from_str(&json).unwrap();
         assert_eq!(decoded.window_width, 1040);
@@ -1213,6 +1227,11 @@ mod tests {
         assert!(decoded.window_maximized);
         assert!(decoded.ringtone_muted);
         assert_eq!(decoded.ringtone_volume, 35);
+        assert_eq!(decoded.autostart_on_login, AutostartMode::Window);
+        custom.autostart_on_login = AutostartMode::Background;
+        let json_bg = serde_json::to_string(&custom).unwrap();
+        let decoded_bg: SwyxDataStore = serde_json::from_str(&json_bg).unwrap();
+        assert_eq!(decoded_bg.autostart_on_login, AutostartMode::Background);
 
         let out_devs = EngineBridge::list_output_devices();
         let in_devs = EngineBridge::list_input_devices();
@@ -1919,6 +1938,114 @@ mod tests {
     }
 
     #[test]
+    fn test_gvdb_dconf_bool_parsing() {
+        use crate::portals::parse_gvdb_bool_checked;
+
+        fn build_gvdb_with_bool(dir_key: &str, leaf_key: &str, val: bool) -> Vec<u8> {
+            let mut buf = Vec::new();
+            buf.extend_from_slice(b"GVariant");
+            buf.extend_from_slice(&[0u8; 16]); // version, options, r_start, r_end placeholder
+
+            let k0_start = buf.len() as u32;
+            buf.extend_from_slice(dir_key.as_bytes());
+            let k0_len = dir_key.len() as u16;
+
+            let k1_start = buf.len() as u32;
+            buf.extend_from_slice(leaf_key.as_bytes());
+            let k1_len = leaf_key.len() as u16;
+
+            let v_start = buf.len() as u32;
+            buf.extend_from_slice(&[if val { 1 } else { 0 }, 0, b'b']);
+            let v_end = buf.len() as u32;
+
+            let r_start = buf.len() as u32;
+            buf.extend_from_slice(&0u32.to_le_bytes()); // bloom_words
+            buf.extend_from_slice(&0u32.to_le_bytes()); // n_buckets
+
+            // Item 0: parent directory
+            buf.extend_from_slice(&0u32.to_le_bytes());
+            buf.extend_from_slice(&u32::MAX.to_le_bytes());
+            buf.extend_from_slice(&k0_start.to_le_bytes());
+            buf.extend_from_slice(&k0_len.to_le_bytes());
+            buf.push(b'L');
+            buf.push(0);
+            buf.extend_from_slice(&0u32.to_le_bytes());
+            buf.extend_from_slice(&0u32.to_le_bytes());
+
+            // Item 1: boolean leaf variant
+            buf.extend_from_slice(&0u32.to_le_bytes());
+            buf.extend_from_slice(&0u32.to_le_bytes()); // parent = 0
+            buf.extend_from_slice(&k1_start.to_le_bytes());
+            buf.extend_from_slice(&k1_len.to_le_bytes());
+            buf.push(b'v');
+            buf.push(0);
+            buf.extend_from_slice(&v_start.to_le_bytes());
+            buf.extend_from_slice(&v_end.to_le_bytes());
+
+            let r_end = buf.len() as u32;
+            buf[16..20].copy_from_slice(&r_start.to_le_bytes());
+            buf[20..24].copy_from_slice(&r_end.to_le_bytes());
+            buf
+        }
+
+        let target = "/org/gnome/desktop/notifications/show-banners";
+        let db_false = build_gvdb_with_bool("/org/gnome/desktop/notifications/", "show-banners", false);
+        assert_eq!(parse_gvdb_bool_checked(&db_false, target), Some(Some(false)));
+
+        let db_true = build_gvdb_with_bool("/org/gnome/desktop/notifications/", "show-banners", true);
+        assert_eq!(parse_gvdb_bool_checked(&db_true, target), Some(Some(true)));
+        assert_eq!(parse_gvdb_bool_checked(&db_true, "/org/gnome/desktop/notifications/other"), Some(None));
+
+        assert_eq!(parse_gvdb_bool_checked(b"short", target), None);
+        assert_eq!(parse_gvdb_bool_checked(&[b'X'; 48], target), None);
+    }
+
+    #[test]
+    fn test_auto_away_and_dnd_interaction() {
+        use crate::models::{
+            compute_auto_away_transition, compute_system_dnd_transition, PresenceState,
+        };
+
+        // Available -> lock -> Away -> unlock -> Available
+        let (next, saved_away, saved_dnd) =
+            compute_auto_away_transition(true, PresenceState::Available, None, None);
+        assert_eq!(next, Some(PresenceState::Away));
+        assert_eq!(saved_away, Some(PresenceState::Available));
+        assert_eq!(saved_dnd, None);
+
+        let (unlocked_next, unlocked_away, _) =
+            compute_auto_away_transition(false, PresenceState::Away, saved_away, saved_dnd);
+        assert_eq!(unlocked_next, Some(PresenceState::Available));
+        assert_eq!(unlocked_away, None);
+
+        // Lock while DND (Busy) stays Busy without overwriting DND state
+        assert_eq!(
+            compute_auto_away_transition(
+                true,
+                PresenceState::Busy,
+                None,
+                Some(PresenceState::Available),
+            ),
+            (None, None, Some(PresenceState::Available))
+        );
+
+        // Lock -> Away, then DND ON -> Busy, then Unlock -> still Busy, then DND OFF -> restores Available
+        let (_, sa1, _) = compute_auto_away_transition(true, PresenceState::Available, None, None);
+        let (dnd_p, sd1) = compute_system_dnd_transition(true, PresenceState::Away, None);
+        assert_eq!(dnd_p, Some(PresenceState::Busy));
+        assert_eq!(sd1, Some(PresenceState::Away));
+
+        let (ul_p, sa2, sd2) = compute_auto_away_transition(false, PresenceState::Busy, sa1, sd1);
+        assert_eq!(ul_p, None);
+        assert_eq!(sa2, None);
+        assert_eq!(sd2, Some(PresenceState::Available));
+
+        let (off_p, off_sd) = compute_system_dnd_transition(false, PresenceState::Busy, sd2);
+        assert_eq!(off_p, Some(PresenceState::Available));
+        assert_eq!(off_sd, None);
+    }
+
+    #[test]
     fn test_swyx_state_code_to_manual_presence() {
         use crate::models::PresenceState;
 
@@ -1988,6 +2115,17 @@ mod tests {
         assert!(!matches_smart_search("clara eng", &["clara weber", "201", "design"], "201 0305550199"));
         assert!(matches_smart_search("030-555 01", &["clara weber", "201", "design"], "201 0305550199"));
         assert!(matches_smart_search("", &["clara weber", "201", "design"], "201 0305550199"));
+    }
+
+    #[test]
+    fn test_detect_system_resume_jump() {
+        use crate::models::detect_system_resume_jump;
+
+        assert!(!detect_system_resume_jump(10.0, 10.0));
+        assert!(!detect_system_resume_jump(12.0, 10.0));
+        assert!(!detect_system_resume_jump(-5.0, 10.0));
+        assert!(!detect_system_resume_jump(f64::NAN, 10.0));
+        assert!(detect_system_resume_jump(95.0, 10.0));
     }
 }
 

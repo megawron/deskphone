@@ -16,7 +16,8 @@
     "--socket=pulseaudio",
     "--talk-name=org.kde.StatusNotifierWatcher",
     "--talk-name=org.gnome.evolution.dataserver.Sources5",
-    "--talk-name=org.gnome.evolution.dataserver.AddressBook10"
+    "--talk-name=org.gnome.evolution.dataserver.AddressBook10",
+    "--filesystem=xdg-config/dconf:ro"
   ],
   "build-options": {
     "append-path": "/usr/lib/sdk/rust-stable/bin",

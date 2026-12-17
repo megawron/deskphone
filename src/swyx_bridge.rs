@@ -155,6 +155,62 @@ impl SrtpPref {
     }
 }
 
+/// How Deskphone launches automatically when signing in to the desktop session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub enum AutostartMode {
+    #[default]
+    Off,
+    Background,
+    Window,
+}
+
+impl AutostartMode {
+    pub fn index(&self) -> u32 {
+        match self {
+            Self::Off => 0,
+            Self::Background => 1,
+            Self::Window => 2,
+        }
+    }
+
+    pub fn from_index(idx: u32) -> Self {
+        match idx {
+            0 => Self::Off,
+            1 => Self::Background,
+            2 => Self::Window,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        !matches!(self, Self::Off)
+    }
+}
+
+impl<'de> Deserialize<'de> for AutostartMode {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum RawAutostart {
+            Bool(bool),
+            Str(String),
+        }
+
+        match RawAutostart::deserialize(deserializer)? {
+            RawAutostart::Bool(true) => Ok(Self::Background),
+            RawAutostart::Bool(false) => Ok(Self::Off),
+            RawAutostart::Str(s) => match s.trim().to_ascii_lowercase().as_str() {
+                "background" => Ok(Self::Background),
+                "window" => Ok(Self::Window),
+                _ => Ok(Self::Off),
+            },
+        }
+    }
+}
+
 /// Data container stored in ~/.config/deskphone/data.json for persistence
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SwyxDataStore {
@@ -222,8 +278,8 @@ pub struct SwyxDataStore {
     pub show_dialpad: bool,
     #[serde(default = "default_background_on_close")]
     pub sync_gnome_contacts: bool,
-    #[serde(default = "default_background_on_close")]
-    pub sync_system_dnd: bool,
+    #[serde(default)]
+    pub autostart_on_login: AutostartMode,
     #[serde(default)]
     pub status_text: String,
     #[serde(default = "default_window_width")]
@@ -297,7 +353,7 @@ impl Default for SwyxDataStore {
             show_hotkeys_sidebar: true,
             show_dialpad: true,
             sync_gnome_contacts: true,
-            sync_system_dnd: true,
+            autostart_on_login: AutostartMode::Off,
             status_text: String::new(),
             window_width: default_window_width(),
             window_height: default_window_height(),
@@ -496,7 +552,7 @@ pub fn build_demo_store() -> SwyxDataStore {
         show_hotkeys_sidebar: true,
         show_dialpad: false,
         sync_gnome_contacts: false,
-        sync_system_dnd: true,
+        autostart_on_login: AutostartMode::Off,
         status_text: String::new(),
         window_width: default_window_width(),
         window_height: default_window_height(),

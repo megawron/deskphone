@@ -250,6 +250,52 @@ pub fn compute_system_dnd_transition(
     }
 }
 
+/// Computes the next presence state and remembered pre-away/pre-DND states when
+/// the desktop session locks or unlocks (XDG Inhibit Portal `screensaver-active`).
+/// Only transitions `Available` -> `Away` so manual `Busy`/DND/`Away` states stay untouched.
+pub fn compute_auto_away_transition(
+    screen_locked: bool,
+    current: PresenceState,
+    saved_before_away: Option<PresenceState>,
+    saved_before_dnd: Option<PresenceState>,
+) -> (
+    Option<PresenceState>,
+    Option<PresenceState>,
+    Option<PresenceState>,
+) {
+    if screen_locked {
+        if current == PresenceState::Available {
+            (
+                Some(PresenceState::Away),
+                saved_before_away.or(Some(PresenceState::Available)),
+                saved_before_dnd,
+            )
+        } else {
+            (None, saved_before_away, saved_before_dnd)
+        }
+    } else if let Some(prev) = saved_before_away {
+        if current == PresenceState::Away {
+            (Some(prev), None, saved_before_dnd)
+        } else if current == PresenceState::Busy
+            && saved_before_dnd == Some(PresenceState::Away)
+        {
+            (None, None, Some(prev))
+        } else {
+            (None, None, saved_before_dnd)
+        }
+    } else {
+        (None, None, saved_before_dnd)
+    }
+}
+
+/// Detects a system suspend/resume gap by comparing wall-clock elapsed seconds
+/// against monotonic elapsed seconds (works inside Flatpak without `login1` system bus).
+pub fn detect_system_resume_jump(wall_delta_secs: f64, mono_delta_secs: f64) -> bool {
+    wall_delta_secs.is_finite()
+        && mono_delta_secs.is_finite()
+        && (wall_delta_secs - mono_delta_secs) >= 15.0
+}
+
 /// Formats the dial string for call pickup
 pub fn format_pickup_number(prefix: &str, extension: &str) -> String {
     let clean_prefix = if prefix.is_empty() { "*8" } else { prefix };

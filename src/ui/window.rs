@@ -370,6 +370,8 @@ use crate::ui::sidebar::create_sidebar;
 pub struct MainWindow {
     pub window: adw::ApplicationWindow,
     pub dial_entry: gtk::SearchEntry,
+    /// `true` when no real SIP/PBX server account is configured yet.
+    pub is_unconfigured: bool,
     /// Types text into the quick-dial search entry in `--demo` capture mode so autocomplete opens.
     pub type_demo_dial: Rc<dyn Fn(&str)>,
     /// Dismisses any visible quick-dial autocomplete card during `--demo` captures.
@@ -1042,9 +1044,11 @@ impl MainWindow {
         let last_local_fwd_change: Rc<Cell<Option<std::time::Instant>>> =
             Rc::new(Cell::new(None));
         let pre_system_dnd_presence: Rc<Cell<Option<PresenceState>>> = Rc::new(Cell::new(None));
-        let sync_system_dnd_enabled: Rc<Cell<bool>> = Rc::new(Cell::new(store.sync_system_dnd));
-        let sync_dnd_toggle_holder: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>> =
-            Rc::new(RefCell::new(None));
+        let pre_auto_away_presence: Rc<Cell<Option<PresenceState>>> = Rc::new(Cell::new(None));
+        let screen_locked_state: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+        let autostart_toggle_holder: Rc<
+            RefCell<Option<Rc<dyn Fn(crate::swyx_bridge::AutostartMode)>>>,
+        > = Rc::new(RefCell::new(None));
 
         let own_presence_label = |state: PresenceState| -> String {
             match state {
@@ -1095,9 +1099,11 @@ impl MainWindow {
         let h_pres = tray_handle.clone();
         let last_pres_local = last_local_presence_change.clone();
         let pre_dnd_pres = pre_system_dnd_presence.clone();
+        let pre_away_pres = pre_auto_away_presence.clone();
         let on_presence_changed = move |state: PresenceState, status_text: String| {
             last_pres_local.set(Some(std::time::Instant::now()));
             pre_dnd_pres.set(None);
+            pre_away_pres.set(None);
             let clean_note = status_text.trim().to_string();
             let mut st = bridge_pres.load_or_init_data();
             if st.status_text != clean_note {
@@ -1289,7 +1295,7 @@ impl MainWindow {
         let j_rel_set = journal_reload_holder.clone();
         let c_rel_set = contacts_reload_holder.clone();
         let gc_sync_set = gnome_contacts_sync_holder.clone();
-        let dnd_sync_set = sync_dnd_toggle_holder.clone();
+        let autostart_sync_set = autostart_toggle_holder.clone();
         let reconn_set = reconnect_holder.clone();
         let upd_rt_set = sidebar_comps.update_ringtone_indicator.clone();
         let vol_rt_set = ringtone_vol_cache.clone();
@@ -1299,7 +1305,7 @@ impl MainWindow {
             let j_cb = j_rel_set.clone();
             let c_cb = c_rel_set.clone();
             let gc_cb = gc_sync_set.clone();
-            let dnd_cb = dnd_sync_set.clone();
+            let auto_cb = autostart_sync_set.clone();
             let rc_cb = reconn_set.clone();
             let upd_cb = upd_rt_set.clone();
             let vol_cb = vol_rt_set.clone();
@@ -1324,9 +1330,9 @@ impl MainWindow {
                         sync_fn(enabled);
                     }
                 }),
-                Rc::new(move |enabled| {
-                    if let Some(sync_dnd_fn) = dnd_cb.borrow().as_ref() {
-                        sync_dnd_fn(enabled);
+                Rc::new(move |mode| {
+                    if let Some(sync_auto_fn) = auto_cb.borrow().as_ref() {
+                        sync_auto_fn(mode);
                     }
                 }),
                 Rc::new(move || {
@@ -1485,6 +1491,7 @@ impl MainWindow {
         let h_tray_action = tray_handle.clone();
         let last_pres_tray = last_local_presence_change.clone();
         let pre_dnd_tray = pre_system_dnd_presence.clone();
+        let pre_away_tray = pre_auto_away_presence.clone();
 
         glib::spawn_future_local(async move {
             while let Ok(action) = tray_rx.recv().await {
@@ -1515,6 +1522,7 @@ impl MainWindow {
                     crate::tray::TrayAction::SetPresence(new_pres) => {
                         last_pres_tray.set(Some(std::time::Instant::now()));
                         pre_dnd_tray.set(None);
+                        pre_away_tray.set(None);
                         (sync_own_pres_tray)(new_pres, None);
 
                         let st = br_tray.load_or_init_data();
@@ -3282,6 +3290,49 @@ impl MainWindow {
             })
         };
 
+        // Prevent desktop idle lock & system suspend while on an active/held call
+        // (routes through org.freedesktop.portal.Inhibit automatically inside Flatpak).
+        let call_inhibit_cookie: Rc<Cell<u32>> = Rc::new(Cell::new(0));
+        let sync_call_inhibit: Rc<dyn Fn()> = {
+            let app_inh = app.clone();
+            let win_inh = window.clone();
+            let act_inh = active_call.clone();
+            let hld_inh = held_calls.clone();
+            let cookie_inh = call_inhibit_cookie.clone();
+            Rc::new(move || {
+                let has_call = act_inh
+                    .try_borrow()
+                    .map(|a| a.is_some())
+                    .unwrap_or(false)
+                    || hld_inh
+                        .try_borrow()
+                        .map(|h| !h.is_empty())
+                        .unwrap_or(false);
+                let cur = cookie_inh.get();
+                if has_call && cur == 0 {
+                    let cookie = app_inh.inhibit(
+                        Some(&win_inh),
+                        gtk::ApplicationInhibitFlags::SUSPEND | gtk::ApplicationInhibitFlags::IDLE,
+                        Some(&crate::i18n::tr("Active phone call")),
+                    );
+                    cookie_inh.set(cookie);
+                } else if !has_call && cur != 0 {
+                    app_inh.uninhibit(cur);
+                    cookie_inh.set(0);
+                }
+            })
+        };
+        {
+            let app_uninh = app.clone();
+            let cookie_uninh = call_inhibit_cookie.clone();
+            window.connect_destroy(move |_| {
+                let c = cookie_uninh.replace(0);
+                if c != 0 {
+                    app_uninh.uninhibit(c);
+                }
+            });
+        }
+
         // Switch held-call Swap/Merge pills to compact 34px icons in narrow / collapsed mobile mode
         // and keep the mobile-only sidebar active-call return strip & floating banners synced.
         let schedule_mobile_call_strip: Rc<dyn Fn()> = {
@@ -3290,6 +3341,7 @@ impl MainWindow {
             let act_r = active_call.clone();
             let hld_r = held_calls.clone();
             let update_strip = sidebar_comps.update_mobile_call_strip.clone();
+            let sync_inh = sync_call_inhibit.clone();
             Rc::new(move || {
                 if pending.replace(true) {
                     return;
@@ -3299,8 +3351,10 @@ impl MainWindow {
                 let act_r = act_r.clone();
                 let hld_r = hld_r.clone();
                 let update_strip = update_strip.clone();
+                let sync_inh = sync_inh.clone();
                 glib::idle_add_local_once(move || {
                     p_flag.set(false);
+                    sync_inh();
                     let collapsed = sv.is_collapsed();
                     if let (Ok(act), Ok(hld)) = (act_r.try_borrow(), hld_r.try_borrow()) {
                         if let Some(call) = act.as_ref() {
@@ -3366,6 +3420,8 @@ impl MainWindow {
 
             let s_vis = schedule_mobile_call_strip.clone();
             active_call_bar.container.connect_visible_notify(move |_| s_vis());
+            let s_stack = schedule_mobile_call_strip.clone();
+            content_stack.connect_visible_child_name_notify(move |_| s_stack());
             let s_caller = schedule_mobile_call_strip.clone();
             active_call_bar.caller_label.connect_label_notify(move |_| s_caller());
             let s_ext = schedule_mobile_call_strip.clone();
@@ -3666,7 +3722,19 @@ impl MainWindow {
             crate::portals::request_background_portal(
                 engine_bridge.runtime(),
                 &crate::i18n::tr("Stay reachable for incoming phone calls in the background"),
+                store.autostart_on_login,
             );
+            {
+                let eb_auto = engine_bridge.clone();
+                *autostart_toggle_holder.borrow_mut() =
+                    Some(Rc::new(move |mode: crate::swyx_bridge::AutostartMode| {
+                        crate::portals::set_autostart_on_login(
+                            eb_auto.runtime(),
+                            &crate::i18n::tr("Stay reachable for incoming phone calls in the background"),
+                            mode,
+                        );
+                    }));
+            }
             if !is_unconfigured {
                 engine_bridge.connect(
                     crate::engine_bridge::ConnectionSettings::from_store(&store),
@@ -3727,6 +3795,8 @@ impl MainWindow {
             window.connect_destroy(move |_| {
                 login1_proxy_drop.borrow_mut().take();
             });
+            let wake_tx_clock = wake_tx.clone();
+            let win_clock_weak = window.downgrade();
             glib::MainContext::default().spawn_local(async move {
                 match gtk::gio::DBusProxy::for_bus_future(
                     gtk::gio::BusType::System,
@@ -3754,6 +3824,29 @@ impl MainWindow {
                     }
                 }
             });
+
+            // Sandbox-safe suspend/resume detector: catches wall-clock jumps after sleep inside
+            // Flatpak where the host system bus (`org.freedesktop.login1`) is unavailable.
+            let prev_wall = Rc::new(Cell::new(std::time::SystemTime::now()));
+            let prev_mono = Rc::new(Cell::new(std::time::Instant::now()));
+            glib::timeout_add_local(Duration::from_secs(10), move || {
+                if win_clock_weak.upgrade().is_none() {
+                    return glib::ControlFlow::Break;
+                }
+                let now_wall = std::time::SystemTime::now();
+                let now_mono = std::time::Instant::now();
+                let old_wall = prev_wall.replace(now_wall);
+                let old_mono = prev_mono.replace(now_mono);
+                let wall_delta = now_wall
+                    .duration_since(old_wall)
+                    .map(|d| d.as_secs_f64())
+                    .unwrap_or(0.0);
+                let mono_delta = now_mono.saturating_duration_since(old_mono).as_secs_f64();
+                if crate::models::detect_system_resume_jump(wall_delta, mono_delta) {
+                    let _ = wake_tx_clock.try_send("system resume");
+                }
+                glib::ControlFlow::Continue
+            });
         } else {
             window.remove_css_class("call-blocked");
             (sidebar_comps.set_backend_ready)(true);
@@ -3773,16 +3866,37 @@ impl MainWindow {
                 .filter(|schema| schema.has_key("show-banners"))
                 .map(|_| gtk::gio::Settings::new("org.gnome.desktop.notifications")),
         ));
+        let dconf_monitor: Rc<RefCell<Option<gtk::gio::FileMonitor>>> = Rc::new(RefCell::new(None));
         {
             let dnd_drop = dnd_settings.clone();
+            let mon_drop = dconf_monitor.clone();
             window.connect_destroy(move |_| {
                 dnd_drop.borrow_mut().take();
+                mon_drop.borrow_mut().take();
             });
         }
+        let read_current_system_dnd: Rc<dyn Fn() -> Option<bool>> = {
+            let dnd_s = dnd_settings.clone();
+            Rc::new(move || {
+                if crate::tray::is_sandboxed() {
+                    crate::portals::read_system_dnd_from_dconf().or_else(|| {
+                        dnd_s
+                            .borrow()
+                            .as_ref()
+                            .map(|s| !s.boolean("show-banners"))
+                    })
+                } else {
+                    dnd_s
+                        .borrow()
+                        .as_ref()
+                        .map(|s| !s.boolean("show-banners"))
+                        .or_else(crate::portals::read_system_dnd_from_dconf)
+                }
+            })
+        };
         let apply_system_dnd: Rc<dyn Fn(bool)> = {
             let cur_pres = current_presence.clone();
             let pre_dnd = pre_system_dnd_presence.clone();
-            let sync_enabled = sync_system_dnd_enabled.clone();
             let ready_ref = is_backend_ready.clone();
             let last_local = last_local_presence_change.clone();
             let sync_ui = sidebar_comps.sync_own_presence.clone();
@@ -3790,7 +3904,7 @@ impl MainWindow {
             let br_dnd = bridge.clone();
             let eb_dnd = engine_bridge.clone();
             Rc::new(move |dnd_active: bool| {
-                if is_demo || !sync_enabled.get() || !*ready_ref.borrow() {
+                if is_demo || !*ready_ref.borrow() {
                     return;
                 }
                 let cur = *cur_pres.borrow();
@@ -3821,52 +3935,146 @@ impl MainWindow {
             })
         };
         if let Some(ref settings) = *dnd_settings.borrow() {
-            let apply_on_change = apply_system_dnd.clone();
-            settings.connect_changed(Some("show-banners"), move |s, _| {
-                let dnd_active = !s.boolean("show-banners");
-                apply_on_change(dnd_active);
-            });
+            if !crate::tray::is_sandboxed() {
+                let apply_on_change = apply_system_dnd.clone();
+                settings.connect_changed(Some("show-banners"), move |s, _| {
+                    let dnd_active = !s.boolean("show-banners");
+                    apply_on_change(dnd_active);
+                });
+            }
         }
-        {
-            let sync_enabled_t = sync_system_dnd_enabled.clone();
-            let dnd_set_t = dnd_settings.clone();
-            let apply_t = apply_system_dnd.clone();
-            let pre_dnd_t = pre_system_dnd_presence.clone();
-            let cur_pres_t = current_presence.clone();
-            let ready_t = is_backend_ready.clone();
-            let last_local_t = last_local_presence_change.clone();
-            let sync_ui_t = sidebar_comps.sync_own_presence.clone();
-            let tray_t = tray_handle.clone();
-            let br_t = bridge.clone();
-            let eb_t = engine_bridge.clone();
-            *sync_dnd_toggle_holder.borrow_mut() = Some(Rc::new(move |enabled: bool| {
-                sync_enabled_t.set(enabled);
-                if enabled {
-                    let dnd_active = dnd_set_t
-                        .borrow()
-                        .as_ref()
-                        .map(|s| !s.boolean("show-banners"))
-                        .unwrap_or(false);
-                    if dnd_active {
-                        apply_t(true);
-                    }
-                } else if let Some(prev) = pre_dnd_t.take() {
-                    if !is_demo && *ready_t.borrow() && *cur_pres_t.borrow() == PresenceState::Busy
-                    {
-                        last_local_t.set(Some(std::time::Instant::now()));
-                        (sync_ui_t)(prev, None);
-                        if let Some(ref h) = *tray_t.borrow() {
-                            h.update(move |t| {
-                                t.presence = prev;
-                            });
-                        }
-                        let st = br_t.load_or_init_data();
-                        if !st.passive_mode {
-                            eb_t.set_user_presence(prev, st.status_text.clone());
-                        }
+        if crate::tray::is_sandboxed() || dnd_settings.borrow().is_none() {
+            if let Some(dconf_path) = crate::portals::host_dconf_user_path() {
+                let last_dconf_dnd =
+                    Rc::new(Cell::new(crate::portals::read_system_dnd_from_dconf()));
+                if let Some(dconf_dir) = dconf_path.parent() {
+                    if let Ok(mon) = gtk::gio::File::for_path(dconf_dir).monitor_directory(
+                        gtk::gio::FileMonitorFlags::NONE,
+                        gtk::gio::Cancellable::NONE,
+                    ) {
+                        let last_mon = last_dconf_dnd.clone();
+                        let apply_mon = apply_system_dnd.clone();
+                        mon.connect_changed(move |_, file, _, event| {
+                            let is_user_db = file
+                                .basename()
+                                .and_then(|n| n.to_str().map(|s| s == "user"))
+                                .unwrap_or(true);
+                            if !is_user_db
+                                || !matches!(
+                                    event,
+                                    gtk::gio::FileMonitorEvent::Changed
+                                        | gtk::gio::FileMonitorEvent::ChangesDoneHint
+                                        | gtk::gio::FileMonitorEvent::Created
+                                        | gtk::gio::FileMonitorEvent::MovedIn
+                                        | gtk::gio::FileMonitorEvent::Renamed
+                                )
+                            {
+                                return;
+                            }
+                            if let Some(dnd_active) = crate::portals::read_system_dnd_from_dconf() {
+                                if last_mon.replace(Some(dnd_active)) != Some(dnd_active) {
+                                    apply_mon(dnd_active);
+                                }
+                            }
+                        });
+                        *dconf_monitor.borrow_mut() = Some(mon);
                     }
                 }
-            }));
+                let initial_meta = std::fs::metadata(&dconf_path)
+                    .ok()
+                    .map(|m| (m.modified().ok(), m.len()));
+                let last_meta = Rc::new(RefCell::new(initial_meta));
+                let last_poll_dnd = last_dconf_dnd.clone();
+                let apply_poll = apply_system_dnd.clone();
+                let win_weak = window.downgrade();
+                glib::timeout_add_local(Duration::from_millis(1500), move || {
+                    if win_weak.upgrade().is_none() {
+                        return glib::ControlFlow::Break;
+                    }
+                    let cur_meta = std::fs::metadata(&dconf_path)
+                        .ok()
+                        .map(|m| (m.modified().ok(), m.len()));
+                    let changed = {
+                        let mut prev = last_meta.borrow_mut();
+                        if *prev != cur_meta {
+                            *prev = cur_meta;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if changed {
+                        if let Some(dnd_active) = crate::portals::read_system_dnd_from_dconf() {
+                            if last_poll_dnd.replace(Some(dnd_active)) != Some(dnd_active) {
+                                apply_poll(dnd_active);
+                            }
+                        }
+                    }
+                    glib::ControlFlow::Continue
+                });
+            }
+        }
+        // Automatic Away when session screen is locked (via XDG Inhibit Portal)
+        let apply_auto_away: Rc<dyn Fn(bool)> = {
+            let cur_pres = current_presence.clone();
+            let pre_away = pre_auto_away_presence.clone();
+            let pre_dnd = pre_system_dnd_presence.clone();
+            let ready_ref = is_backend_ready.clone();
+            let eb_caps = engine_bridge.clone();
+            let act_away = active_call.clone();
+            let hld_away = held_calls.clone();
+            let last_local = last_local_presence_change.clone();
+            let sync_ui = sidebar_comps.sync_own_presence.clone();
+            let tray_h = tray_handle.clone();
+            let br_away = bridge.clone();
+            let eb_away = engine_bridge.clone();
+            Rc::new(move |locked: bool| {
+                if is_demo || !*ready_ref.borrow() || !eb_caps.capabilities().pbx_presence {
+                    return;
+                }
+                if locked && (act_away.borrow().is_some() || !hld_away.borrow().is_empty()) {
+                    return;
+                }
+                let cur = *cur_pres.borrow();
+                let (next_pres_opt, next_away_saved, next_dnd_saved) =
+                    crate::models::compute_auto_away_transition(
+                        locked,
+                        cur,
+                        pre_away.get(),
+                        pre_dnd.get(),
+                    );
+                pre_away.set(next_away_saved);
+                pre_dnd.set(next_dnd_saved);
+                if let Some(next_pres) = next_pres_opt {
+                    last_local.set(Some(std::time::Instant::now()));
+                    (sync_ui)(next_pres, None);
+                    if let Some(ref h) = *tray_h.borrow() {
+                        h.update(move |t| {
+                            t.presence = next_pres;
+                        });
+                    }
+                    let st = br_away.load_or_init_data();
+                    if !st.passive_mode {
+                        eb_away.set_user_presence(next_pres, st.status_text.clone());
+                    }
+                    tracing::info!(
+                        "Screen {} -> Auto-Away presence {:?}",
+                        if locked { "locked" } else { "unlocked" },
+                        next_pres
+                    );
+                }
+            })
+        };
+        {
+            let screensaver_rx = crate::portals::spawn_screensaver_monitor(engine_bridge.runtime());
+            let locked_ref = screen_locked_state.clone();
+            let apply_lock = apply_auto_away.clone();
+            glib::spawn_future_local(async move {
+                while let Ok(locked) = screensaver_rx.recv().await {
+                    locked_ref.set(locked);
+                    apply_lock(locked);
+                }
+            });
         }
 
         let is_backend_ready_eng = is_backend_ready.clone();
@@ -4135,6 +4343,7 @@ impl MainWindow {
             let act_sc = active_call.clone();
             let held_sc = held_calls.clone();
             let pre_dnd_sc = pre_system_dnd_presence.clone();
+            let pre_away_sc = pre_auto_away_presence.clone();
             let last_pres_sc = last_local_presence_change.clone();
             let last_fwd_sc = last_local_fwd_change.clone();
 
@@ -4173,6 +4382,7 @@ impl MainWindow {
                 let act_sc = act_sc.clone();
                 let held_sc = held_sc.clone();
                 let pre_dnd_sc = pre_dnd_sc.clone();
+                let pre_away_sc = pre_away_sc.clone();
                 let last_pres_sc = last_pres_sc.clone();
                 let last_fwd_sc = last_fwd_sc.clone();
 
@@ -4358,6 +4568,7 @@ impl MainWindow {
                                     if !recent_pres_local
                                         && !in_call
                                         && pre_dnd_sc.get().is_none()
+                                        && pre_away_sc.get().is_none()
                                     {
                                         let cur_pres = *cur_pres_sc.borrow();
                                         let server_pres = own
@@ -4565,8 +4776,9 @@ impl MainWindow {
         let do_sync_vm_loop = do_sync_voicemails.clone();
         let do_sync_fwd_eng = do_sync_call_forwarding.clone();
         let apply_dnd_eng = apply_system_dnd.clone();
-        let dnd_settings_eng = dnd_settings.clone();
-        let sync_dnd_enabled_eng = sync_system_dnd_enabled.clone();
+        let read_dnd_eng = read_current_system_dnd.clone();
+        let apply_away_eng = apply_auto_away.clone();
+        let locked_eng = screen_locked_state.clone();
         let sync_own_pres_eng = sidebar_comps.sync_own_presence.clone();
         let eb_own_eng = engine_bridge.clone();
         let p_rev_eng = pickup_revealer.clone();
@@ -4649,15 +4861,11 @@ impl MainWindow {
                                     t.presence = cur_p;
                                 });
                             }
-                            if sync_dnd_enabled_eng.get() {
-                                let dnd_active = dnd_settings_eng
-                                    .borrow()
-                                    .as_ref()
-                                    .map(|s| !s.boolean("show-banners"))
-                                    .unwrap_or(false);
-                                if dnd_active {
-                                    apply_dnd_eng(true);
-                                }
+                            if read_dnd_eng().unwrap_or(false) {
+                                apply_dnd_eng(true);
+                            }
+                            if locked_eng.get() {
+                                apply_away_eng(true);
                             }
                             crate::portals::set_background_status(
                                 eb_own_eng.runtime(),
@@ -5584,6 +5792,7 @@ impl MainWindow {
         MainWindow {
             window,
             dial_entry: sidebar_comps.search_entry.clone(),
+            is_unconfigured,
             type_demo_dial: sidebar_comps.type_demo_dial.clone(),
             dismiss_demo_autocomplete: sidebar_comps.dismiss_autocomplete.clone(),
             show_demo_journal,

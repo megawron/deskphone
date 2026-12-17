@@ -158,7 +158,7 @@ pub fn open_settings_dialog(
     on_user_identity_changed: Rc<dyn Fn(Option<&str>, Option<&str>)>,
     on_avatar_updated: Rc<dyn Fn()>,
     on_gnome_contacts_toggled: Rc<dyn Fn(bool)>,
-    on_sync_dnd_toggled: Rc<dyn Fn(bool)>,
+    on_autostart_changed: Rc<dyn Fn(crate::swyx_bridge::AutostartMode)>,
     on_reconnect: Rc<dyn Fn()>,
     on_ringtone_changed: Rc<dyn Fn(bool, u8)>,
 ) {
@@ -667,21 +667,28 @@ pub fn open_settings_dialog(
         .active(current_store.sync_gnome_contacts)
         .build();
 
-    let row_sync_dnd = adw::SwitchRow::builder()
-        .title(&tr("Sync with system Do Not Disturb"))
-        .subtitle(&tr("Activate when system notifications are paused"))
-        .active(current_store.sync_system_dnd)
-        .build();
-
     let row_background = adw::SwitchRow::builder()
         .title(&tr("Run in Background"))
         .subtitle(&tr("Stay reachable for incoming calls when closed"))
         .active(current_store.background_on_close)
         .build();
 
+    let autostart_labels = gtk::StringList::new(&[
+        &tr("Off"),
+        &tr("In Background"),
+        &tr("Open Window"),
+    ]);
+    let row_autostart = adw::ComboRow::builder()
+        .title(&tr("Start on Login"))
+        .subtitle(&tr("Launch automatically when you sign in"))
+        .model(&autostart_labels)
+        .selected(current_store.autostart_on_login.index())
+        .build();
+    configure_combo_row_no_truncation(&row_autostart, true);
+
     general_group.add(&row_gnome_contacts);
-    general_group.add(&row_sync_dnd);
     general_group.add(&row_background);
+    general_group.add(&row_autostart);
 
     // Save changes automatically in real time (GNOME / Libadwaita convention)
     let out_devs_save = output_devices.clone();
@@ -705,8 +712,8 @@ pub fn open_settings_dialog(
         let ar_row = row_audio_ring.clone();
         let rv_scale = ring_vol_scale.clone();
         let gc_row = row_gnome_contacts.clone();
-        let dnd_row = row_sync_dnd.clone();
         let bg_row = row_background.clone();
+        let autostart_row = row_autostart.clone();
         let store_save = store_ref.clone();
         let bridge_save = bridge.clone();
         let on_id_save = on_user_identity_changed.clone();
@@ -797,7 +804,8 @@ pub fn open_settings_dialog(
                 store.audio_ring_device = ring_id;
                 store.ringtone_volume = rv_scale.value().round().clamp(0.0, 100.0) as u8;
                 store.sync_gnome_contacts = gc_row.is_active();
-                store.sync_system_dnd = dnd_row.is_active();
+                store.autostart_on_login =
+                    crate::swyx_bridge::AutostartMode::from_index(autostart_row.selected());
                 bridge_save.save_data(&store);
             }
 
@@ -889,14 +897,14 @@ pub fn open_settings_dialog(
         on_gnome_contacts_toggled(row.is_active());
     });
 
-    let sc_dnd = save_changes.clone();
-    row_sync_dnd.connect_active_notify(move |row| {
-        sc_dnd();
-        on_sync_dnd_toggled(row.is_active());
-    });
-
     let sc_bg = save_changes.clone();
     row_background.connect_active_notify(move |_| sc_bg());
+
+    let sc_auto = save_changes.clone();
+    row_autostart.connect_selected_notify(move |row| {
+        sc_auto();
+        on_autostart_changed(crate::swyx_bridge::AutostartMode::from_index(row.selected()));
+    });
 
     let initial_conn_sig = (
         current_store.provider,

@@ -15,6 +15,7 @@ use libadwaita as adw;
 pub const APP_ID: &str = "com.martingawron.Deskphone";
 
 static DEMO_MODE: AtomicBool = AtomicBool::new(false);
+static START_IN_BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 /// Returns `true` when Deskphone was launched with `--demo` or `DESKPHONE_DEMO=1`
 /// for offline showcase/review without touching real user configuration or networks.
@@ -80,15 +81,19 @@ fn main() {
         || std::env::var_os("DESKPHONE_DEMO").is_some();
     let debug_requested = raw_args.iter().any(|a| a == "--debug")
         || std::env::var_os("DESKPHONE_DEBUG").is_some();
+    let background_requested = raw_args.iter().any(|a| a == "--background");
     let non_unique = demo_requested
         || raw_args.iter().any(|a| a == "--new-instance")
         || std::env::var_os("DESKPHONE_NON_UNIQUE").is_some();
     if demo_requested {
         DEMO_MODE.store(true, Ordering::Relaxed);
     }
+    if background_requested {
+        START_IN_BACKGROUND.store(true, Ordering::Relaxed);
+    }
     let filtered_args: Vec<String> = raw_args
         .into_iter()
-        .filter(|a| a != "--demo" && a != "--debug" && a != "--new-instance")
+        .filter(|a| a != "--demo" && a != "--debug" && a != "--new-instance" && a != "--background")
         .collect();
 
     init_logging(debug_requested);
@@ -212,7 +217,12 @@ fn build_ui(app: &adw::Application) {
     style_manager.set_color_scheme(adw::ColorScheme::Default);
 
     let main_window = ui::window::MainWindow::new(app);
-    main_window.window.present();
+    let start_hidden = START_IN_BACKGROUND.swap(false, Ordering::Relaxed) && !is_demo_mode();
+    if start_hidden && !main_window.is_unconfigured {
+        main_window.window.set_visible(false);
+    } else {
+        main_window.window.present();
+    }
 
     // Automated deterministic Light & Dark showcase capture (only when `--demo` + `DESKPHONE_CAPTURE_DIR`)
     if is_demo_mode() {
